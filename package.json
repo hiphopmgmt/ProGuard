@@ -9,7 +9,7 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "typecheck": "turbo typecheck",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs packages/booking/*.test.mjs"
   },
   "devDependencies": {
     "turbo": "^2.5.0",
