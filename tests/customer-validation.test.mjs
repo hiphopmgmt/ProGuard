@@ -1,0 +1,14 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {validateCustomer,isUuid} from '../apps/api/src/validation.mjs';
+const department_id='7f1f2f3f-4f5f-6f7f-8f9f-0f1f2f3f4f5f';
+const valid={name:' Cliente Teste ',department_id};
+test('normalizes input',()=>assert.deepEqual(validateCustomer(valid),{name:'Cliente Teste',department_id,email:null,phone:null}));
+test('rejects unknown privileged field',()=>assert.throws(()=>validateCustomer({...valid,role:'admin'})));
+test('rejects bad email',()=>assert.throws(()=>validateCustomer({...valid,email:'a@b@c.com'})));
+test('rejects bad phone',()=>assert.throws(()=>validateCustomer({...valid,phone:'-------'})));
+test('rejects wrong types',()=>assert.throws(()=>validateCustomer({...valid,email:123})));
+test('rejects invalid department',()=>assert.throws(()=>validateCustomer({...valid,department_id:'bad'})));
+test('recognizes UUID format',()=>{assert.equal(isUuid(department_id),true);assert.equal(isUuid(null),false);});
+test('rejects empty names',()=>assert.throws(()=>validateCustomer({...valid,name:' '})));
+test('accepts normalized contacts',()=>assert.deepEqual(validateCustomer({...valid,email:' test@example.com ',phone:'+55 84 99999-9999'}),{name:'Cliente Teste',department_id,email:'test@example.com',phone:'+55 84 99999-9999'}));

@@ -1,2 +1,3 @@
-# NestJS API
-Import and verify the NestJS CRM starter from the delivered archive. Development project, authenticated integration tests, transaction boundaries and RLS required before exposing endpoints.
+# NestJS CRM API
+Initial authenticated CRM endpoints: GET /v1/health, GET /v1/customers, GET /v1/departments, POST /v1/customers, PATCH /v1/customers/:id, POST /v1/customers/:id/archive. API uses the caller's bearer token, not a service role key. Updates cannot transfer departments. Database RLS is mandatory. Authenticated membership is checked in the API; database enforces AAL2 for admin/manager and denies finance CRM access in this initial slice.
+Not built or integration-tested; install dependencies and commit a verified lockfile first. Frontend CRM wiring, MFA onboarding, pagination, rate limiting, session revocation and full RBAC remain pending. Health endpoint is liveness only. 

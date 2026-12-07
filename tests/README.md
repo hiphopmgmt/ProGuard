@@ -1,2 +1,2 @@
 # Tests
-Import the seven input-validation tests and add authenticated integration/E2E tests from the starter. No test claims apply to this new repository until run here.
+Run `node --test tests/customer-validation.test.mjs` for pure validation checks. This does not test RLS or authentication. See docs/SECURITY-TEST-PLAN.md for required integration gates.

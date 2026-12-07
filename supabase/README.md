@@ -1,2 +1,4 @@
-# Supabase
-Create a development project in the approved ProGuard organization in sa-east-1, subject to cost confirmation. Review and import the foundation SQL from the delivered starter before applying. No production data or service-role credentials in the application.
+# Supabase development foundation
+Provisioning proguard-dev in sa-east-1 was attempted on 2026-12-07 with quoted additional cost USD 0/month. Provider blocked the request due to overdue invoices in another organization. No project exists, no SQL executed, no credentials obtained. Do not migrate another project as a workaround.
+Review drafts/foundation.sql; it is derived from the supplied starter and moves the privileged audit trigger into a private schema, prevents department reassignment and tightens database contact constraints. CLI was unavailable, so it is deliberately not a migration-history file. Once a dedicated development project is healthy, generate a migration via the installed CLI's migration new command, record the exact SQL and apply it once, then list migrations and run advisors and authenticated RLS/MFA integration tests.
+No test or advisor result is implied. No real data or initial administrator created. Bootstrap approved test users through trusted administration, not open self-registration. Never expose service-role credentials. 
