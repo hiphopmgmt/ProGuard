@@ -193,7 +193,8 @@ export const modules:Module[]=[
       "Fila de exceções",
       "Automações financeiras",
       "Aprovações",
-      "Inteligência financeira"
+      "Inteligência financeira",
+      "Conciliação inteligente"
     ]
   },
   {

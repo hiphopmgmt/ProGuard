@@ -25,3 +25,10 @@ export function extractFields(text) {
  const warnings=[];if(unique.length>1)warnings.push('Valores totais divergentes');if(!amount)warnings.push('Valor não identificado com segurança');if(!party)warnings.push('Contraparte não identificada');if(type==='Comprovante')warnings.push('Comprovante não confirma liquidação: conciliar com banco');if(!issue&&!due)warnings.push('Data não identificada');
  return {type,party,taxId,amount,issue,due,reference,method,evidence,warnings};
 }
+
+export function matchTransactions(transactions, obligations){
+ const normalize=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
+ const viable=(t,o)=>Number.isSafeInteger(t.amount)&&t.amount>0&&t.amount===o.amount&&t.direction===o.direction&&Boolean(normalize(t.party))&&normalize(t.party)===normalize(o.party)&&Boolean(dateISO(t.date))&&dateISO(t.date)===dateISO(o.date)&&Boolean(normalize(t.reference))&&normalize(t.reference)===normalize(o.reference);
+ const counts=new Map();const candidates=transactions.map(t=>{const list=obligations.filter(o=>viable(t,o));if(list.length===1)counts.set(list[0].id,(counts.get(list[0].id)||0)+1);return {t,list}});
+ return candidates.map(({t,list})=>{const unique=list.length===1&&counts.get(list[0].id)===1&&transactions.filter(x=>x.id===t.id).length===1;return {transactionId:t.id,obligationId:unique?list[0].id:null,status:unique?'candidate':list.length?'ambiguous':'unmatched',reason:unique?'Referência, contraparte, valor, natureza e data coincidem':list.length?'Mais de uma associação possível ou transação repetida':'Sem correspondência exata; revisar manualmente'}});
+}

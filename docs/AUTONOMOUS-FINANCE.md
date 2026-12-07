@@ -32,3 +32,5 @@ Workflow backlog:
 26. Cartões e despesas | Capturar recibos, vincular compra e política | Regras + IA | Conciliação | Revisão
 27. Exportação contábil | Documentos e lançamentos por competência | ERP | Fechamento | Revisão
 28. Reembolsos | Preparar solicitação; execução pelo financeiro | Workflow | Aprovação | Humano
+
+Matching lab: deterministic exact amount/direction/party/date/reference matching, refuses multiple candidate obligations or repeated movements for same obligation; synthetic suggestions only, no settlement. Parser and matching tests included in apps/web/tests/finance-parser.test.mjs. Posted demo documents cannot be re-saved independently of linked draft.
