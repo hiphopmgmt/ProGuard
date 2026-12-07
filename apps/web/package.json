@@ -5,7 +5,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prebuild": "node scripts/finance-assets.mjs",
+    "predev": "node scripts/finance-assets.mjs"
   },
   "dependencies": {
     "next": "^16.0.0",
@@ -14,7 +16,10 @@
     "lucide-react": "^0.468.0",
     "@supabase/ssr": "0.7.0",
     "@supabase/supabase-js": "2.80.0",
-    "geist": "1.4.2"
+    "geist": "1.4.2",
+    "tesseract.js": "6.0.1",
+    "tesseract.js-core": "6.1.2",
+    "pdfjs-dist": "5.4.394"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

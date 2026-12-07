@@ -187,7 +187,13 @@ export const modules:Module[]=[
       "Fluxo de caixa",
       "Conciliação",
       "Comissões",
-      "Centro de custos"
+      "Centro de custos",
+      "Escanear documentos",
+      "Central de documentos",
+      "Fila de exceções",
+      "Automações financeiras",
+      "Aprovações",
+      "Inteligência financeira"
     ]
   },
   {
