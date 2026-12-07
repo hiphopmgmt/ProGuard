@@ -1,0 +1,3 @@
+import {redirect} from 'next/navigation';
+import {supabase,configured} from './supabase';
+export async function access(requireMfa=true){if(!configured())redirect('/login');const db=await supabase();const {data,error}=await db.auth.getUser();if(error||!data.user)redirect('/login');const {data:m,error:e}=await db.from('memberships').select('role,department_id,active').eq('user_id',data.user.id).eq('active',true).maybeSingle();if(e||!m||!['admin','manager','finance','operator'].includes(m.role))return {db,user:data.user,membership:null};if(requireMfa&&['admin','manager','finance'].includes(m.role)){const {data:aal,error}=await db.auth.mfa.getAuthenticatorAssuranceLevel();if(error||aal?.currentLevel!=='aal2')redirect('/mfa');}return {db,user:data.user,membership:m};}

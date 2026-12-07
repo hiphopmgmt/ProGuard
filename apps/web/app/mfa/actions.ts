@@ -1,0 +1,4 @@
+'use server';
+import {access} from '../../lib/access';import {redirect} from 'next/navigation';
+export async function enroll(){const {db,membership}=await access(false);if(!membership)throw new Error('Not authorized');const {data:f,error:e}=await db.auth.mfa.listFactors();if(e||f.totp.length)throw new Error('Enrollment unavailable');const {data,error}=await db.auth.mfa.enroll({factorType:'totp',friendlyName:'ProGuard'});if(error)throw new Error('Enrollment unavailable');return {id:data.id,secret:data.totp.secret};}
+export async function verify(form:FormData){const {db,membership}=await access(false);if(!membership)redirect('/erp');const factorId=String(form.get('factor')||''),code=String(form.get('code')||'');if(!/^[0-9a-f-]{36}$/i.test(factorId)||!/^\d{6}$/.test(code))redirect('/mfa?error=1');const {error}=await db.auth.mfa.challengeAndVerify({factorId,code});if(error)redirect('/mfa?error=1');redirect('/erp');}

@@ -1,2 +1,2 @@
-import Shell from './shell';
-export default function Home(){return <Shell/>;}
+import {redirect} from 'next/navigation';
+export default function Home(){redirect('/erp');}
