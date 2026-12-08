@@ -26,6 +26,20 @@ export async function POST(request:Request){
    if(!data?.length)return response('Não encontrei uma resposta aprovada no seu escopo. Solicite a revisão de um gestor.');
    return response(data.slice(0,3).map((r:{title:string;answer:string;source_reference:string})=>r.title+'\n'+r.answer+'\nFonte: '+r.source_reference).join('\n\n'));
   }
+  const cash=/^\s*(?:movimentações verificadas|movimentacoes verificadas|liquidações verificadas|liquidacoes verificadas)(?:\s+(hoje|ontem|últimos 7 dias|ultimos 7 dias|últimos 30 dias|ultimos 30 dias|últimos 90 dias|ultimos 90 dias))?\s*[?.!]*$/iu.exec(payload.message);
+  if(cash){
+   if(!['admin','finance'].includes(m.role))return response('Seu perfil não possui acesso financeiro.',403);
+   const plan=localPlan('obrigações financeiras '+(cash[1]||'hoje'));if(!plan)return response('Período inválido.',400);
+   const q=planRange(plan);const {data,error}=await db.rpc('mary_verified_cash_summary',{p_from:q.from,p_to:q.to});
+   if(error)return response('Não foi possível consultar as liquidações.',503);
+   let inflow=0n,outflow=0n,count=0;
+   for(const r of (data||[]) as {direction:string;currency:string;total_minor:string;movement_count:number|string}[]){
+    if(r.currency!=='BRL'||!/^\d+$/.test(r.total_minor)||!Number.isSafeInteger(Number(r.movement_count))||Number(r.movement_count)<0||!['payable','receivable'].includes(r.direction))return response('Dados financeiros inconsistentes.',503);
+    if(r.direction==='receivable')inflow+=BigInt(r.total_minor);else outflow+=BigInt(r.total_minor);count+=Number(r.movement_count);
+   }
+   const money=(v:bigint)=>{const a=v<0n?-v:v;return (v<0n?'-':'')+'R$ '+(a/100n).toLocaleString('pt-BR')+','+(a%100n).toString().padStart(2,'0');};
+   return response('Liquidações verificadas · '+q.from+' até '+q.to+' (exclusivo)\n\nRegistros: '+count+'\nEntradas: '+money(inflow)+'\nSaídas: '+money(outflow)+'\nVariação registrada: '+money(inflow-outflow)+'\n\nFonte: ERP. Verificação humana de registros de liquidação; não representa saldo bancário, DRE ou conciliação automática.');
+  }
   let plan=localPlan(payload.message);
   const legacy=plan?null:maryReadIntent(payload.message);
   if(!plan&&!legacy){
