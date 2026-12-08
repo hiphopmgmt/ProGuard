@@ -4,6 +4,7 @@ import {uuid,canUse,validateDecision,followupPeriod,localDecision,classifyCore,e
 import {customerCommand,customerReply} from '../../../lib/mary-customer.mjs';
 import {availabilityCommand,availabilityReply} from '../../../lib/mary-sales.mjs';
 import {financialCommand,reportRange,financialReportReply} from '../../../lib/mary-finance.mjs';
+import {managementCommand,managementReply} from '../../../lib/mary-management-result.mjs';
 import {opsCommand,opsReply} from '../../../lib/ops-alerts.mjs';
 import type {CoreDecision} from '../../../lib/mary-core.mjs';
 export const dynamic='force-dynamic';
@@ -33,6 +34,8 @@ export async function POST(request:Request){
   const sales=availabilityCommand(message);
   if(sales){if(!['admin','manager','operator'].includes(m.role))return response('Seu perfil não possui acesso comercial.',403);const r=await db.rpc('mary_sales_availability',sales);if(r.error||!r.data)return response('Consulta indisponível ou fora do seu escopo.',403);return response(availabilityReply(r.data));}
   if(/^disponibilidade\b/i.test(message))return response('Para consultar disponibilidade, selecione serviço, início, fim e quantidade de pessoas em Reservas > Comercial. Copie o comando de consulta gerado. Não posso prometer disponibilidade sem consultar o ERP.');
+  const management=managementCommand(message);
+  if(management){if(!['admin','finance'].includes(m.role))return response('Seu perfil não possui acesso aos demonstrativos gerenciais.',403);const range=reportRange(management.period);const r=await db.rpc('staff_finance_classifications',{p_dept:null,p_from:range.from,p_to:range.to});if(r.error||!r.data)return response('Demonstrativo indisponível.',503);return response(managementReply(r.data));}
   const financeReport=financialCommand(message);
   if(financeReport){if(!['admin','finance'].includes(m.role))return response('Seu perfil não possui acesso aos relatórios financeiros.',403);if(financeReport.unsupported)return response('Contas em aberto e vencidas representam a posição atual. Para períodos anteriores, consulte as liquidações verificadas.');const range=reportRange(financeReport.period);const r=await db.rpc('finance_report',{p_dept:null,p_from:range.from,p_to:range.to});if(r.error||!r.data)return response('Relatório indisponível ou fora do seu escopo.',503);return response(financialReportReply(r.data,financeReport.focus));}
   if(opsCommand(message)){const r=await db.rpc('staff_ops_alerts');if(r.error||!r.data)return response('Monitoramento indisponível.',503);return response(opsReply(r.data));}
