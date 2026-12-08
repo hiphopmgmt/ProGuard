@@ -1,0 +1,25 @@
+name: ERP validation
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npx --yes pnpm@10.15.1 install --no-frozen-lockfile
+      - run: npx --yes pnpm@10.15.1 test
+      - run: node --test apps/web/tests/*.test.mjs
+      - run: npx --yes pnpm@10.15.1 --filter @proguard/api build
+      - run: npx --yes pnpm@10.15.1 --filter @proguard/web build
