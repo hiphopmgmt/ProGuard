@@ -6,7 +6,8 @@
     "dev": "tsc && node --env-file-if-exists=.env dist/main.js",
     "build": "tsc",
     "start": "node dist/main.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "mary:worker": "node --env-file-if-exists=.env dist/mary-worker.mjs"
   },
   "dependencies": {
     "@nestjs/common": "11.1.6",
