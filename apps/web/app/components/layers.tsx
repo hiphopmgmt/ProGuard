@@ -29,5 +29,5 @@ export function ModalLayer({open,onClose,label,children,kind='center',className=
  if(open){last.current=children;lastLabel.current=label}
  useLayer({open,ref,onClose,modal:true,priority});
  if(!present)return null;
- return <div className={'pg10-modal-backdrop pg10-'+kind+(open?' is-open':' is-closing')} aria-hidden={!open} inert={!open} onPointerDown={e=>{started.current=e.target===e.currentTarget}} onClick={e=>{if(open&&started.current&&e.target===e.currentTarget)onClose();started.current=false}}><div ref={ref} role="dialog" aria-modal={open?true:undefined} aria-label={lastLabel.current} tabIndex={-1} className={'pg10-modal-panel '+className}>{last.current}</div></div>
+ return <div className={'pg10-modal-backdrop pg10-'+kind+(open?' is-open':' is-closing')} style={{zIndex:priority===90?100:60}} aria-hidden={!open} inert={!open} onPointerDown={e=>{started.current=e.target===e.currentTarget}} onClick={e=>{if(open&&started.current&&e.target===e.currentTarget)onClose();started.current=false}}><div ref={ref} role="dialog" aria-modal={open?true:undefined} aria-label={lastLabel.current} tabIndex={-1} className={'pg10-modal-panel '+className}>{last.current}</div></div>
 }

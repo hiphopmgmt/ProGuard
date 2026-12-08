@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {topLayer,canRestoreFocus,isHorizontalSwipe} from '../app/components/layer-policy.mjs';
+test('higher-priority layer owns Escape regardless of render order',()=>{const sidebar={priority:30},chat={priority:40},help={priority:90};assert.equal(topLayer([sidebar,help,chat]),help);assert.equal(topLayer([sidebar,chat]),chat);assert.equal(topLayer([]),null)});
+test('last opened layer of same priority wins',()=>{const a={priority:50},b={priority:50};assert.equal(topLayer([a,b]),b);assert.equal(topLayer([a]),a)});
+test('focus cannot be restored behind a new layer',()=>{const a={},b={};assert.equal(canRestoreFocus(a,b,false),false);assert.equal(canRestoreFocus(a,b,true),true);assert.equal(canRestoreFocus(a,null,false),true)});
+test('swipe recognizes horizontal intentional right motion only',()=>{assert.equal(isHorizontalSwipe(100,20),true);assert.equal(isHorizontalSwipe(50,0),false);assert.equal(isHorizontalSwipe(100,100),false);assert.equal(isHorizontalSwipe(-100,5),false)});
