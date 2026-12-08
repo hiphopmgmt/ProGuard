@@ -1,0 +1,16 @@
+export type Day={date:string;departments:number[];income:number;expense:number;reservations:number;capacity:number};
+export type Period='7 dias'|'30 dias'|'90 dias';
+export type Department={id:string;label:string;amount:number};
+export type Summary={income:number;expense:number;net:number;reservations:number;capacity:number;occupancy:number;departments:Department[]};
+export type Bucket=Summary&{date:string};
+export type Payment={name:string;date:string;amount:number};
+export const DEPARTMENTS:Department[];
+export const demoHistory:Day[];
+export const demoPayments:Payment[];
+export const demoReceivables:number;
+export const demoGoals:{label:string;target:number}[];
+export function distribute(total:number,weights:number[]):number[];
+export function summarize(rows:Day[]):Summary;
+export function bucket(rows:Day[],count:number):Bucket[];
+export function range(history:Day[],period:Period):{current:Day[];previous:Day[]};
+export function change(now:number,before:number):number|null;
