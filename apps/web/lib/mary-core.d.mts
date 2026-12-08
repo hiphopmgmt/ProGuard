@@ -1,0 +1,18 @@
+export type CoreIntent='bookings'|'tasks'|'obligations'|'finance_drafts'|'verified_cash'|'knowledge'|'none'|'human_handoff';
+export type CorePeriod='today'|'yesterday'|'tomorrow'|'last7'|'last30'|'last90'|'next7'|'next30';
+export type CoreDecision={intent:CoreIntent;period:CorePeriod};
+export const CORE_VERSION:string;
+export const SYSTEM_PROMPT:string;
+export const NO_ANSWER:string;
+export const HANDOFF:string;
+export function uuid(v:unknown):v is string;
+export function canUse(role:string,intent:string):boolean;
+export function validateDecision(v:unknown,role:string):CoreDecision;
+export function risk(message:string):string|null;
+export function followupPeriod(message:string):CorePeriod|null;
+export function localDecision(message:string,context?:CoreDecision|null):CoreDecision|null;
+export function knowledgeQuery(message:string):string;
+export function modelEligible(message:string):boolean;
+export function classifyCore(message:string,role:string,config:{enabled:boolean;privacyApproved:boolean;key?:string;model?:string;dailyLimit:number},reserve:(limit:number)=>Promise<boolean>,fetcher?:typeof fetch):Promise<CoreDecision|null>;
+export function renderReply(text:string):string;
+export function executeCore(decision:CoreDecision,role:string,message:string,rpc:(name:string,args:Record<string,string>)=>Promise<unknown[]>,now?:Date):Promise<{reply:string;remember:boolean}>;
