@@ -1,0 +1,11 @@
+'use server';
+import {access} from '../../lib/access';import {redirect} from 'next/navigation';import {revalidatePath} from 'next/cache';
+const v=(f:FormData,k:string)=>String(f.get(k)||'').trim();
+function id(f:FormData,k:string){const s=v(f,k);if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s))throw Error('Invalid id');return s;}
+function date(f:FormData,k:string){const s=v(f,k);if(!s)return null;if(!/^\d{4}-\d{2}-\d{2}$/.test(s)||!Number.isFinite(Date.parse(s))||new Date(s).toISOString().slice(0,10)!==s)throw Error('Invalid date');return s;}
+function estimate(f:FormData){const s=v(f,'estimated').replace(',','.');if(!s)return null;if(!/^\d{1,10}(\.\d{1,2})?$/.test(s))throw Error('Invalid amount');const [a,b='']=s.split('.');const n=Number(a)*100+Number(b.padEnd(2,'0'));if(!Number.isSafeInteger(n)||n>1000000000000)throw Error('Invalid amount');return n;}
+async function run(path:string,rpc:string,args:()=>Record<string,unknown>,roles:string[]){const {db,membership}=await access();let ok=false;try{if(!membership||!roles.includes(membership.role))throw Error('Denied');const r=await db.rpc(rpc,args());ok=!r.error&&!!r.data;}catch{}revalidatePath(path);redirect(path+'?'+(ok?'saved=1':'error=1'));}
+const roles=['admin','manager','operator'];
+export async function partnerAction(f:FormData){return run('/erp/parceiros','manage_partner',()=>v(f,'operation')==='active'?{p_operation:'active',p_data:{id:id(f,'id'),active:v(f,'active')==='true'}}:{p_operation:'create',p_data:{department_id:id(f,'department_id'),name:v(f,'name'),category:v(f,'category'),contact:v(f,'contact'),agreement_reference:v(f,'agreement_reference')}},['admin','manager']);}
+export async function createOpportunity(f:FormData){return run('/erp/vendas','create_opportunity',()=>({p_customer:id(f,'customer_id'),p_partner:v(f,'partner_id')?id(f,'partner_id'):null,p_title:v(f,'title'),p_estimate:estimate(f),p_followup:date(f,'followup'),p_key:id(f,'key')}),roles);}
+export async function advanceOpportunity(f:FormData){return run('/erp/vendas','advance_opportunity',()=>({p_id:id(f,'id'),p_version:Number(v(f,'version')),p_stage:v(f,'stage'),p_note:v(f,'note'),p_followup:date(f,'followup')}),roles);}
