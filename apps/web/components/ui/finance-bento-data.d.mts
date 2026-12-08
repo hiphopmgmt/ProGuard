@@ -1,5 +1,7 @@
 export type Day={date:string;departments:number[];income:number;expense:number;reservations:number;capacity:number};
 export type Period='7 dias'|'30 dias'|'90 dias';
+export type ExecutivePeriod=Period|'Hoje'|'Personalizado';
+export type DateRange={start:string;end:string};
 export type Department={id:string;label:string;amount:number};
 export type Summary={income:number;expense:number;net:number;reservations:number;capacity:number;occupancy:number;departments:Department[]};
 export type Bucket=Summary&{date:string};
@@ -12,5 +14,7 @@ export const demoGoals:{label:string;target:number}[];
 export function distribute(total:number,weights:number[]):number[];
 export function summarize(rows:Day[]):Summary;
 export function bucket(rows:Day[],count:number):Bucket[];
-export function range(history:Day[],period:Period):{current:Day[];previous:Day[]};
+export function localToday(now?:Date):string;
+export function validDate(s:unknown):boolean;
+export function range(history:Day[],period:ExecutivePeriod,custom?:DateRange,today?:string):{current:Day[];previous:Day[];start:string;end:string;days:number;complete:boolean;previousComplete:boolean};
 export function change(now:number,before:number):number|null;

@@ -40,8 +40,25 @@ export function bucket(rows,count){
  const n=Math.max(1,Math.min(rows.length,Math.floor(count)));
  return Array.from({length:n},(_,i)=>{const chunk=rows.slice(Math.floor(i*rows.length/n),Math.floor((i+1)*rows.length/n));return {date:chunk.at(-1).date,...summarize(chunk)}});
 }
-export function range(history,period){
- const days=period==='7 dias'?7:period==='90 dias'?90:30;
- return {current:history.slice(-days),previous:history.slice(-days*2,-days)};
+export function localToday(now=new Date()){
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+ const part=t=>parts.find(p=>p.type===t)?.value;
+ return part('year')+'-'+part('month')+'-'+part('day');
+}
+const dayMs=86400000;
+const stamp=s=>Date.parse(s+'T00:00:00Z');
+const iso=t=>new Date(t).toISOString().slice(0,10);
+export function validDate(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(stamp(s))&&iso(stamp(s))===s}
+export function range(history,period,custom,today=localToday()){
+ const ordered=[...history].sort((a,b)=>a.date.localeCompare(b.date));
+ const latest=ordered.at(-1)?.date;
+ const days=period==='Hoje'?1:period==='7 dias'?7:period==='90 dias'?90:30;
+ const end=period==='Personalizado'?custom?.end:period==='Hoje'?today:latest||today;
+ const start=period==='Personalizado'?custom?.start:validDate(end)?iso(stamp(end)-(days-1)*dayMs):'';
+ if(!validDate(start)||!validDate(end)||start>end||end>today)return {current:[],previous:[],start:start||'',end:end||'',days:0,complete:false,previousComplete:false};
+ const n=Math.round((stamp(end)-stamp(start))/dayMs)+1;
+ const previousEnd=iso(stamp(start)-dayMs),previousStart=iso(stamp(start)-n*dayMs);
+ const current=ordered.filter(r=>r.date>=start&&r.date<=end),previous=ordered.filter(r=>r.date>=previousStart&&r.date<=previousEnd);
+ return {current,previous,start,end,days:n,complete:new Set(current.map(r=>r.date)).size===n,previousComplete:new Set(previous.map(r=>r.date)).size===n};
 }
 export function change(now,before){return before>0?(now-before)/before*100:null}
