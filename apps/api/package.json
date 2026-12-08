@@ -7,7 +7,8 @@
     "build": "tsc",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "mary:worker": "node --env-file-if-exists=.env dist/mary-worker.mjs"
+    "mary:worker": "node --env-file-if-exists=.env dist/mary-worker.mjs",
+    "meta:outbound": "node --env-file-if-exists=.env dist/meta-outbound-worker.mjs"
   },
   "dependencies": {
     "@nestjs/common": "11.1.6",
