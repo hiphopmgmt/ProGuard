@@ -17,6 +17,15 @@ export async function POST(request:Request){
   const {data:budget,error:budgetError}=await db.rpc('consume_mary_request');
   if(budgetError)return response('Não foi possível validar o limite de consultas.',503);
   if(budget!==true)return response('Limite de consultas atingido. Tente novamente no próximo minuto.',429);
+  // Explicit knowledge retrieval only: no model-created answers, no financial inference.
+  const knowledge=/^\s*(?:base de conhecimento|política|politica)\s*:\s*(.{3,200})\s*$/iu.exec(payload.message);
+  if(knowledge){
+   if(!['admin','manager','operator'].includes(m.role))return response('Seu perfil não possui acesso à base de conhecimento.',403);
+   const {data,error}=await db.rpc('search_mary_knowledge',{p_query:knowledge[1]});
+   if(error)return response('Não foi possível consultar a base de conhecimento.',503);
+   if(!data?.length)return response('Não encontrei uma resposta aprovada no seu escopo. Solicite a revisão de um gestor.');
+   return response(data.slice(0,3).map((r:{title:string;answer:string;source_reference:string})=>r.title+'\n'+r.answer+'\nFonte: '+r.source_reference).join('\n\n'));
+  }
   let plan=localPlan(payload.message);
   const legacy=plan?null:maryReadIntent(payload.message);
   if(!plan&&!legacy){
