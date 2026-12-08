@@ -1,0 +1,11 @@
+export type Intent='none'|'bookings'|'finance_drafts'|'tasks'|'obligations';
+export type Period='today'|'yesterday'|'tomorrow'|'last7'|'last30'|'last90'|'next7'|'next30';
+export type Plan={intent:Intent;period:Period};
+export type Range={intent:Intent;from:string;to:string;fromUtc:string;toUtc:string};
+export function localPlan(message:string):Plan|null;
+export function validatePlan(plan:unknown):Plan;
+export function permitted(role:string,intent:string):boolean;
+export function planRange(plan:Plan,now?:Date):Range;
+export function classifyMary(message:string,role:string,config:{enabled:boolean;key?:string;model?:string},fetcher?:typeof fetch):Promise<Plan|null>;
+export function taskReply(rows:{status:string;task_count:number|string}[],range:Range):string;
+export function financialReply(rows:{direction:string;currency:string;total_minor:number|string;obligation_count?:number|string;draft_count?:number|string}[],range:Range,kind:'obligations'|'finance_drafts'):string;
