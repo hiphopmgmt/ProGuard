@@ -1,0 +1,8 @@
+export type ContextAction={module:string;view:string;label:string;desc:string;kind:string};
+export function titleCase(s:string):string;
+export function normalize(s:string):string;
+export function dateKey(value:string,year?:number):string|null;
+export function monthShift(date:string,dir:number):string;
+export function swipeDirection(dx:number,dy:number):number;
+export function contextualActions(id:string,views:string[]):ContextAction[];
+export function exactCustomerRows<T extends {cells:string[]}>(rows:T[],index:number,name:string):T[];
