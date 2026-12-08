@@ -1,0 +1,15 @@
+const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
+export const localTime=v=>new Date(Date.parse(v)-10800000).toISOString().slice(0,16);
+export function parseLocal(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v))return null;const d=new Date(v+':00-03:00');return Number.isFinite(d.valueOf())&&localTime(d.toISOString())===v?d.toISOString():null;}
+export const intBetween=(v,min,max)=>{const s=String(v);if(!/^\d+$/.test(s))throw Error('Invalid integer');const n=Number(s);if(!Number.isSafeInteger(n)||n<min||n>max)throw Error('Out of range');return n;};
+export function availabilityCommand(message){const m=/^disponibilidade\s+([a-f0-9-]{36})\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})\s+(\d{1,3})\s*$/i.exec(message.trim());if(!m||!uuid(m[1]))return null;const start=parseLocal(m[2]),end=parseLocal(m[3]);if(!start||!end||Date.parse(end)<=Date.parse(start))return null;try{return {p_service:m[1],p_start:start,p_end:end,p_party:intBetween(m[4],1,500)}}catch{return null;}}
+export const reasonLabels={policy_missing_or_manual_pricing:'Política comercial não publicada ou orçamento manual obrigatório.',interval_or_capacity:'Intervalo ou quantidade de pessoas fora da política.',duration:'Duração fora das regras aprovadas.',price_missing_or_ambiguous:'Preço ausente, ambíguo ou sem vigência suficiente.',amount_requires_review:'Valor requer revisão comercial.'};
+export const quoteLabels={offered:'Proposta aberta',expired:'Proposta expirada',converted:'Convertida em bloqueio/reserva',withdrawn:'Retirada'};
+export const moneyMinor=v=>{const n=String(v);if(!/^\d+$/.test(n))return 'Indisponível';const cents=BigInt(n);if(cents>1000000000000n)return 'Indisponível';return 'R$ '+(cents/100n).toLocaleString('pt-BR')+','+(cents%100n).toString().padStart(2,'0');};
+export function availabilityReply(v){if(!v||typeof v!=='object')throw Error('Invalid availability');
+ if(v.status==='manual_review')return 'Consulta comercial · revisão necessária\n\n'+(reasonLabels[v.reason]||'Consulte a equipe comercial.')+'\n\nNão foi emitida proposta.';
+ if(!['candidate','unavailable'].includes(v.status)||!Array.isArray(v.resources)||!Number.isSafeInteger(v.total_minor)||!Number.isSafeInteger(v.required_minor)||v.required_minor<1||v.required_minor>v.total_minor||v.total_minor>1e12||v.currency!=='BRL'||typeof v.service_name!=='string')throw Error('Invalid quote result');
+ if(v.status==='unavailable'||!v.resources.length)return 'Nenhum recurso candidato no intervalo consultado. Nenhuma reserva foi criada.';
+ if(v.resources.some(r=>!uuid(r.id)||typeof r.name!=='string'))throw Error('Invalid resource');
+ return 'Disponibilidade consultada · '+v.service_name+'\n\nTotal conforme catálogo: '+moneyMinor(v.total_minor)+'\nSinal exigido: '+moneyMinor(v.required_minor)+'\n\nRecursos candidatos:\n'+v.resources.slice(0,10).map(r=>r.name).join('\n')+'\n\nFonte: ERP. A disponibilidade pode mudar até o bloqueio transacional. Para emitir proposta e registrar aceite, acesse Reservas > Comercial. Nenhuma reserva foi criada.';
+}

@@ -2,6 +2,7 @@ import {NextResponse} from 'next/server';
 import {supabase,configured} from '../../../lib/supabase';
 import {uuid,canUse,validateDecision,followupPeriod,localDecision,classifyCore,executeCore,NO_ANSWER,CORE_VERSION} from '../../../lib/mary-core.mjs';
 import {customerCommand,customerReply} from '../../../lib/mary-customer.mjs';
+import {availabilityCommand,availabilityReply} from '../../../lib/mary-sales.mjs';
 import type {CoreDecision} from '../../../lib/mary-core.mjs';
 export const dynamic='force-dynamic';
 const response=(reply:string,status=200)=>NextResponse.json({reply,version:CORE_VERSION},{status,headers:{'Cache-Control':'no-store'}});
@@ -27,6 +28,9 @@ export async function POST(request:Request){
   const customer=customerCommand(message);
   if(customer){if(!['admin','manager','operator'].includes(m.role))return response('Seu perfil não possui acesso ao CRM.',403);const r=await db.rpc('mary_customer_360',{p_customer:customer});if(r.error||!r.data)return response('Perfil indisponível ou fora do seu escopo.',403);return response(customerReply(r.data));}
   if(/^perfil do cliente\b/i.test(message))return response('Informe o identificador exato disponível no Customer 360° do CRM.',400);
+  const sales=availabilityCommand(message);
+  if(sales){if(!['admin','manager','operator'].includes(m.role))return response('Seu perfil não possui acesso comercial.',403);const r=await db.rpc('mary_sales_availability',sales);if(r.error||!r.data)return response('Consulta indisponível ou fora do seu escopo.',403);return response(availabilityReply(r.data));}
+  if(/^disponibilidade\b/i.test(message))return response('Para consultar disponibilidade, selecione serviço, início, fim e quantidade de pessoas em Reservas > Comercial. Copie o comando de consulta gerado. Não posso prometer disponibilidade sem consultar o ERP.');
   let plan=localDecision(message,context);
   if(!plan){
    try{plan=await classifyCore(message,m.role,{enabled:process.env.MARY_AI_CLASSIFIER_ENABLED==='true',privacyApproved:process.env.MARY_AI_PRIVACY_APPROVED==='true',key:process.env.MARY_OPENAI_API_KEY,model:process.env.MARY_OPENAI_MODEL,dailyLimit:Number(process.env.MARY_MODEL_DAILY_LIMIT||50)},async limit=>{const {data,error}=await db.rpc('reserve_mary_model_call',{p_limit:limit});return !error&&data===true;});}catch{return response('Não consegui interpretar esta consulta. Informe a operação e o período desejado.',503);}
