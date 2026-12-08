@@ -1,8 +1,8 @@
 'use client';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Archive,ArrowUpRight,Bell,CalendarCheck,Check,CheckCheck,ChevronDown,Clock,Inbox,Package,Settings,ShieldCheck,Wallet,X} from 'lucide-react';
-type Notice={id:string;title:string;description:string;category:string;time:string;group:'Hoje'|'Anteriores';module:string;view:string;read:boolean;archived:boolean;priority?:boolean};
-const seed:Notice[]=[
+export type Notice={id:string;title:string;description:string;category:string;time:string;group:'Hoje'|'Anteriores';module:string;view:string;read:boolean;archived:boolean;priority?:boolean};
+export const seed:Notice[]=[
 {id:'1',title:'Nova reserva de jet ski',description:'Reserva demonstrativa #RJ071226001 · 10:00.',category:'Reservas',time:'Agora',group:'Hoje',module:'bookings',view:'Todas as reservas',read:false,archived:false},
 {id:'2',title:'Pagamento aguardando conciliação',description:'Uma transação demo precisa de conferência financeira.',category:'Financeiro',time:'12 min',group:'Hoje',module:'finance',view:'Conciliação',read:false,archived:false,priority:true},
 {id:'3',title:'Estoque abaixo do mínimo',description:'Combustível · confira o nível ilustrativo de estoque.',category:'Operações',time:'38 min',group:'Hoje',module:'stock',view:'Alertas de estoque',read:false,archived:false,priority:true},
@@ -11,9 +11,9 @@ const seed:Notice[]=[
 {id:'6',title:'Registro de acesso disponível',description:'Atividade sintética registrada na trilha de auditoria.',category:'Sistema',time:'Ontem',group:'Anteriores',module:'audit',view:'Acessos',read:true,archived:false}
 ];
 const iconByCategory={Reservas:CalendarCheck,Financeiro:Wallet,Operações:Package,Sistema:ShieldCheck};
-type Props={open:boolean;onOpenChange:(open:boolean)=>void;onNavigate:(module:string,view?:string)=>void};
-export default function NotificationCenter({open,onOpenChange,onNavigate}:Props){
- const [items,setItems]=useState(seed);const [tab,setTab]=useState('Todas');const [category,setCategory]=useState('Todas');const [expanded,setExpanded]=useState(false);const root=useRef<HTMLDivElement>(null);const trigger=useRef<HTMLButtonElement>(null);const panel=useRef<HTMLDivElement>(null);
+type Props={items:Notice[];setItems:React.Dispatch<React.SetStateAction<Notice[]>>;open:boolean;onOpenChange:(open:boolean)=>void;onNavigate:(module:string,view?:string)=>void};
+export default function NotificationCenter({items,setItems,open,onOpenChange,onNavigate}:Props){
+ const [tab,setTab]=useState('Todas');const [category,setCategory]=useState('Todas');const [expanded,setExpanded]=useState(false);const root=useRef<HTMLDivElement>(null);const trigger=useRef<HTMLButtonElement>(null);const panel=useRef<HTMLDivElement>(null);
  const unread=items.filter(n=>!n.read&&!n.archived).length;
  const filtered=useMemo(()=>items.filter(n=>(tab==='Arquivadas'?n.archived:!n.archived&&(tab!=='Não lidas'||!n.read))&&(category==='Todas'||n.category===category)),[items,tab,category]);
  useEffect(()=>{if(!open)return;const outside=(e:PointerEvent)=>{if(!root.current?.contains(e.target as Node))onOpenChange(false)};const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){onOpenChange(false);trigger.current?.focus()}};document.addEventListener('pointerdown',outside);document.addEventListener('keydown',key);const frame=requestAnimationFrame(()=>panel.current?.focus({preventScroll:true}));return()=>{cancelAnimationFrame(frame);document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key)}},[open,onOpenChange]);
