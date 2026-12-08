@@ -1,0 +1,10 @@
+export type FinanceReport={from:string;to_exclusive:string;as_of:string;currency:'BRL';basis:string;departments:{id:string;name:string}[];cash:{incoming_minor:string;outgoing_minor:string;net_minor:string;count:number};previous:{incoming_minor:string;outgoing_minor:string;count:number};open:{receivable_minor:string;payable_minor:string;overdue_receivable_minor:string;overdue_payable_minor:string;next7_receivable_minor:string;next7_payable_minor:string;undated_count:number};pending:{settlements:number;drafts:number;duplicate_evidence_groups:number};daily:{date:string;incoming_minor:string;outgoing_minor:string}[];by_department:{id:string;name:string;incoming_minor:string;outgoing_minor:string;count:number}[];alerts:string[]};
+export const alerts:Record<string,{label:string;level:string}>;
+export function dateKey(v:unknown):string|null;
+export function addDays(day:string,n:number):string;
+export function todayKey(now?:Date):string;
+export function reportRange(period?:string,start?:string,end?:string,now?:Date):{from:string;to:string;through:string;today:string};
+export function financialCommand(message:string):{period:string;focus:string;unsupported:false}|{unsupported:true}|null;
+export function money(v:string):string;
+export function validateReport(v:unknown):FinanceReport;
+export function financialReportReply(v:unknown,focus?:string):string;
