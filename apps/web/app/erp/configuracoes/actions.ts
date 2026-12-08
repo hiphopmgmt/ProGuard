@@ -1,0 +1,3 @@
+'use server';
+import {access} from '../../../lib/access';import {validCheck} from '../../../lib/ops-admin.mjs';import {revalidatePath} from 'next/cache';import {redirect} from 'next/navigation';
+export async function recordCheck(f:FormData){let ok=false;try{const {db,membership}=await access();if(membership?.role!=='admin')throw Error('Access denied');const key=String(f.get('key')||''),status=String(f.get('status')||''),evidence=String(f.get('evidence')||'').trim();if(!validCheck(key,status,evidence))throw Error('Invalid check');const r=await db.rpc('record_ops_check',{p_key:key,p_status:status,p_evidence:evidence});ok=!r.error&&r.data===true;}catch{}revalidatePath('/erp/configuracoes');redirect('/erp/configuracoes?'+(ok?'saved=1':'error=1'));}

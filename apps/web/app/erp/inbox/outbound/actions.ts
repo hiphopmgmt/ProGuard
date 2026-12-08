@@ -1,8 +1,11 @@
 'use server';
-import {access} from '../../../../lib/access';import {revalidatePath} from 'next/cache';import {redirect} from 'next/navigation';
+import {access} from '../../../../lib/access';
+import {validReconciliation} from '../../../../lib/ops-admin.mjs';import {revalidatePath} from 'next/cache';import {redirect} from 'next/navigation';
 const v=(f:FormData,k:string)=>String(f.get(k)||'').trim();
 const uuid=(s:string)=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s);
 async function ctx(){const c=await access();if(!c.membership||!['admin','manager','operator'].includes(c.membership.role))throw Error('Access denied');return c;}
 function finish(thread:string,ok:boolean){revalidatePath('/erp/inbox');const path=uuid(thread)?'/erp/inbox/outbound/'+thread:'/erp/inbox';revalidatePath(path);redirect(path+'?'+(ok?'saved=1':'error=1'));}
 export async function proposeOutbound(f:FormData){let ok=false;const thread=v(f,'thread');try{const {db}=await ctx();const kind=v(f,'kind'),asset=v(f,'asset'),inbox=v(f,'inbox'),body=v(f,'body'),key=v(f,'key');if(!uuid(thread)||!uuid(key)||(inbox&&!uuid(inbox))||!['text','template','image','audio','document','video'].includes(kind)||v(f,'confirmed')!=='yes'||(kind==='text'?!body||body.length>1000||!!asset:!uuid(asset)||!!body))throw Error('Invalid proposal');const r=await db.rpc('create_meta_outbound',{p_thread:thread,p_inbox:inbox||null,p_kind:kind,p_body:kind==='text'?body:null,p_asset:asset||null,p_key:key});ok=!r.error&&!!r.data;}catch{}finish(thread,ok);}
 export async function reviewOutbound(f:FormData){let ok=false;const thread=v(f,'thread');try{const {db}=await ctx();const id=v(f,'id'),decision=v(f,'decision');if(!uuid(id)||!['approve','cancel'].includes(decision))throw Error('Invalid decision');const r=await db.rpc('review_meta_outbound',{p_id:id,p_decision:decision});ok=!r.error&&r.data===true;}catch{}finish(thread,ok);}
+
+export async function reconcileOutbound(f:FormData){let ok=false;const thread=v(f,'thread');try{const {db}=await ctx();const id=v(f,'id'),conclusion=v(f,'conclusion'),evidence=v(f,'evidence');if(!uuid(thread)||!uuid(id)||!validReconciliation(conclusion,evidence))throw Error('Invalid reconciliation');const r=await db.rpc('review_ops_delivery',{p_id:id,p_conclusion:conclusion,p_evidence:evidence});ok=!r.error&&r.data===true;}catch{}finish(thread,ok);}
