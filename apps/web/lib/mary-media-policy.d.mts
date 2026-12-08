@@ -1,0 +1,12 @@
+export const MAX_MEDIA_BYTES:number;
+export const MAX_REQUEST_BYTES:number;
+export type MediaInfo={kind:'audio'|'image'|'document'|'text';mime:string;extension:string};
+export type VisionResult={description:string|null;visible_text:string|null;document_type:'invoice'|'receipt'|'payment_proof'|'boleto'|'other'|'none';amount_minor:number|null;currency:'BRL'|null;party:string|null;issue_date:string|null;due_date:string|null;reference:string|null;warnings:string[]};
+export function decodeText(bytes:Uint8Array):string;
+export function inspectMedia(bytes:Uint8Array,name:string,declaredType?:string):MediaInfo;
+export function mediaOperation(info:MediaInfo,cloud?:boolean):'transcription'|'vision'|'text'|'local_scan';
+export function cleanOutput(value:unknown,max:number):string;
+export function readBounded(stream:ReadableStream<Uint8Array>|null,max:number):Promise<Uint8Array<ArrayBuffer>>;
+export function validDate(v:unknown):boolean;
+export function validateVision(v:unknown):VisionResult;
+export function visionText(v:unknown):string;
