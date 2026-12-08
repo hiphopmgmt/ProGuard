@@ -12,3 +12,19 @@
 
 .pgb .pgb-segments{display:flex;flex-wrap:nowrap;align-items:center;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}.pgb .pgb-segments::-webkit-scrollbar{display:none}.pgb .pgb-segments button{flex:1 0 auto;white-space:nowrap}.pgb .pgb-segments button{min-width:0;padding:7px 9px}.pgb-custom-range{display:flex;align-items:flex-end;gap:8px;flex:1 0 100%;flex-wrap:wrap}.pgb-custom-range label{display:grid;gap:4px;flex:1;min-width:120px;color:#c1cfe4;font-size:11px}.pgb .pgb-custom-range input,.pg-workspace .pgb .pgb-custom-range input{min-width:0;width:100%;font:inherit;font-size:14px;color:#fff;color-scheme:dark;background:#ffffff13;border:1px solid #ffffff35;border-radius:7px;padding:8px;min-height:36px}.pgb .pgb-custom-range button,.pg-workspace .pgb .pgb-custom-range button{min-height:36px;padding:8px 14px;background:white;border:0;color:#112c60;border-radius:7px;font-weight:600}.pgb-custom-range button:disabled{opacity:.45;cursor:not-allowed}.pgb-custom-range>span{font-size:11px;flex:1 0 100%;color:#fff}.pgb .pgb-range-label{flex:1 0 100%;font-size:11px;color:#c1cfe4}.pgb-daily-totals{display:grid;gap:9px;margin-top:auto}.pgb-daily-totals>div{display:grid;gap:3px}.pgb-daily-totals>div>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#c1cfe4}.pgb-daily-totals strong{color:#fff;font-weight:500;white-space:nowrap}.pgb-day-track{height:6px;background:#ffffff16;border-radius:5px;overflow:hidden}.pgb-day-track i{height:100%;display:block;border-radius:5px}
 @container(max-width:440px){.pgb .pgb-segments{display:flex;flex-wrap:nowrap;width:100%;max-width:100%;min-width:0}.pgb .pgb-segments button,.pg-workspace .pgb .pgb-segments button,.erp-shell-v8 .pgb .pgb-segments button{flex:1 0 auto;font-size:12px;padding:7px 8px;white-space:nowrap}.pgb-custom-range label{min-width:100px}.pgb-custom-range button{flex:1 0 100%}}
+
+/* Authenticated dashboard: keep the approved blue Bento visual, but render only scoped ERP aggregates. */
+.pgb-live .pgb-segments a{display:flex;align-items:center;justify-content:center;flex:1 0 auto;white-space:nowrap;border-radius:5px;font-size:12px;font-weight:550;color:#d7e2f3;padding:7px 9px;min-width:0}
+.pgb-live .pgb-segments a[aria-current=page]{background:#fff;color:var(--bento-dark)}
+.pgb-live .pgb-segments a:hover{background:#ffffff24}
+.pgb-live .pgb-segments a[aria-current=page]:hover{background:#fff}
+.pgb-live .pgb-main-number,.pgb-live .pgb-value{white-space:normal;overflow-wrap:anywhere;letter-spacing:-.045em}
+.pgb-live .pgb-list strong{white-space:normal;text-align:right;overflow-wrap:anywhere;max-width:55%}
+.pgb-live .pgb-link{color:#fff}
+.pgb-live .pgb-departments>div{grid-template-columns:minmax(0,1fr) minmax(12px,32px) minmax(0,1fr)}
+.pgb-live .pgb-departments>div>strong{white-space:normal;overflow-wrap:anywhere}
+.pgb-live .pgb-dept-bar{height:4px;background:#ffffff20;border-radius:5px;overflow:hidden;display:block}
+.pgb-live .pgb-dept-bar i{height:100%;display:block;border-radius:5px;background:#c1d4ef}
+.pgb-live .pgb-card.pgb-bottom{min-height:290px}
+.pgb-live .pgb-card-head h2{color:#fff}
+@container(max-width:440px){.pgb-live .pgb-segments a{padding:7px 8px}.pgb-live .pgb-card.pgb-kpi{min-height:165px}.pgb-live .pgb-list>div>span{white-space:normal}.pgb-live .pgb-card.pgb-bottom{min-height:260px}}

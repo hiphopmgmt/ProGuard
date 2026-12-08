@@ -1,0 +1,10 @@
+export const periods:[string,string][];
+export type SelectedRange={key:string;range:{from:string;to:string;through:string;today:string};invalid:boolean};
+export function selectedRange(p?:{period?:string;start?:string;end?:string},fallback?:string,now?:Date):SelectedRange;
+export type BookingCounts={total:number;confirmed:number;pending:number;other:number};
+export function bookingCounts(rows:unknown):BookingCounts|null;
+export function ratio(n:string,d:string):number|null;
+export type CashDay={date:string;income:string;expense:string};
+export function cashChart(raw:unknown):CashDay[];
+export function chartHeight(v:string,max:string):number;
+export function maxCash(rows:CashDay[]):string;
