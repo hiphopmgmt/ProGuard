@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';import {usePathname} from 'next/navigation';import {useEffect,useRef,useState} from 'react';import {LayoutDashboard,Users,TrendingUp,CalendarDays,Calendar,Anchor,Ship,KeyRound,Wrench,Utensils,BedDouble,PartyPopper,Wallet,Receipt,Package,ShoppingCart,Handshake,UserRound,Megaphone,ClipboardList,FileText,Images,ChartNoAxesColumn,Settings,Plug,ShieldCheck,PanelLeft,LogOut,Search,Plus,Inbox,Bell,Bot,Gauge,Menu,ChevronRight,ArrowLeft,X} from 'lucide-react';import type {LucideIcon} from 'lucide-react';import {titleCase} from '../components/context-policy.mjs';
 import {isHorizontalSwipe} from '../components/layer-policy.mjs';
-import {ModalLayer,useLayer,useMobileViewport,usePresence} from '../components/layers';
+import {ModalLayer,useLayer,useMobileViewport,usePresence,useScrollLock} from '../components/layers';
 import {PopupHeading} from '../components/popup-heading';
 import {FloatingChat} from '../components/floating-chat';
 import {logout} from '../login/actions';
@@ -17,8 +17,8 @@ export function Shell({children,email,role}:{children:React.ReactNode;email:stri
  const active=modules.find(m=>m.slug===section);const visible=role==='admin'?modules:modules.filter(m=>m.slug===''||(['manager','operator'].includes(role)&&m.slug==='crm'));
  const hasCRM=visible.some(m=>m.slug==='crm');
  const [secondary,setSecondary]=useState(Boolean(section));const [closed,setClosed]=useState(false);const [mobileOpen,setMobileOpen]=useState(false);const [overlay,setOverlay]=useState<Overlay>(null);const [q,setQ]=useState('');const [globalQ,setGlobalQ]=useState('');const [agentOpen,setAgentOpen]=useState(false);const [internalOpen,setInternalOpen]=useState(false);
- const gesture=useRef<{x:number;y:number}|null>(null);const sidebar=useRef<HTMLElement>(null);const mobile=useMobileViewport();const navHidden=mobile?!mobileOpen:closed;const backdropPresent=usePresence(mobile&&mobileOpen,580);
- useLayer({open:mobile&&mobileOpen,ref:sidebar,onClose:()=>setMobileOpen(false),modal:true,priority:30});
+ const gesture=useRef<{x:number;y:number}|null>(null);const sidebar=useRef<HTMLElement>(null);const mobile=useMobileViewport();const navHidden=mobile?!mobileOpen:closed;const backdropPresent=usePresence(mobile&&mobileOpen,580);useScrollLock(mobile&&backdropPresent);
+ useLayer({open:mobile&&mobileOpen,ref:sidebar,onClose:()=>setMobileOpen(false),modal:true,priority:30,lockScroll:false});
  useEffect(()=>{setSecondary(Boolean(section));setOverlay(null);setAgentOpen(false);setInternalOpen(false)},[section]);
  useEffect(()=>{const cb=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!e.defaultPrevented){e.preventDefault();setMobileOpen(false);setAgentOpen(false);setInternalOpen(false);setOverlay(o=>o==='search'?null:'search')}};document.addEventListener('keydown',cb);return()=>document.removeEventListener('keydown',cb)},[]);
 

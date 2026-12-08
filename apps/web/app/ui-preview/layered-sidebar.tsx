@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {useLayer,useMobileViewport,usePresence} from '../components/layers';
+import {useLayer,useMobileViewport,usePresence,useScrollLock} from '../components/layers';
 import {Activity,Anchor,ArrowLeft,ChevronRight,PanelLeftClose,ShieldCheck,X,CalendarDays,Users,Wallet,ChartNoAxesColumn,Files,ListTodo,Settings,Package,Images,Search,Plus,Inbox} from 'lucide-react';
 import type {LucideIcon} from 'lucide-react';
 import {modules} from './catalog';
@@ -12,8 +12,8 @@ const sectionIcon=(v:string,fallback:LucideIcon)=>/reserva|agenda|calendário|di
 type Props={counts:Record<string,number>;onCreate:()=>void;onInbox:()=>void;module:Module;view:string;icons:Record<string,LucideIcon>;secondary:boolean;desktopClosed:boolean;mobileOpen:boolean;lab:boolean;onModule:(id:string)=>void;onView:(v:string)=>void;onBack:()=>void;onClose:()=>void;onLab:()=>void;onMobileClose:()=>void};
 export default function LayeredSidebar({counts,onCreate,onInbox,module:m,view,icons,secondary,desktopClosed,mobileOpen,lab,onModule,onView,onBack,onClose,onLab,onMobileClose}:Props){
  const backRef=useRef<HTMLButtonElement>(null);const primaryRef=useRef<HTMLElement>(null);const frameRef=useRef<HTMLElement>(null);const previous=useRef(secondary);const mobile=useMobileViewport();
- const hidden=mobile?!mobileOpen:desktopClosed;const backdropPresent=usePresence(mobile&&mobileOpen,580);
- useLayer({open:mobile&&mobileOpen,ref:frameRef,onClose:onMobileClose,modal:true,priority:30});
+ const hidden=mobile?!mobileOpen:desktopClosed;const backdropPresent=usePresence(mobile&&mobileOpen,580);useScrollLock(mobile&&backdropPresent);
+ useLayer({open:mobile&&mobileOpen,ref:frameRef,onClose:onMobileClose,modal:true,priority:30,lockScroll:false});
  useEffect(()=>{if(previous.current===secondary)return;previous.current=secondary;if(hidden)return;const id=requestAnimationFrame(()=>{if(secondary)backRef.current?.focus({preventScroll:true});else primaryRef.current?.querySelector<HTMLButtonElement>('[data-module="'+m.id+'"]')?.focus({preventScroll:true})});return()=>cancelAnimationFrame(id)},[secondary,m.id,hidden]);
  const [primaryQuery,setPrimaryQuery]=useState('');
  const touch=useRef<{x:number;y:number}|null>(null);
