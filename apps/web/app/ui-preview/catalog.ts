@@ -376,7 +376,8 @@ export const modules:Module[]=[
     "views": [
       "Conexões",
       "Webhooks",
-      "Automações"
+      "Automações",
+      "Central de automações"
     ]
   },
   {

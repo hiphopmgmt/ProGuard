@@ -1,0 +1,8 @@
+export function fold(s){return String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim()}
+export function matches(value,query){return fold(query).split(/\s+/).every(t=>fold(value).includes(t))}
+export function selectRows(rows,{query='',status='Todos',sort=-1,ascending=true}={}){const r=rows.filter(x=>(status==='Todos'||x.cells.at(-1)===status)&&matches(x.cells.join(' '),query));return sort<0?r:r.sort((a,b)=>String(a.cells[sort]??'').localeCompare(String(b.cells[sort]??''),'pt-BR',{numeric:true,sensitivity:'base'})*(ascending?1:-1))}
+export function pageRows(rows,page,size){const limit=[5,10,20,50].includes(size)?size:10;const pages=Math.max(1,Math.ceil(rows.length/limit));const current=Math.min(pages,Math.max(1,Math.trunc(page)||1));return {pages,current,rows:rows.slice((current-1)*limit,current*limit)}}
+export function fieldKind(label){const l=fold(label);if(/e-mail|email/.test(l))return 'email';if(/telefone|celular/.test(l))return 'tel';if(/^(valor|total|preco|tarifa|subtotal|orcamento)( demo)?$/.test(l))return 'money';if(/descricao|observac/.test(l))return 'textarea';return 'text'}
+export function validCell(label,value){const s=String(value??'').trim();if(!s||s.length>500)return false;const k=fieldKind(label);if(k==='email')return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);if(k==='money')return /^(?:R\$\s*)?\d+(?:\.\d{3})*(?:,\d{2})?$/.test(s)||/^(?:sob consulta|a negociar|—)$/i.test(s);return true}
+export function swipeBack(dx,dy){return dx>=72&&dx>=Math.abs(dy)*1.6}
+export function evaluateRule(r,e){if(!r.enabled||r.trigger!==e.trigger||(r.department!=='Todos'&&r.department!==e.department))return 'ignored';return r.action==='Solicitar aprovação'?'approval':'planned'}

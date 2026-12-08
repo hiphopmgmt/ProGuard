@@ -1,0 +1,10 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {matches,selectRows,pageRows,validCell,fieldKind,swipeBack,evaluateRule} from '../app/ui-preview/ui-engine.mjs';
+const rows=[{id:'1',cells:['Pousada','Ativo']},{id:'2',cells:['Conciliação','Pendente']},{id:'3',cells:['Cliente 10','Ativo']},{id:'4',cells:['Cliente 2','Ativo']}];
+test('accent insensitive search',()=>{assert.ok(matches('Conciliação Financeira','financeira conciliacao'));assert.ok(!matches('Pousada','marina'))});
+test('filter status',()=>assert.deepEqual(selectRows(rows,{query:'cliente',status:'Ativo'}).map(r=>r.id),['3','4']));
+test('numeric sort',()=>assert.deepEqual(selectRows(rows,{query:'cliente',sort:0}).map(r=>r.id),['4','3']));
+test('pagination bounds',()=>{assert.equal(pageRows(rows,99,5).current,1);assert.equal(pageRows([],0,10).pages,1)});
+test('semantic email',()=>{assert.equal(fieldKind('E-mail'),'email');assert.ok(validCell('E-mail','demo@example.invalid'));assert.ok(!validCell('E-mail','invalid'));assert.ok(!validCell('Nome',' '))});
+test('money format',()=>{assert.ok(validCell('Valor demo','R$ 1.280,00'));assert.ok(!validCell('Valor demo','abc'))});
+test('swipe threshold',()=>{assert.ok(swipeBack(100,10));assert.ok(!swipeBack(40,0));assert.ok(!swipeBack(100,90));assert.ok(!swipeBack(-100,0))});
+test('rule gates',()=>{const r={enabled:true,trigger:'Reserva',department:'Marina',action:'Criar tarefa'};assert.equal(evaluateRule(r,{trigger:'Reserva',department:'Marina'}),'planned');assert.equal(evaluateRule(r,{trigger:'Reserva',department:'Pousada'}),'ignored');assert.equal(evaluateRule({...r,enabled:false},{trigger:'Reserva',department:'Marina'}),'ignored');assert.equal(evaluateRule({...r,action:'Solicitar aprovação'},{trigger:'Reserva',department:'Marina'}),'approval')});
