@@ -1,0 +1,2 @@
+import {Skeleton} from '../components/ui-states';
+export function SectionSkeleton({kind}:{kind:'table'|'form'}){return <section className="fx-context-skeleton" aria-busy="true" role="status" aria-label="Carregando seção"><div className="fx-sk-head"><Skeleton width={160} height={18}/><Skeleton width={92} height={30}/></div>{[0,1,2,3,4].map(i=><div className="ds-loading-row" key={i}>{[0,1,2,3].map(j=><Skeleton key={j} height={kind==='form'?32:15}/>)}</div>)}</section>}

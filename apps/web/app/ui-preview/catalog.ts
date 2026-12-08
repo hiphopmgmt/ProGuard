@@ -76,6 +76,7 @@ export const modules:Module[]=[
     "icon": "Warehouse",
     "group": "Departamentos",
     "views": [
+      "Visão operacional",
       "Vagas",
       "Contratos",
       "Entradas e saídas"
@@ -87,6 +88,7 @@ export const modules:Module[]=[
     "icon": "Wrench",
     "group": "Departamentos",
     "views": [
+      "Visão operacional",
       "Embarcações atendidas",
       "Checklists",
       "Serviços programados"
@@ -98,6 +100,7 @@ export const modules:Module[]=[
     "icon": "Ship",
     "group": "Departamentos",
     "views": [
+      "Visão operacional",
       "Frota",
       "Documentação",
       "Histórico"
@@ -109,6 +112,7 @@ export const modules:Module[]=[
     "icon": "Sailboat",
     "group": "Departamentos",
     "views": [
+      "Visão operacional",
       "Catálogo",
       "Reservas",
       "Tarifas",
@@ -121,6 +125,7 @@ export const modules:Module[]=[
     "icon": "KeyRound",
     "group": "Departamentos",
     "views": [
+      "Visão operacional",
       "Catálogo de venda",
       "Interessados",
       "Propostas"
@@ -132,6 +137,7 @@ export const modules:Module[]=[
     "icon": "Utensils",
     "group": "Departamentos",
     "views": [
+      "Visão operacional",
       "Mapa de mesas",
       "Reservas de mesa",
       "Cardápio",
@@ -145,6 +151,7 @@ export const modules:Module[]=[
     "icon": "BedDouble",
     "group": "Departamentos",
     "views": [
+      "Visão operacional",
       "Acomodações",
       "Reservas",
       "Check-in e check-out",
@@ -158,6 +165,7 @@ export const modules:Module[]=[
     "icon": "PartyPopper",
     "group": "Departamentos",
     "views": [
+      "Visão operacional",
       "Eventos",
       "Espaços",
       "Pacotes",
@@ -170,6 +178,7 @@ export const modules:Module[]=[
     "icon": "FileCheck",
     "group": "Departamentos",
     "views": [
+      "Visão operacional",
       "Solicitações",
       "Parceiros credenciados",
       "Repasses"
