@@ -3,6 +3,7 @@ import { Module, Controller, Get, Post, Patch, Query, Headers, Body, Param, Unau
 import { NestFactory } from '@nestjs/core';
 import { createClient } from '@supabase/supabase-js';
 import { validateCustomer,isUuid } from './validation.mjs';
+import {MetaIngressController} from './meta-controller.js';
 import {validateWorkflow} from './workflows.mjs';
 async function authorized(header:string|undefined,roles=['admin','manager','operator']){
  const match=/^Bearer ([^ ]+)$/.exec(header||'');if(!match)throw new UnauthorizedException();
@@ -46,5 +47,5 @@ class AppController {
  @Get('mary/erp/booking-summary') async maryBookings(@Query('from') from:string,@Query('to') to:string,@Headers('authorization') auth?:string){const db=await authorized(auth);const {data,error}=await db.rpc('staff_booking_summary',workflow('period',{from,to}));dbError(error);return {basis:'authorized_booking_records_by_service_start',data};}
 
 }
-@Module({controllers:[AppController]}) class AppModule{}
-const app=await NestFactory.create(AppModule);app.setGlobalPrefix('v1');await app.listen(Number(process.env.PORT||3001),'0.0.0.0');
+@Module({controllers:[AppController,MetaIngressController]}) class AppModule{}
+const app=await NestFactory.create(AppModule,{rawBody:true});app.setGlobalPrefix('v1');await app.listen(Number(process.env.PORT||3001),'0.0.0.0');
