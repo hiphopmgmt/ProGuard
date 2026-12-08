@@ -41,6 +41,10 @@ class AppController {
  @Post('mary/reviews') async review(@Body() body:unknown,@Headers('authorization') auth?:string){const db=await authorized(auth,['admin','manager','operator','finance']);const {data,error}=await db.from('mary_review_requests').insert(workflow('review',body)).select('id,status').single();dbError(error);return data;}
  @Patch('mary/reviews/:id/decision') async reviewDecision(@Param('id') id:string,@Body() body:unknown,@Headers('authorization') auth?:string){checkId(id);const db=await authorized(auth,['admin','manager','finance']);const {data,error}=await db.from('mary_review_requests').update(workflow('review_decision',body)).eq('id',id).select('id,status,reviewed_at').single();dbError(error);return data;}
 
+ @Get('catalog/services') async services(@Headers('authorization') auth?:string){const db=await authorized(auth);const {data,error}=await db.rpc('list_staff_services');dbError(error);return data;}
+ @Get('catalog/services/:id/resources') async resources(@Param('id') id:string,@Query('from') from:string,@Query('to') to:string,@Headers('authorization') auth?:string){checkId(id);const db=await authorized(auth);const p=workflow('period',{from,to});const {data,error}=await db.rpc('find_exclusive_resources',{p_service:id,p_start:p.p_from,p_end:p.p_to});dbError(error);return {basis:'candidate_exclusive_resources',confirmation_required:true,data};}
+ @Get('mary/erp/booking-summary') async maryBookings(@Query('from') from:string,@Query('to') to:string,@Headers('authorization') auth?:string){const db=await authorized(auth);const {data,error}=await db.rpc('staff_booking_summary',workflow('period',{from,to}));dbError(error);return {basis:'authorized_booking_records_by_service_start',data};}
+
 }
 @Module({controllers:[AppController]}) class AppModule{}
 const app=await NestFactory.create(AppModule);app.setGlobalPrefix('v1');await app.listen(Number(process.env.PORT||3001),'0.0.0.0');
