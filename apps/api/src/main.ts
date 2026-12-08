@@ -46,6 +46,9 @@ class AppController {
  @Get('catalog/services/:id/resources') async resources(@Param('id') id:string,@Query('from') from:string,@Query('to') to:string,@Headers('authorization') auth?:string){checkId(id);const db=await authorized(auth);const p=workflow('period',{from,to});const {data,error}=await db.rpc('find_exclusive_resources',{p_service:id,p_start:p.p_from,p_end:p.p_to});dbError(error);return {basis:'candidate_exclusive_resources',confirmation_required:true,data};}
  @Get('mary/erp/booking-summary') async maryBookings(@Query('from') from:string,@Query('to') to:string,@Headers('authorization') auth?:string){const db=await authorized(auth);const {data,error}=await db.rpc('staff_booking_summary',workflow('period',{from,to}));dbError(error);return {basis:'authorized_booking_records_by_service_start',data};}
 
+ @Get('finance/obligations') async obligations(@Headers('authorization') auth?:string){const db=await authorized(auth,['admin','finance']);const {data,error}=await db.from('finance_obligations').select('id,draft_id,department_id,direction,amount_minor,currency,description,due_date,created_at').order('created_at',{ascending:false}).limit(100);dbError(error);return {basis:'approved_obligations_not_settlement',data};}
+ @Post('finance/drafts/:id/review') async financeReview(@Param('id') id:string,@Body() body:unknown,@Headers('authorization') auth?:string){checkId(id);const db=await authorized(auth,['admin','finance']);const {data,error}=await db.rpc('review_finance_draft',{p_id:id,...workflow('finance_decision',body)});dbError(error);return data;}
+
 }
 @Module({controllers:[AppController,MetaIngressController]}) class AppModule{}
 const app=await NestFactory.create(AppModule,{rawBody:true});app.setGlobalPrefix('v1');await app.listen(Number(process.env.PORT||3001),'0.0.0.0');
