@@ -1,6 +1,7 @@
 import {NextResponse} from 'next/server';
 import {supabase,configured} from '../../../lib/supabase';
 import {uuid,canUse,validateDecision,followupPeriod,localDecision,classifyCore,executeCore,NO_ANSWER,CORE_VERSION} from '../../../lib/mary-core.mjs';
+import {customerCommand,customerReply} from '../../../lib/mary-customer.mjs';
 import type {CoreDecision} from '../../../lib/mary-core.mjs';
 export const dynamic='force-dynamic';
 const response=(reply:string,status=200)=>NextResponse.json({reply,version:CORE_VERSION},{status,headers:{'Cache-Control':'no-store'}});
@@ -23,6 +24,9 @@ export async function POST(request:Request){
   if(thread&&followupPeriod(message)){const {data,error}=await db.rpc('read_mary_context',{p_thread:thread});if(error)return response('Não foi possível recuperar o contexto. Informe a consulta completa.',503);if(data){try{context=validateDecision(data,m.role)}catch{context=null}}}
   // Clear previous context on every new attempt so failed or unrelated requests cannot silently reuse it.
   if(thread){const cleared=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(cleared.error||cleared.data!==true)return response('Não foi possível validar o contexto.',503);}
+  const customer=customerCommand(message);
+  if(customer){if(!['admin','manager','operator'].includes(m.role))return response('Seu perfil não possui acesso ao CRM.',403);const r=await db.rpc('mary_customer_360',{p_customer:customer});if(r.error||!r.data)return response('Perfil indisponível ou fora do seu escopo.',403);return response(customerReply(r.data));}
+  if(/^perfil do cliente\b/i.test(message))return response('Informe o identificador exato disponível no Customer 360° do CRM.',400);
   let plan=localDecision(message,context);
   if(!plan){
    try{plan=await classifyCore(message,m.role,{enabled:process.env.MARY_AI_CLASSIFIER_ENABLED==='true',privacyApproved:process.env.MARY_AI_PRIVACY_APPROVED==='true',key:process.env.MARY_OPENAI_API_KEY,model:process.env.MARY_OPENAI_MODEL,dailyLimit:Number(process.env.MARY_MODEL_DAILY_LIMIT||50)},async limit=>{const {data,error}=await db.rpc('reserve_mary_model_call',{p_limit:limit});return !error&&data===true;});}catch{return response('Não consegui interpretar esta consulta. Informe a operação e o período desejado.',503);}

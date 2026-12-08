@@ -1,0 +1,11 @@
+export const fields:Record<string,string>;
+export const controlled:Record<string,string[]>;
+export const identityLabels:Record<string,string>;
+export const purposeLabels:Record<string,string>;
+export const consentLabels:Record<string,string>;
+export const privacyLabels:Record<string,string>;
+export function preferenceLabel(field:string,value:string):string;
+export function customerCommand(message:string):string|null;
+export function customerReply(profile:unknown):string;
+export function preferenceInput(field:string,value:string,days:number):string;
+export function consentState(records:{channel:string;purpose:string;status:string;expires_at:string|null}[],channel:string,purpose:string,now?:Date):string;
