@@ -9,3 +9,6 @@ export function exactCustomerRows<T extends {cells:string[]}>(rows:T[],index:num
 
 export function erpSubItems(section:string,role?:string):{label:string;url:string}[];
 export function hasSecondaryNav(links:readonly unknown[]):boolean;
+
+export type ErpContextAction={label:string;url:string;description:string;icon:string};
+export function erpContextActions(path:string,role?:string):ErpContextAction[];

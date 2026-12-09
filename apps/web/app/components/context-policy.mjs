@@ -23,17 +23,49 @@ export function contextualActions(id,views){
 }
 export function exactCustomerRows(rows,index,name){return rows.filter(r=>normalize(r.cells[index])===normalize(name))}
 
+
+const C=['admin','manager','operator'],M=['admin','manager'],F=['admin','finance'],A=['admin'],S=['admin','manager','operator','finance'];
+const item=(label,url,roles=C)=>({label,url,roles});
+const act=(label,url,description,roles=C,icon='record')=>({label,url,description,roles,icon});
+const catalog={
+ crm:{links:[item('Clientes','/erp/crm'),item('Kanban','/erp/crm?view=kanban'),item('Oportunidades','/erp/vendas')],actions:[act('Novo cliente','/erp/crm?create=1','Cadastrar perfil e relacionamento',C,'customer'),act('Nova oportunidade','/erp/vendas#nova-oportunidade','Registrar negociação',C,'sales')]},
+ reservas:{links:[item('Visão geral','/erp/reservas'),item('Disponibilidade','/erp/reservas#disponibilidade'),item('Agenda de reservas','/erp/reservas#recursos'),item('Central comercial','/erp/reservas/comercial'),item('Lista de espera','/erp/reservas/espera'),item('Calendário','/erp/calendario')],actions:[act('Nova reserva','/erp/reservas#disponibilidade','Consultar recurso e criar bloqueio',C,'booking'),act('Nova proposta','/erp/reservas/comercial#nova-proposta','Consultar preço e disponibilidade',C,'sales'),act('Lista de espera','/erp/reservas/espera#nova-solicitacao','Registrar interesse',C,'booking')]},
+ calendario:{links:[item('Calendário','/erp/calendario'),item('Reservas','/erp/reservas')],actions:[act('Nova reserva','/erp/reservas#disponibilidade','Consultar horários e recursos',C,'booking'),act('Nova tarefa','/erp/tarefas#nova-tarefa','Registrar atividade',C,'task')]},
+ financeiro:{links:[item('Visão geral','/erp/financeiro',F),item('Contas e rascunhos','/erp/financeiro#rascunhos',F),item('Liquidações','/erp/financeiro#liquidacoes',F),item('Cobranças','/erp/financeiro/cobrancas',F),item('Conciliação','/erp/financeiro/conciliacao',F),item('Relatórios financeiros','/erp/financeiro/relatorios',F)],actions:[act('Novo lançamento','/erp/financeiro#novo-rascunho','Registrar rascunho a pagar ou receber',F,'finance'),act('Escanear documento','/erp/financeiro#escanear','Extrair campos de comprovantes',F,'scan'),act('Registrar liquidação','/erp/financeiro#nova-liquidacao','Submeter pagamento para revisão',F,'finance'),act('Nova cobrança','/erp/financeiro/cobrancas#nova-cobranca','Solicitar checkout',F,'finance')]},
+ inbox:{links:[item('Mensagens','/erp/inbox#mensagens'),item('Revisões humanas','/erp/inbox#revisoes',S),item('Escalonamentos','/erp/inbox/escalonamentos',M)],actions:[act('Novo cliente','/erp/crm?create=1','Cadastrar contato manualmente',C,'customer'),act('Nova tarefa','/erp/tarefas#nova-tarefa','Registrar acompanhamento',C,'task')]},
+ integracoes:{links:[item('Visão geral','/erp/integracoes',A),item('Contas Meta','/erp/integracoes/meta',A)],actions:[]},
+ vendas:{links:[item('Pipeline','/erp/vendas#pipeline'),item('Clientes','/erp/crm')],actions:[act('Nova oportunidade','/erp/vendas#nova-oportunidade','Registrar negociação',C,'sales'),act('Novo cliente','/erp/crm?create=1','Cadastrar contato',C,'customer')]},
+ tarefas:{links:[item('Tarefas','/erp/tarefas#registros'),item('Ordens de serviço','/erp/ordens')],actions:[act('Nova tarefa','/erp/tarefas#nova-tarefa','Criar tarefa operacional',C,'task')]},
+ compras:{links:[item('Pedidos','/erp/compras#pedidos',S),item('Fornecedores','/erp/fornecedores',S),item('Estoque','/erp/estoque',S)],actions:[act('Solicitar compra','/erp/compras#nova-compra','Criar solicitação para aprovação'),act('Novo fornecedor','/erp/fornecedores#novo-fornecedor','Cadastrar fornecedor',M)]},
+ estoque:{links:[item('Saldo por item','/erp/estoque#saldo',S),item('Movimentações','/erp/estoque#movimentacoes',S),item('Compras','/erp/compras',S)],actions:[act('Novo item','/erp/estoque#novo-item','Cadastrar SKU',M),act('Movimentar estoque','/erp/estoque#nova-movimentacao','Entrada, saída ou ajuste',M)]},
+ fornecedores:{links:[item('Fornecedores','/erp/fornecedores#cadastros',S),item('Compras','/erp/compras',S)],actions:[act('Novo fornecedor','/erp/fornecedores#novo-fornecedor','Cadastrar fornecedor',M)]},
+ parceiros:{links:[item('Parceiros','/erp/parceiros#cadastros'),item('Oportunidades','/erp/vendas')],actions:[act('Novo parceiro','/erp/parceiros#novo-parceiro','Cadastrar parceiro comercial',M)]},
+ patrimonio:{links:[item('Bens cadastrados','/erp/patrimonio#bens'),item('Manutenção','/erp/manutencao')],actions:[act('Novo bem','/erp/patrimonio#novo-bem','Cadastrar patrimônio',M),act('Agendar manutenção','/erp/manutencao#nova-manutencao','Programar inspeção ou reparo',M)]},
+ manutencao:{links:[item('Ordens de manutenção','/erp/manutencao#ordens'),item('Patrimônio','/erp/patrimonio')],actions:[act('Agendar manutenção','/erp/manutencao#nova-manutencao','Programar intervenção',M)]},
+ ordens:{links:[item('Ordens registradas','/erp/ordens#registros'),item('Tarefas','/erp/tarefas')],actions:[act('Nova ordem de serviço','/erp/ordens#nova-ordem','Registrar serviço e prazo',C,'task')]},
+ documentos:{links:[item('Registros','/erp/documentos#registros',M),item('Relatórios','/erp/relatorios',M)],actions:[act('Novo documento','/erp/documentos#novo-documento','Registrar referência e validade',M)]},
+ conhecimento:{links:[item('Conteúdos','/erp/conhecimento#conteudos'),item('Inbox','/erp/inbox')],actions:[act('Novo conteúdo','/erp/conhecimento#novo-conteudo','Criar rascunho para revisão')]},
+ catalogo:{links:[item('Serviços','/erp/catalogo#servicos',M),item('Recursos','/erp/catalogo#novo-recurso',M),item('Preços','/erp/catalogo#preco',M)],actions:[act('Novo serviço','/erp/catalogo#novo-servico','Cadastrar serviço',M),act('Novo recurso','/erp/catalogo#novo-recurso','Cadastrar recurso exclusivo',M)]},
+ rh:{links:[item('Equipe','/erp/rh#equipe',A),item('Configurações','/erp/configuracoes',A)],actions:[act('Atribuir acesso','/erp/rh#atribuir-acesso','Vincular conta confirmada',A)]},
+ marketing:{links:[item('Campanhas','/erp/marketing#campanhas',M),item('Relatórios','/erp/relatorios',M)],actions:[act('Nova campanha','/erp/marketing#nova-campanha','Planejar campanha',M)]}
+};
+const deps=new Set(['marina','garagem','zeladoria','aluguel','venda-embarcacoes','late-28','pousada','eventos','habilitacao']);
+const scoped=(list,role)=>list.filter(x=>x.roles.includes(role)).map(({roles,...x})=>x);
 export function erpSubItems(section,role='admin'){
- const root=section?'/erp/'+section:'/erp';
- const overview={label:'Visão geral',url:root};
- const sub={
- crm:[{label:'Cadastros',url:root+'#cadastros'},{label:'Novo cliente',url:root+'#novo-cliente'}],
- reservas:[overview,{label:'Disponibilidade',url:root+'#disponibilidade'},{label:'Departamentos e recursos',url:root+'#recursos'},{label:'Central comercial',url:root+'/comercial'},{label:'Lista de espera',url:root+'/espera'}],
- financeiro:[overview,{label:'Cobranças',url:root+'/cobrancas'},{label:'Conciliação',url:root+'/conciliacao'},{label:'Relatórios financeiros',url:root+'/relatorios'}],
- inbox:[overview,{label:'Escalonamentos',url:root+'/escalonamentos'}],
- integracoes:[overview,{label:'Contas Meta',url:root+'/meta'}]
- };
- if(section==='financeiro'&&!['admin','finance'].includes(role)||section==='integracoes'&&role!=='admin'||section==='inbox'&&!['admin','manager'].includes(role))return [overview];
- return sub[section]||[overview];
+ const root=section?'/erp/'+section:'/erp',overview={label:'Visão geral',url:root};
+ if(deps.has(section)&&C.includes(role))return [overview,{label:'Reservas e serviços',url:root+'#servicos'},{label:'Agenda departamental',url:root+'#agenda'},{label:'Tarefas do departamento',url:root+'#tarefas'}];
+ const links=scoped(catalog[section]?.links||[],role);return links.length?links:[overview];
+}
+export function erpContextActions(path,role='admin'){
+ const parts=String(path).split('?')[0].split('/'),s=parts[2]||'',d=parts[3]||'';
+ if(s==='crm'&&/^[a-f0-9-]{36}$/i.test(d)&&C.includes(role))return [{label:'Registrar interação',url:'/erp/crm/'+d+'?activity=1',description:'Registrar contato ou visita',icon:'customer'},{label:'Editar cliente',url:'/erp/crm/'+d+'?edit=1',description:'Atualizar perfil e relacionamento',icon:'customer'},{label:'Nova proposta',url:'/erp/reservas/comercial?customer='+d,description:'Consultar serviços para este cliente',icon:'booking'}];
+ if(s==='reservas'&&d==='comercial')return scoped([catalog.reservas.actions[1],catalog.reservas.actions[0],catalog.reservas.actions[2]],role);
+ if(s==='reservas'&&d==='espera')return scoped([catalog.reservas.actions[2],catalog.reservas.actions[1]],role);
+ if(s==='financeiro'&&d==='cobrancas')return scoped([catalog.financeiro.actions[3],catalog.financeiro.actions[0]],role);
+ if(s==='financeiro'&&d==='conciliacao')return scoped([act('Registrar linha do extrato','/erp/financeiro/conciliacao#nova-linha','Preparar conciliação',F,'finance'),catalog.financeiro.actions[2]],role);
+ if(s==='financeiro'&&d==='relatorios')return scoped([act('Novo fechamento','/erp/financeiro/relatorios#novo-fechamento','Preparar fechamento gerencial',F,'finance')],role);
+ if(deps.has(s))return scoped([act('Nova reserva','/erp/reservas#disponibilidade','Consultar serviço e recurso',C,'booking'),act('Nova ordem de serviço','/erp/ordens#nova-ordem','Selecionar departamento e registrar serviço',C,'task'),act('Nova tarefa','/erp/tarefas#nova-tarefa','Selecionar departamento e registrar tarefa',C,'task')],role);
+ if(!s)return scoped([catalog.crm.actions[0],catalog.reservas.actions[0],catalog.tarefas.actions[0],catalog.financeiro.actions[0],catalog.financeiro.actions[1]],role);
+ return scoped(catalog[s]?.actions||[],role);
 }
 export function hasSecondaryNav(links){return links.length>1;}
