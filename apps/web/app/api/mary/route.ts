@@ -40,6 +40,17 @@ export async function POST(request:Request){
   if(financeReport){if(!['admin','finance'].includes(m.role))return response('Seu perfil não possui acesso aos relatórios financeiros.',403);if(financeReport.unsupported)return response('Contas em aberto e vencidas representam a posição atual. Para períodos anteriores, consulte as liquidações verificadas.');const range=reportRange(financeReport.period);const r=await db.rpc('finance_report',{p_dept:null,p_from:range.from,p_to:range.to});if(r.error||!r.data)return response('Relatório indisponível ou fora do seu escopo.',503);return response(financialReportReply(r.data,financeReport.focus));}
   if(opsCommand(message)){const r=await db.rpc('staff_ops_alerts');if(r.error||!r.data)return response('Monitoramento indisponível.',503);return response(opsReply(r.data));}
   let plan=localDecision(message,context);
+  if(!plan && message.length<=200){
+   const {data:articles,error:knowledgeError}=await db.rpc('search_mary_knowledge',{p_query:message});
+   if(knowledgeError)return response('A base de conhecimento está indisponível no momento.',503);
+   const article=Array.isArray(articles)?articles[0]:undefined;
+   if(typeof article?.answer==='string' && typeof article?.source_reference==='string'){
+    const guidance=/^quero\s+uma\s+lancha\s+para\s+\d+\s+pessoas[?.! ]*$/i.test(message)
+     ? '\n\nQual é a data desejada? A disponibilidade precisa ser consultada no ERP.'
+     : '';
+    return response(article.answer+guidance+'\n\nFonte: '+article.source_reference);
+   }
+  }
   if(!plan){
    try{plan=await classifyCore(message,m.role,{enabled:process.env.MARY_AI_CLASSIFIER_ENABLED==='true',privacyApproved:process.env.MARY_AI_PRIVACY_APPROVED==='true',key:process.env.MARY_OPENAI_API_KEY,model:process.env.MARY_OPENAI_MODEL,dailyLimit:Number(process.env.MARY_MODEL_DAILY_LIMIT||50)},async limit=>{const {data,error}=await db.rpc('reserve_mary_model_call',{p_limit:limit});return !error&&data===true;});}catch{return response('Não consegui interpretar esta consulta. Informe a operação e o período desejado.',503);}
   }
