@@ -6,3 +6,6 @@ export function monthShift(date:string,dir:number):string;
 export function swipeDirection(dx:number,dy:number):number;
 export function contextualActions(id:string,views:string[]):ContextAction[];
 export function exactCustomerRows<T extends {cells:string[]}>(rows:T[],index:number,name:string):T[];
+
+export function erpSubItems(section:string):{label:string;url:string}[];
+export function hasSecondaryNav(links:readonly unknown[]):boolean;

@@ -22,3 +22,10 @@ export function contextualActions(id,views){
  const seen=new Set();return [...own,...common].filter(x=>{const k=x.module+'|'+x.view;if(seen.has(k))return false;seen.add(k);return true}).slice(0,8)
 }
 export function exactCustomerRows(rows,index,name){return rows.filter(r=>normalize(r.cells[index])===normalize(name))}
+
+export function erpSubItems(section){
+ if(section==='crm')return [{label:'Cadastros',url:'/erp/crm#cadastros'},{label:'Novo cliente',url:'/erp/crm#novo-cliente'}];
+ if(section==='reservas')return [{label:'Disponibilidade',url:'/erp/reservas#disponibilidade'},{label:'Departamentos e recursos',url:'/erp/reservas#recursos'}];
+ return [{label:'Visão geral',url:section?'/erp/'+section:'/erp'}];
+}
+export function hasSecondaryNav(links){return links.length>1;}
