@@ -23,9 +23,17 @@ export function contextualActions(id,views){
 }
 export function exactCustomerRows(rows,index,name){return rows.filter(r=>normalize(r.cells[index])===normalize(name))}
 
-export function erpSubItems(section){
- if(section==='crm')return [{label:'Cadastros',url:'/erp/crm#cadastros'},{label:'Novo cliente',url:'/erp/crm#novo-cliente'}];
- if(section==='reservas')return [{label:'Disponibilidade',url:'/erp/reservas#disponibilidade'},{label:'Departamentos e recursos',url:'/erp/reservas#recursos'}];
- return [{label:'Visão geral',url:section?'/erp/'+section:'/erp'}];
+export function erpSubItems(section,role='admin'){
+ const root=section?'/erp/'+section:'/erp';
+ const overview={label:'Visão geral',url:root};
+ const sub={
+ crm:[{label:'Cadastros',url:root+'#cadastros'},{label:'Novo cliente',url:root+'#novo-cliente'}],
+ reservas:[overview,{label:'Disponibilidade',url:root+'#disponibilidade'},{label:'Departamentos e recursos',url:root+'#recursos'},{label:'Central comercial',url:root+'/comercial'},{label:'Lista de espera',url:root+'/espera'}],
+ financeiro:[overview,{label:'Cobranças',url:root+'/cobrancas'},{label:'Conciliação',url:root+'/conciliacao'},{label:'Relatórios financeiros',url:root+'/relatorios'}],
+ inbox:[overview,{label:'Escalonamentos',url:root+'/escalonamentos'}],
+ integracoes:[overview,{label:'Contas Meta',url:root+'/meta'}]
+ };
+ if(section==='financeiro'&&!['admin','finance'].includes(role)||section==='integracoes'&&role!=='admin'||section==='inbox'&&!['admin','manager'].includes(role))return [overview];
+ return sub[section]||[overview];
 }
 export function hasSecondaryNav(links){return links.length>1;}

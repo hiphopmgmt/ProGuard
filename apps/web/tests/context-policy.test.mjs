@@ -9,8 +9,10 @@ test('secondary navigation only opens for multiple links',()=>{
  assert.equal(hasSecondaryNav([]),false);
  assert.equal(hasSecondaryNav(['Visão geral']),false);
  assert.equal(hasSecondaryNav(['Visão geral','Histórico']),true);
- for(const section of ['','financeiro','estoque','tarefas','marina','configuracoes']){
+ for(const section of ['','estoque','tarefas','marina','configuracoes']){
   const links=erpSubItems(section);assert.equal(links.length,1);assert.equal(links[0].url,section?'/erp/'+section:'/erp');assert.equal(hasSecondaryNav(links),false);
  }
- for(const section of ['crm','reservas'])assert.equal(hasSecondaryNav(erpSubItems(section)),true);
+ for(const section of ['crm','reservas','financeiro','integracoes','inbox'])assert.equal(hasSecondaryNav(erpSubItems(section)),true);
 });
+
+test('secondary navigation uses actual routes and role scope',()=>{assert.equal(erpSubItems('financeiro','operator').length,1);assert.equal(erpSubItems('integracoes','manager').length,1);assert.equal(erpSubItems('inbox','operator').length,1);assert.ok(erpSubItems('financeiro','finance').some(x=>x.url==='/erp/financeiro/conciliacao'));});
