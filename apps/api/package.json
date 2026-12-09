@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsc && node --env-file-if-exists=.env dist/main.js",
-    "build": "tsc",
+    "build": "tsc && node -e \"require('node:fs').cpSync('src', 'dist', { recursive: true, filter: (path) => require('node:fs').statSync(path).isDirectory() || path.endsWith('.mjs') })\"",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "mary:worker": "node --env-file-if-exists=.env dist/mary-worker.mjs",
