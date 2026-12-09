@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { Module, Controller, Get, Post, Patch, Query, Headers, Body, Param, UnauthorizedException, ForbiddenException, BadRequestException, ConflictException, ServiceUnavailableException, NotFoundException } from '@nestjs/common';
+import { Module, Controller, Get, Header, Post, Patch, Query, Headers, Body, Param, UnauthorizedException, ForbiddenException, BadRequestException, ConflictException, ServiceUnavailableException, NotFoundException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { createClient } from '@supabase/supabase-js';
 import { validateCustomer,isUuid } from './validation.mjs';
@@ -21,8 +21,51 @@ function dbError(error:{code:string}|null){if(!error)return;if(error.code==='425
 function clean(body:unknown){try{return validateCustomer(body)}catch{throw new BadRequestException('Invalid customer data')}}
 function checkId(id:string){if(!isUuid(id))throw new BadRequestException('Invalid customer id');}
 function workflow(kind:string,body:unknown){try{return validateWorkflow(kind,body)}catch{throw new BadRequestException('Invalid workflow payload')}}
+const maryPrivacyNotice = `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aviso de Privacidade da Mary | Marina ProGuard</title>
+  <style>
+    body { margin: 0; color: #192c2a; background: #f8faf9; font: 1.0625rem/1.65 system-ui, sans-serif; }
+    main { max-width: 46rem; margin: auto; padding: 3rem 1.25rem; }
+    h1, h2 { line-height: 1.25; }
+    h2 { margin-top: 2rem; }
+    a { color: #18584c; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+<main>
+  <p>Marina ProGuard</p>
+  <h1>Aviso de Privacidade da Mary</h1>
+  <p>Este aviso se aplica ao atendimento pelo WhatsApp da Mary durante o piloto. Vigência a partir da publicação.</p>
+
+  <h2>Quem é responsável</h2>
+  <p>A <strong>MPB Marina Proguard Bonfim Ltda.</strong>, CNPJ <strong>44.852.241/0001-34</strong>, é a controladora dos dados. O contato para privacidade é <a href="mailto:proguard.bonfim@gmail.com">proguard.bonfim@gmail.com</a>.</p>
+
+  <h2>Dados que recebemos e como usamos</h2>
+  <p>Quando você envia mensagens pelo WhatsApp, podemos receber seu número, nome de perfil quando disponibilizado, o conteúdo enviado e dados técnicos como horários e identificadores da conversa. Usamos essas informações para registrar e encaminhar o atendimento, responder a solicitações, dar suporte a pedidos de reserva e manter a segurança do canal. A triagem automatizada do piloto encaminha mensagens para revisão humana. Ela não confirma reservas nem executa pagamentos. Evite enviar senhas, dados bancários, números completos de cartão ou documentos pessoais pelo chat.</p>
+  <p>O tratamento se apoia, conforme a finalidade, em procedimentos relacionados a serviços solicitados por você, no cumprimento de obrigações legais, no exercício regular de direitos ou em legítimo interesse para a segurança do atendimento, observados os seus direitos. Quando o consentimento for necessário, você será informado sobre seu uso e poderá revogá-lo.</p>
+
+  <h2>Compartilhamento e infraestrutura</h2>
+  <p>A equipe autorizada da Marina usa os registros para dar continuidade ao atendimento. A Meta viabiliza a comunicação pelo WhatsApp, o Railway hospeda a API que recebe as mensagens e o Supabase armazena os registros do ERP. Esses serviços podem envolver processamento fora do Brasil. Você pode solicitar informações complementares sobre o compartilhamento e as transferências pelo contato de privacidade.</p>
+
+  <h2>Retenção</h2>
+  <p>A Marina adota retenção por finalidade. Conversas identificáveis são mantidas enquanto forem necessárias ao atendimento, à reserva ou ao cumprimento de obrigações aplicáveis. Quando a finalidade se encerra, a Marina avalia a eliminação ou anonimização dos registros, observadas as hipóteses legais de conservação. A revisão é feita pela equipe responsável.</p>
+
+  <h2 id="exclusao">Seus direitos e pedidos de exclusão</h2>
+  <p>Você pode pedir confirmação do tratamento, acesso, correção e informações sobre compartilhamento. Quando aplicável, pode solicitar anonimização, bloqueio, eliminação, portabilidade, oposição ou revogação de consentimento.</p>
+  <p>Para solicitar a exclusão de dados, escreva para <a href="mailto:proguard.bonfim@gmail.com?subject=Exclus%C3%A3o%20de%20dados%20%E2%80%94%20Mary">proguard.bonfim@gmail.com</a> com o assunto “Exclusão de dados — Mary” e informe o número usado no atendimento. A Marina poderá pedir confirmação de identidade e responderá sobre a solicitação, incluindo o motivo caso algum dado precise ser conservado.</p>
+</main>
+</body>
+</html>`;
+
 @Controller()
 class AppController {
+ @Get('mary/privacy')
+ @Header('Content-Type', 'text/html; charset=utf-8')
+ privacyNotice(): string { return maryPrivacyNotice; }
  @Get('health') health(){return {status:'alive',database:'not checked'};}
  @Get('customers') async list(@Headers('authorization') auth?:string){const db=await authorized(auth);const {data,error}=await db.from('customers').select('id,name,email,phone,department_id,created_at').is('archived_at',null).order('created_at',{ascending:false}).limit(100);dbError(error);return data;}
  @Get('departments') async departments(@Headers('authorization') auth?:string){const db=await authorized(auth);const {data,error}=await db.from('departments').select('id,name').order('name');dbError(error);return data;}
