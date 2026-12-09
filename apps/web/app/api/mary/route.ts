@@ -7,6 +7,7 @@ import {availabilityCommand,availabilityReply} from '../../../lib/mary-sales.mjs
 import {financialCommand,reportRange,financialReportReply} from '../../../lib/mary-finance.mjs';
 import {managementCommand,managementReply} from '../../../lib/mary-management-result.mjs';
 import {opsCommand,opsReply} from '../../../lib/ops-alerts.mjs';
+import {executeMaryErp} from '../../../lib/mary-erp.mjs';
 import type {CoreDecision} from '../../../lib/mary-core.mjs';
 export const dynamic='force-dynamic';
 const response=(reply:string,status=200)=>NextResponse.json({reply,version:CORE_VERSION},{status,headers:{'Cache-Control':'no-store'}});
@@ -71,6 +72,7 @@ export async function POST(request:Request){
    const result=await db.rpc('create_booking_hold',{...params,p_customer:customer,p_resource:resource,p_key:key});
    return result.error||!result.data?.code?response('Não foi possível obter a pré-reserva. Confira a agenda no ERP.',409):response('Pré-reserva '+result.data.code+' · '+result.data.status+'. Validade: '+result.data.hold_expires_at);
   }
+  const erp=await executeMaryErp(db,m.role,message);if(erp)return response(erp.reply,erp.status);
   let context:CoreDecision|null=null;
   if(thread&&followupPeriod(message)){const {data,error}=await db.rpc('read_mary_context',{p_thread:thread});if(error)return response('Não foi possível recuperar o contexto. Informe a consulta completa.',503);if(data){try{context=validateDecision(data,m.role)}catch{context=null}}}
   // Clear previous context on every new attempt so failed or unrelated requests cannot silently reuse it.
