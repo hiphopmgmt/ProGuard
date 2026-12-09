@@ -18,7 +18,7 @@ export async function POST(request:Request){
   const raw=await request.text();if(raw.length>10000)return response('Mensagem muito longa.',413);
   let payload;try{payload=JSON.parse(raw)}catch{return response('Mensagem inválida.',400);}
   if(!payload||Array.isArray(payload)||typeof payload.message!=='string'||Object.keys(payload).some(k=>!['message','thread'].includes(k))||!payload.message.trim()||payload.message.length>2000||(payload.thread!==undefined&&!uuid(payload.thread)))return response('Mensagem inválida.',400);
-  const message=payload.message.trim(),thread:string|undefined=payload.thread;
+  const message:string=payload.message.trim(),thread:string|undefined=payload.thread;
   const db=await supabase();const {data:auth,error:authError}=await db.auth.getUser();if(authError||!auth.user)return response('Sessão inválida.',401);
   const {data:m,error}=await db.from('memberships').select('role,active').eq('user_id',auth.user.id).eq('active',true).maybeSingle();if(error||!m||!['admin','manager','finance','operator'].includes(m.role))return response('Acesso negado.',403);
   if(m.role!=='operator'){const {data:aal,error:ae}=await db.auth.mfa.getAuthenticatorAssuranceLevel();if(ae||aal?.currentLevel!=='aal2')return response('Validação MFA necessária.',403);}
