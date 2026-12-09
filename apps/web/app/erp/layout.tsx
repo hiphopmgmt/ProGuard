@@ -2,6 +2,7 @@ import './shell.css';
 import '../components/polish.css';
 import '../../components/ui/finance-bento.css';
 import './workspace-polish.css';
+import './crm/crm.css';
 import {access} from '../../lib/access';import {logout} from '../login/actions';import {Shell} from './shell';import {AuthShell} from '../components/auth-shell';
 import {validateAlerts} from '../../lib/ops-alerts.mjs';import type {OpsAlerts} from '../../lib/ops-alerts.mjs';import {toLiveNotices} from './notification-data';
 export const dynamic='force-dynamic';
