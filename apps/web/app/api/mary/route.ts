@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {NextResponse} from 'next/server';
 import {supabase,configured} from '../../../lib/supabase';
 import {uuid,canUse,validateDecision,followupPeriod,localDecision,classifyCore,executeCore,NO_ANSWER,CORE_VERSION} from '../../../lib/mary-core.mjs';
@@ -24,6 +25,52 @@ export async function POST(request:Request){
   const {data:budget,error:budgetError}=await db.rpc('consume_mary_request');
   if(budgetError)return response('Não foi possível validar o limite de consultas.',503);
   if(budget!==true)return response('Limite de consultas atingido. Tente novamente no próximo minuto.',429);
+  const [command,...fields]=message.split('|').map(value=>value.trim());
+  const operation=command.toLocaleLowerCase('pt-BR');
+  const operationsHelp=[
+   'Criar despesa | departamento | valor em reais | vencimento AAAA-MM-DD | descrição | referência única',
+   'Criar conta a receber | departamento | valor em reais | vencimento AAAA-MM-DD | descrição | referência única',
+   'Criar pré-reserva | ID cliente | ID serviço | ID recurso | início ISO com fuso | fim ISO com fuso | pessoas',
+   'Preparar fechamento | departamento | primeiro dia AAAA-MM-DD | último dia incluído AAAA-MM-DD | observação'
+  ];
+  if(operation==='operações'||operation==='operações da mary')return response(operationsHelp.join('\n\n'));
+  const day=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+  const financeOps=['criar despesa','criar conta a receber','preparar fechamento'];
+  if(financeOps.includes(operation)){
+   if(!['admin','finance'].includes(m.role))return response('Seu perfil não possui acesso financeiro.',403);
+   const closing=operation==='preparar fechamento';
+   if(fields.length!==(closing?4:5)||fields.some(v=>!v))return response(operationsHelp[closing?3:operation==='criar despesa'?0:1]);
+   const {data:departments,error:deptError}=await db.from('departments').select('id,name');
+   if(deptError)return response('Falha ao consultar departamentos.',503);
+   const matches=departments?.filter(d=>d.id===fields[0]||d.name.toLocaleLowerCase('pt-BR')===fields[0].toLocaleLowerCase('pt-BR'));
+   if(matches?.length!==1)return response('Informe o nome exato ou ID de um departamento acessível.');
+   const dept=matches[0].id;
+   if(closing){
+    if(!day(fields[1])||!day(fields[2])||fields[2]<fields[1])return response('Confira as datas do período.');
+    const until=new Date(Date.parse(fields[2])+86400000).toISOString().slice(0,10);
+    const result=await db.rpc('create_finance_close',{p_dept:dept,p_from:fields[1],p_to:until,p_note:fields[3]});
+    return result.error||!result.data?response('Fechamento indisponível. Confira se o período terminou e se existe revisão pendente.',409):response('Fechamento registrado para consulta em Financeiro > Fechamentos. ID '+result.data);
+   }
+   const amount=fields[1].replace(/^R\$\s*/,'');
+   if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(amount)||!day(fields[2])||fields[3].length>500||fields[4].length>100)return response('Confira valor em reais, vencimento, descrição e referência.');
+   const cents=Math.round(Number(amount.replace(/\./g,'').replace(',','.'))*100);
+   if(!Number.isSafeInteger(cents)||cents<1||cents>1e12)return response('Valor fora do intervalo permitido.');
+   const draft={department_id:dept,direction:operation==='criar despesa'?'payable':'receivable',amount_minor:cents,due_date:fields[2],description:fields[3],mary_request_key:fields[4]};
+   const result=await db.from('finance_drafts').insert(draft).select('id').single();
+   if(result.error?.code==='23505')return response('Referência já utilizada. Confira o lançamento em Financeiro antes de repetir.',409);
+   return result.error||!result.data?response('Não foi possível registrar o rascunho financeiro.',403):response('Rascunho financeiro registrado. ID '+result.data.id);
+  }
+  if(operation==='criar pré-reserva'){
+   if(!['admin','manager','operator'].includes(m.role))return response('Seu perfil não possui acesso às reservas.',403);
+   const [customer,service,resource,start,end,party]=fields;
+   if(fields.length!==6||![customer,service,resource].every(v=>uuid(v))||![start,end].every(v=>/(?:Z|[+-]\d\d:\d\d)$/.test(v)&&Number.isFinite(Date.parse(v)))||!/^[1-9]\d{0,3}$/.test(party)||Date.parse(start)>=Date.parse(end))return response(operationsHelp[2]);
+   const params={p_service:service,p_start:new Date(start).toISOString(),p_end:new Date(end).toISOString()};
+   const check=await db.rpc('mary_sales_availability',{...params,p_party:Number(party)});
+   if(check.error||check.data?.status!=='candidate'||!Array.isArray(check.data.resources)||!check.data.resources.some((r:{id:string})=>r.id===resource))return response('O ERP não confirmou disponibilidade para esse recurso, período e grupo.',409);
+   const key=createHash('sha256').update(JSON.stringify([customer,service,resource,params.p_start,params.p_end,party])).digest('hex');
+   const result=await db.rpc('create_booking_hold',{...params,p_customer:customer,p_resource:resource,p_key:key});
+   return result.error||!result.data?.code?response('Não foi possível obter a pré-reserva. Confira a agenda no ERP.',409):response('Pré-reserva '+result.data.code+' · '+result.data.status+'. Validade: '+result.data.hold_expires_at);
+  }
   let context:CoreDecision|null=null;
   if(thread&&followupPeriod(message)){const {data,error}=await db.rpc('read_mary_context',{p_thread:thread});if(error)return response('Não foi possível recuperar o contexto. Informe a consulta completa.',503);if(data){try{context=validateDecision(data,m.role)}catch{context=null}}}
   // Clear previous context on every new attempt so failed or unrelated requests cannot silently reuse it.
