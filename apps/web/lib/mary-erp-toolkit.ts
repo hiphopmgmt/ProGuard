@@ -8,7 +8,7 @@ type Metric=Record<string,number>;
 type Department={id:string;department:string;metrics:Metric};
 type Snapshot={source:'ERP';as_of:string;departments:Department[]};
 type Field={key:string;label:string;kind:'uuid'|'department'|'text'|'date'|'timestamp'|'integer'|'money'|'enum';optional?:boolean;min?:number;max?:number;choices?:string[]};
-type Action={rpc:string;roles:Role[];fields:Field[];fixed?:Record<string,unknown>;description:string};
+type Action={approval?:string;rpc:string;roles:Role[];fields:Field[];fixed?:Record<string,unknown>;description:string};
 const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[?.!]+$/,'').replace(/\s+/g,' ');
 const uuid=(s:string)=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s);
 const crm:Role[]=['admin','manager','operator'],manager:Role[]=['admin','manager'];
@@ -28,13 +28,22 @@ const actions:Record<string,Action>={
  'registrar visita':{rpc:'log_crm_activity',roles:crm,description:'Visita registrada.',fixed:{p_kind:'visit',p_channel:'in_person'},fields:[id('p_customer','ID cliente'),time('p_at','data/hora ISO com fuso'),txt('p_note','nota da visita',500,2)]},
  'criar oportunidade':{rpc:'create_opportunity',roles:crm,description:'Oportunidade comercial criada na etapa inicial.',fields:[id('p_customer','ID cliente'),txt('p_title','título',160,2),money('p_estimate','valor estimado em reais (ou -)',true),date('p_followup','follow-up AAAA-MM-DD (ou -)',true),id('p_partner','ID parceiro (ou -)',true)]},
  'criar lista de espera':{rpc:'create_booking_waitlist',roles:crm,description:'Lista de espera registrada; não é uma reserva.',fields:[id('p_customer','ID cliente'),id('p_service','ID serviço'),time('p_start','início ISO com fuso'),time('p_end','fim ISO com fuso'),int('p_party','pessoas',1,500),txt('p_note','observação',400)]},
- 'criar cotacao':{rpc:'create_mary_quote',roles:crm,description:'Cotação criada a partir de preços, disponibilidade e políticas vigentes do ERP; não confirma reserva.',fixed:{p_thread:null},fields:[id('p_customer','ID cliente'),id('p_service','ID serviço'),id('p_resource','ID recurso'),time('p_start','início ISO com fuso'),time('p_end','fim ISO com fuso'),int('p_party','pessoas',1,500)]},
- 'solicitar compra':{rpc:'request_purchase',roles:crm,description:'Solicitação de compra registrada, sujeita à aprovação.',fields:[id('p_supplier','ID fornecedor'),id('p_item','ID item'),int('p_quantity','quantidade',1,1000000),money('p_unit_minor','preço unitário em reais',false,1)]},
- 'criar plano de marketing':{rpc:'create_marketing_plan',roles:manager,description:'Plano de marketing em rascunho; não contrata anúncios.',fields:[dept,txt('p_title','título',160,3),choice('p_channel','canal',['instagram','whatsapp','google','website','email','other']),txt('p_objective','objetivo',400,3),date('p_start','início AAAA-MM-DD'),date('p_end','fim AAAA-MM-DD'),money('p_budget','orçamento em reais')]},
+ 'criar cotacao':{approval:'create_mary_quote',rpc:'create_mary_quote',roles:crm,description:'Cotação criada a partir de preços, disponibilidade e políticas vigentes do ERP; não confirma reserva.',fixed:{p_thread:null},fields:[id('p_customer','ID cliente'),id('p_service','ID serviço'),id('p_resource','ID recurso'),time('p_start','início ISO com fuso'),time('p_end','fim ISO com fuso'),int('p_party','pessoas',1,500)]},
+ 'solicitar compra':{approval:'request_purchase',rpc:'request_purchase',roles:crm,description:'Solicitação de compra registrada, sujeita à aprovação.',fields:[id('p_supplier','ID fornecedor'),id('p_item','ID item'),int('p_quantity','quantidade',1,1000000),money('p_unit_minor','preço unitário em reais',false,1)]},
+ 'criar plano de marketing':{approval:'create_marketing_plan',rpc:'create_marketing_plan',roles:manager,description:'Plano de marketing em rascunho; não contrata anúncios.',fields:[dept,txt('p_title','título',160,3),choice('p_channel','canal',['instagram','whatsapp','google','website','email','other']),txt('p_objective','objetivo',400,3),date('p_start','início AAAA-MM-DD'),date('p_end','fim AAAA-MM-DD'),money('p_budget','orçamento em reais')]},
  'cadastrar documento':{rpc:'register_business_document',roles:manager,description:'Registro documental em rascunho; não assina nem aprova documento.',fields:[dept,txt('p_title','título',160,2),choice('p_category','categoria',['contract','license','insurance','policy','certificate','other']),txt('p_reference','referência do documento',500,2),date('p_issued','emissão AAAA-MM-DD (ou -)',true),date('p_expires','vencimento AAAA-MM-DD (ou -)',true)]},
  'programar manutencao':{rpc:'schedule_maintenance',roles:manager,description:'Manutenção programada; respeita bloqueios de recursos e conflitos de agenda.',fields:[id('p_asset','ID patrimônio'),txt('p_title','título',160,2),choice('p_kind','tipo',['preventive','corrective','inspection']),choice('p_priority','prioridade',['low','normal','high','critical']),time('p_start','início ISO com fuso'),time('p_end','fim ISO com fuso')]},
- 'registrar movimento de estoque':{rpc:'move_inventory',roles:manager,description:'Movimento de estoque efetivo solicitado pelo usuário; saldo validado pelo ERP.',fields:[id('p_item','ID item'),choice('p_kind','tipo',['opening','issue','adjustment_in','adjustment_out']),int('p_quantity','quantidade',1,1000000),txt('p_reference','evidência/referência',500,2)]}
+ 'registrar movimento de estoque':{approval:'move_inventory',rpc:'move_inventory',roles:manager,description:'Movimento de estoque sujeito à autorização; saldo validado pelo ERP.',fields:[id('p_item','ID item'),choice('p_kind','tipo',['opening','issue','adjustment_in','adjustment_out']),int('p_quantity','quantidade',1,1000000),txt('p_reference','evidência/referência',500,2)]}
 };
+// Additional tools use the same validated registry. Critical operations are only proposals.
+Object.assign(actions,{
+ 'cancelar reserva':{approval:'cancel_booking',rpc:'advance_booking',roles:crm,description:'Cancelamento sujeito à aprovação.',fields:[id('p_id','ID reserva'),int('p_version','versão atual',1,2147483647),txt('p_reason','motivo',500,2)]},
+ 'liberar pre-reserva':{approval:'release_booking',rpc:'release_booking_hold',roles:crm,description:'Liberação sujeita à aprovação.',fields:[id('p_id','ID reserva'),int('p_version','versão atual',1,2147483647)]},
+ 'desativar servico':{approval:'retire_service',rpc:'manage_catalog',roles:manager,description:'Desativação sujeita à aprovação.',fields:[id('p_service','ID serviço')]},
+ 'pausar canal':{approval:'pause_channel',rpc:'pause_ops_channel',roles:['admin'],description:'Pausa de canal sujeita à aprovação.',fields:[choice('p_channel','canal',['whatsapp','instagram']),dept]},
+ 'alterar acesso de colaborador':{approval:'assign_staff',rpc:'admin_assign_staff',roles:['admin'],description:'Alteração de acesso sujeita à aprovação.',fields:[id('p_user','ID da conta'),choice('p_role','papel',['manager','finance','operator']),dept,choice('p_active','ativo',['true','false']),txt('p_expected','estado atual exato ou new',200),txt('p_evidence','justificativa',400,3)]},
+ 'solicitar checkout':{approval:'create_checkout',rpc:'request_payment_checkout_mode',roles:['admin','finance'],description:'Solicitação de checkout sujeita à aprovação.',fields:[id('p_obligation','ID obrigação financeira'),choice('p_live','ambiente real (true) ou teste (false)',['true','false'])]},
+} satisfies Record<string,Action>);
 const groups:Record<string,string[]>={
  'crm':['clientes_ativos','oportunidades_abertas','followups_vencidos'],
  'vendas':['oportunidades_abertas','followups_vencidos','cotacoes_registros','politicas_comerciais_ativas','servicos_sem_preco_vigente'],
@@ -137,6 +146,13 @@ async function executeAction(db:DB,actor:string,role:Role,op:string,fields:strin
  const args:Record<string,unknown>={...spec.fixed,p_key:requestKey(actor,op,ref)};
  try{for(let i=0;i<spec.fields.length;i++){const k=spec.fields[i];args[k.key]=await parseField(k,fields[i],db);}}catch{return {reply:'Confira os dados e o departamento acessível.\n\n'+usage,status:400};}
  if(typeof args.p_start==='string'&&typeof args.p_end==='string'&&args.p_end<=args.p_start&&op!=='criar plano de marketing')return {reply:'O fim deve ser posterior ao início.',status:400};
+ if(spec.approval){
+  const payload={...args};
+  if(['cancel_booking','release_booking','retire_service','assign_staff','pause_channel','create_checkout'].includes(spec.approval))delete payload.p_key;
+  const req=await db.rpc('mary_request_action',{p_operation:spec.approval,p_args:payload,p_key:args.p_key});
+  if(req.error||typeof req.data!=='string'||!uuid(req.data))return {reply:'Não foi possível solicitar autorização. Confira dados, escopo e referência.',status:409};
+  return {reply:'Solicitação registrada. Nenhuma ação sensível foi executada.\n\nID: '+req.data+'\nAbra ERP > Autorizações da Mary. Somente um Super Admin com MFA pode aprovar a execução.'};
+ }
  const r=await db.rpc(spec.rpc,args);
  if(r.error){
   if(r.error.code==='42501')return {reply:'O ERP bloqueou a operação por falta de permissão.',status:403};
