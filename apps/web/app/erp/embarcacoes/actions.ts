@@ -24,7 +24,7 @@ export async function nauticalForm(f:FormData):Promise<{ok:boolean;message:strin
    if(operation==='register'||operation==='edit'){
     if(f.has('name'))data.name=val(f,'name');if(f.has('registration'))data.registration=val(f,'registration');
     if(f.has('owner_id'))data.owner_id=val(f,'owner_id');
-    for(const k of ['capacity','fuel_liters','fuel_percent'])if(f.has(k))data[k]=number(f,k);
+    for(const k of ['capacity','fuel_liters','fuel_percent','engine_interval_days','fuel_warning_percent'])if(f.has(k))data[k]=number(f,k);
     if(f.has('trailer'))data.trailer=val(f,'trailer');if(f.has('notes'))data.notes=val(f,'notes');
    }
    if(['register','edit','request'].includes(operation)){
