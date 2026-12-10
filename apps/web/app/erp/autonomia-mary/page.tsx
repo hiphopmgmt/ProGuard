@@ -6,7 +6,7 @@ type Contact={staff_user:string;thread_id:string;template_id:string|null;active:
 type Staff={user_id:string;role:string;department:string|null};
 type Thread={id:string;suffix:string;updated_at:string};
 type Template={id:string;label:string;provider_ref:string};
-const topics:Record<string,string>={booking_upcoming:'Próximas reservas',payment_pending:'Pagamento pendente',quote_expiring:'Cotação a vencer',quote_expired:'Cotação expirada',maintenance_overdue:'Manutenção atrasada',inbox_waiting:'Atendimento pendente',delivery_uncertain:'Entrega de mensagem incerta',finance_overdue:'Obrigação vencida',settlement_pending:'Liquidação a verificar'};
+const topics:Record<string,string>={booking_upcoming:'Próximas reservas',payment_pending:'Pagamento pendente',quote_expiring:'Cotação a vencer',quote_expired:'Cotação expirada',maintenance_overdue:'Manutenção atrasada',inbox_waiting:'Atendimento pendente',delivery_uncertain:'Entrega de mensagem incerta',finance_overdue:'Obrigação vencida',settlement_pending:'Liquidação a verificar',nautical_documents:'Documentação náutica',nautical_pilots:'Habilitações de pilotos',nautical_operations:'Alertas de operação náutica'};
 const deliveries:Record<string,string>={waiting_contact_or_window:'Aguardando contato verificado ou janela permitida',queued:'Na fila',sending:'Enviando',accepted:'Aceita pelo provedor',sent:'Enviada',delivered:'Entregue',read:'Lida',failed:'Falhou',cancelled:'Cancelada',uncertain:'Entrega incerta'};
 const dt=(s:string)=>new Date(s).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'});
 export default async function Autonomy({searchParams}:{searchParams:Promise<{saved?:string;error?:string}>}){
