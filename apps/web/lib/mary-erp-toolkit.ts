@@ -149,7 +149,7 @@ async function executeAction(db:DB,actor:string,role:Role,op:string,fields:strin
 export async function runMaryToolkit(message:string,db:DB,actor:string,role:Role):Promise<Result>{
  const [raw,...fields]=message.split('|').map(v=>v.trim());const op=command(raw);
  try{
-  if(Object.hasOwn(actions,op))return executeAction(db,actor,role,op,fields,actions[op]);
+  if(Object.hasOwn(actions,op))return await executeAction(db,actor,role,op,fields,actions[op]);
   if(op==='ferramentas'||op==='operacoes da mary'){
    return {reply:'Ferramentas do ERP disponíveis para seu perfil:\n\n'+Object.entries(actions).filter(([,a])=>a.roles.includes(role)).map(([k,a])=>help(k,a)).join('\n\n')+'\n\nConsultas: resumo operacional; prioridades; resumo departamento | nome; resumo de '+Object.keys(groups).join(', ')+'; listar departamentos; listar serviços; listar recursos (gestão); buscar cliente | nome exato; buscar fornecedor | nome exato; buscar item | nome exato; buscar patrimônio | nome exato; buscar parceiro | nome exato.\n\nOperações existentes: criar despesa; criar conta a receber; criar pré-reserva; preparar fechamento. Use operações para ver seus formatos. Aprovações, pagamentos, alterações de acesso e confirmações sensíveis continuam nos fluxos próprios do ERP.'};
   }
