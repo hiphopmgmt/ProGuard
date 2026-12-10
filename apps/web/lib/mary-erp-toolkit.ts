@@ -75,7 +75,7 @@ function command(s:string){return norm(s.replace(/^mary[,: ]+/i,''));}
 export function toolkitRecognizes(message:string){
  const op=command(message.split('|')[0]);
  const module=op.replace(/^(?:resumo|situacao|como esta|diagnostico|consultar)(?: (?:do|da|de|das|dos|o|a))? /,'');
- return Object.hasOwn(actions,op)||Object.hasOwn(searches,op)||summaryAliases.includes(op)||Object.hasOwn(groups,module)&&module!==op||['ferramentas','operacoes da mary','listar servicos','listar recursos','resumo departamento','criar tarefa de alerta'].includes(op);
+ return Object.hasOwn(actions,op)||Object.hasOwn(searches,op)||summaryAliases.includes(op)||Object.hasOwn(groups,module)&&module!==op||['melhorias da mary','aprendizado da mary','criar tarefa de melhoria','ferramentas','operacoes da mary','listar servicos','listar recursos','resumo departamento','criar tarefa de alerta'].includes(op);
 }
 const help=(op:string,spec:Action)=>[op,...spec.fields.map(x=>x.label+(x.choices?' ('+x.choices.join('/')+')':'')),'referência única'].join(' | ');
 const formatCount=(n:number)=>n.toLocaleString('pt-BR');
@@ -150,8 +150,27 @@ export async function runMaryToolkit(message:string,db:DB,actor:string,role:Role
  const [raw,...fields]=message.split('|').map(v=>v.trim());const op=command(raw);
  try{
   if(Object.hasOwn(actions,op))return await executeAction(db,actor,role,op,fields,actions[op]);
+  if(op==='melhorias da mary'){
+   if(fields.length)return {reply:'Use melhorias da Mary sem parâmetros.',status:400};
+   const r=await db.rpc('mary_improvement_read');if(r.error||!Array.isArray(r.data?.signals))throw Error('Improvement feed unavailable');
+   const rows=r.data.signals.filter((x:{state:string})=>x.state==='open').slice(0,35);
+   return {reply:rows.length?'Melhorias identificadas automaticamente no ERP:\n\n'+rows.map((x:{department:string;kind:string;occurrence_count:number;revision:number})=>x.department+' · '+x.kind+' · '+x.occurrence_count+' ocorrência(s) · revisão '+x.revision).join('\n')+'\n\nPara registrar uma tarefa: criar tarefa de melhoria | departamento | tipo | revisão.':'Nenhuma melhoria aberta no seu escopo. Fonte: ERP.'};
+  }
+  if(op==='aprendizado da mary'){
+   const days=fields.length===0?7:Number(fields[0]);if(fields.length>1||!Number.isSafeInteger(days)||days<1||days>30)return {reply:'aprendizado da Mary | dias (1 a 30)',status:400};
+   const r=await db.rpc('mary_learning_report',{p_days:days});if(r.error||!Array.isArray(r.data?.topics))throw Error('Learning feed unavailable');
+   return {reply:'Temas observados em atendimentos encaminhados nos últimos '+days+' dias:\n\n'+(r.data.topics.length?r.data.topics.map((x:{department:string;topic:string;cases:number;pending:number})=>x.department+' · '+x.topic+' — '+x.cases+' caso(s), '+x.pending+' pendente(s)').join('\n'):'Nenhum caso no seu escopo.')+'\n\nDados agregados do ERP; nenhum conteúdo é publicado automaticamente.'};
+  }
+  if(op==='criar tarefa de melhoria'){
+   if(!crm.includes(role))return {reply:'Acesso operacional necessário.',status:403};
+   const [department,kind,revision]=fields;
+   if(fields.length!==3||!department||!kind||!/^\d{1,15}$/.test(revision)||!Number.isSafeInteger(Number(revision))||Number(revision)<1)return {reply:'criar tarefa de melhoria | departamento | tipo | revisão',status:400};
+   const r=await db.rpc('mary_improvement_create_task',{p_department:department,p_kind:kind,p_revision:Number(revision)});
+   if(r.error||typeof r.data!=='string'||!uuid(r.data))return {reply:'Não foi possível confirmar a tarefa. Confira a revisão atual da melhoria e suas permissões.',status:409};
+   return {reply:'Tarefa de melhoria registrada no ERP. ID: '+r.data};
+  }
   if(op==='ferramentas'||op==='operacoes da mary'){
-   return {reply:'Ferramentas do ERP disponíveis para seu perfil:\n\n'+Object.entries(actions).filter(([,a])=>a.roles.includes(role)).map(([k,a])=>help(k,a)).join('\n\n')+'\n\nConsultas: resumo operacional; prioridades; resumo departamento | nome; resumo de '+Object.keys(groups).join(', ')+'; listar departamentos; listar serviços; listar recursos (gestão); buscar cliente | nome exato; buscar fornecedor | nome exato; buscar item | nome exato; buscar patrimônio | nome exato; buscar parceiro | nome exato.\n\nOperações existentes: criar despesa; criar conta a receber; criar pré-reserva; preparar fechamento. Use operações para ver seus formatos. Aprovações, pagamentos, alterações de acesso e confirmações sensíveis continuam nos fluxos próprios do ERP.'};
+   return {reply:'Ferramentas do ERP disponíveis para seu perfil:\n\n'+Object.entries(actions).filter(([,a])=>a.roles.includes(role)).map(([k,a])=>help(k,a)).join('\n\n')+'\n\nConsultas: melhorias da Mary; aprendizado da Mary; resumo operacional; prioridades; resumo departamento | nome; resumo de '+Object.keys(groups).join(', ')+'; listar departamentos; listar serviços; listar recursos (gestão); buscar cliente | nome exato; buscar fornecedor | nome exato; buscar item | nome exato; buscar patrimônio | nome exato; buscar parceiro | nome exato.\n\nOperações existentes: criar despesa; criar conta a receber; criar pré-reserva; preparar fechamento. Use operações para ver seus formatos. Aprovações, pagamentos, alterações de acesso e confirmações sensíveis continuam nos fluxos próprios do ERP.'};
   }
   if(Object.hasOwn(searches,op)){
    if(fields.length!==1||fields[0].length<2||fields[0].length>160)return {reply:op+' | nome exato',status:400};
