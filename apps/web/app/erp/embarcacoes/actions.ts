@@ -17,8 +17,8 @@ export async function nauticalForm(f:FormData):Promise<{ok:boolean;message:strin
    if(r.error||r.data!==true)throw Error('Não foi possível salvar a foto. Confira a versão e o formato.');
   }else if(operation==='message'){
    const body=val(f,'body');if(body.length<1||body.length>1000)throw Error('Mensagem inválida');
-   const r=await db.rpc('nautical_message',{p_vessel:vessel,p_body:body,p_key:key});if(r.error||!r.data)throw Error('Não foi possível encaminhar. É necessária uma conversa WhatsApp verificada do proprietário com janela ativa.');
-   revalidatePath('/erp/inbox');return {ok:true,message:'Mensagem registrada para revisão e envio no Inbox. Ainda não foi entregue ao proprietário.'};
+   const r=await db.rpc('nautical_send_customer',{p_vessel:vessel,p_body:body,p_key:key});if(r.error||!r.data)throw Error('Não foi possível enviar. É necessária uma conversa WhatsApp verificada do proprietário com janela ativa.');
+   revalidatePath('/erp/inbox');return {ok:true,message:'Mensagem enfileirada para envio ao WhatsApp do proprietário. Acompanhe a confirmação de entrega no Inbox.'};
   }else{
    const data:Record<string,unknown>=operation==='register'?{department_id:val(f,'department_id'),owner_id:val(f,'owner_id')}:operation==='link_finance'?{vessel_id:vessel}:{vessel_id:vessel,version:version(f)};
    if(operation==='register'||operation==='edit'){
