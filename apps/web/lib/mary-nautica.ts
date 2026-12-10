@@ -1,0 +1,62 @@
+import {createHash} from 'node:crypto';
+import type {supabase} from './supabase';
+type DB=Awaited<ReturnType<typeof supabase>>;
+type Vessel={id:string;name:string;registration:string;department:string;department_id:string;version:number;stage:string;owner_name:string;last_engine_turn:string|null;last_launch:string|null;last_ascent:string|null;fuel_liters:number|null;fuel_percent:number|null;capacity:number|null;occupancy:number|null;trailer:string;planned_departure:string|null;planned_return:string|null;responsible:string|null;destination:string|null;finance_link_count:number;finance_pending:number;finance_overdue:number;history:{operation:string;created_at:string;source:string}[]};
+const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[?.!]+$/,'').replace(/\s+/g,' ');
+const stages:Record<string,string>={requested:'Solicitações',preparing:'Preparando',ready:'Prontas',navigating:'Navegando',ascent:'Subida',returned:'Retornadas'};
+const actions:Record<string,{event?:string;op:string}>={'iniciar preparacao':{op:'advance',event:'prepare'},'marcar pronta':{op:'advance',event:'ready'},'marcar navegando':{op:'advance',event:'depart'},'iniciar subida':{op:'advance',event:'ascend'},'marcar retornada':{op:'advance',event:'return'},'registrar giro motor':{op:'engine_turn'}};
+const help='Comandos da operação náutica:\n\nEmbarcações / operação náutica — resumo do Kanban\nEmbarcação | nome ou registro — ficha e histórico\nRegistrar embarcação | departamento | ID proprietário CRM | nome | registro | capacidade ou - | referência\nNova solicitação náutica | nome ou registro | saída ISO com fuso ou - | retorno ISO com fuso ou - | ocupação ou - | responsável ou - | destino ou - | referência\nAtualizar embarcação | nome ou registro | campo | valor | referência\nIniciar preparação / marcar pronta / marcar navegando / iniciar subida / marcar retornada / registrar giro motor | nome ou registro | versão atual | evidência real | CONFIRMO | referência\nEnviar mensagem náutica | nome ou registro | mensagem | referência — encaminha à revisão do Inbox.\n\nCampos: nome, registro, capacidade, gasolina litros, gasolina percentual, reboque (own/proguard/none/unknown), ocupação, responsável, destino, saída prevista, retorno previsto, observações. Use - para limpar dados opcionais. Financeiro e acesso mantêm a autorização administrativa. Consulte /erp/embarcacoes.';
+const uuid=(s:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
+const fmt=(s:string|null)=>s?new Date(s).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}):'Não registrado';
+const key=(actor:string,op:string,ref:string)=>{const h=createHash('sha256').update(JSON.stringify([actor,'nautical',op,ref])).digest('hex');return h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-8'+h.slice(17,20)+'-'+h.slice(20,32);};
+const refValid=(s:string)=>s.length>=1&&s.length<=100&&!/[\x00-\x1f]/.test(s);
+function parseTime(s:string){if(s==='-')return null;if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d\d:\d\d)$/.test(s)||!Number.isFinite(Date.parse(s)))throw Error('Horário inválido');return new Date(s).toISOString();}
+function num(s:string,max:number,integer=true){if(s==='-')return null;if(!/^\d+(?:[.,]\d{1,2})?$/.test(s))throw Error('Número inválido');const n=Number(s.replace(',','.'));if(n>max||integer&&!Number.isInteger(n))throw Error('Número inválido');return n;}
+function bounded(s:string,max:number){if(s==='-')return null;if(!s||s.length>max||/[\x00-\x1f]/.test(s))throw Error('Campo inválido');return s;}
+export function nauticalRecognizes(message:string){
+ const op=normalize(message.split('|')[0].replace(/^\/?mary[,: ]+/i,''));
+ return Object.hasOwn(actions,op)||['embarcacoes','operacao nautica','kanban nautico','ferramentas nauticas','embarcacao','registrar embarcacao','nova solicitacao nautica','atualizar embarcacao','enviar mensagem nautica'].includes(op)||/^(quais|quantas|liste|mostre|me mostre|como esta|qual o status|status|consultar)\b.*\b(embarcacao|embarcacoes|navegando|giro motor|operacao nautica)\b/.test(op);
+}
+export async function runMaryNautical(message:string,db:DB,actor:string,role:string):Promise<{reply:string;status?:number}>{
+ if(!['admin','manager','operator'].includes(role))return {reply:'Seu perfil não possui acesso à operação náutica.',status:403};
+ const [head,...fields]=message.replace(/^\/?mary[,: ]+/i,'').split('|').map(s=>s.trim()),op=normalize(head);
+ if(op==='ferramentas nauticas')return {reply:help};
+ const b=await db.rpc('nautical_board');if(b.error||!Array.isArray(b.data?.vessels))return {reply:'Operação náutica indisponível.',status:503};
+ const board=b.data as {vessels:Vessel[];departments:{id:string;name:string}[];owners:{id:string;department_id:string;name:string}[]};
+ const find=(s:string)=>board.vessels.filter(v=>v.id===s||normalize(v.name)===normalize(s)||normalize(v.registration)===normalize(s));
+ try{
+  if(op==='registrar embarcacao'){
+   if(fields.length!==6||!refValid(fields[5]))return {reply:help,status:400};
+   const [dep,owner,name,registration,capacity,ref]=fields,departments=board.departments.filter(d=>d.id===dep||normalize(d.name)===normalize(dep));if(departments.length!==1||!uuid(owner)||!board.owners.some(o=>o.id===owner&&o.department_id===departments[0].id))return {reply:'Departamento ou proprietário não localizado no CRM acessível.',status:409};
+   const r=await db.rpc('nautical_action',{p_operation:'register',p_data:{department_id:departments[0].id,owner_id:owner,name:bounded(name,160),registration:bounded(registration,80),capacity:num(capacity,500)},p_key:key(actor,op,ref),p_source:'mary'});
+   if(r.error||!r.data?.id)return {reply:'Cadastro não confirmado. Confira registro, proprietário e referência.',status:409};
+   return {reply:'Embarcação cadastrada e solicitação aberta: '+r.data.name+' · versão '+r.data.version+'.\nhttps://proguard-erp.vercel.app/erp/embarcacoes'};
+  }
+  if(op==='embarcacao'||Object.hasOwn(actions,op)||['nova solicitacao nautica','atualizar embarcacao','enviar mensagem nautica'].includes(op)){
+   if(!fields[0])return {reply:help,status:400};const matches=find(fields[0]);if(matches.length!==1)return {reply:matches.length?'Há mais de uma correspondência. Informe o número de registro.':'Embarcação não localizada no seu escopo.',status:409};
+   const v=matches[0];if(op==='embarcacao')return {reply:'*'+v.name+'* · '+v.registration+'\n'+v.department+' · '+stages[v.stage]+'\nProprietário: '+v.owner_name+'\nGiro Motor: '+fmt(v.last_engine_turn)+'\nÚltima descida: '+fmt(v.last_launch)+'\nÚltima subida: '+fmt(v.last_ascent)+'\nGasolina: '+(v.fuel_liters??'—')+' L · '+(v.fuel_percent??'—')+'%\nOcupação: '+(v.occupancy??'—')+' / '+(v.capacity??'—')+'\nReboque: '+v.trailer+'\nSaída prevista: '+fmt(v.planned_departure)+'\nRetorno previsto: '+fmt(v.planned_return)+'\nResponsável: '+(v.responsible||'—')+'\nDestino: '+(v.destination||'—')+'\nFinanceiro: '+(v.finance_link_count?v.finance_pending+' pendência(s) vinculada(s), '+v.finance_overdue+' vencida(s)':'Não vinculado')+'\nVersão: '+v.version+'\nÚltimas atividades: '+v.history.slice(0,5).map(h=>h.operation+' ('+fmt(h.created_at)+')').join(', ')+'\nFonte: ERP.'};
+   if(op==='enviar mensagem nautica'){
+    if(fields.length!==3||!refValid(fields[2])||fields[1].length>1000)return {reply:help,status:400};
+    const r=await db.rpc('nautical_message',{p_vessel:v.id,p_body:fields[1],p_key:key(actor,op,fields[2])});return r.error||!r.data?{reply:'Contato verificado ou janela de atendimento indisponível.',status:409}:{reply:'Mensagem registrada para revisão no Inbox. Ainda não foi entregue. ID '+r.data};
+   }
+   let pOperation:string,pData:Record<string,unknown>={vessel_id:v.id,version:v.version},reference:string;
+   if(Object.hasOwn(actions,op)){
+    if(fields.length!==5||!refValid(fields[4])||normalize(fields[3])!=='confirmo'||fields[2].length<3||fields[2].length>500||!/^\d+$/.test(fields[1]))return {reply:'Confirme o evento físico ocorrido. Formato: '+head+' | nome ou registro | versão atual | evidência real | CONFIRMO | referência. Versão atual: '+v.version,status:400};
+    pOperation=actions[op].op;pData.version=Number(fields[1]);pData.confirmed=true;pData.evidence=fields[2];if(actions[op].event)pData.event=actions[op].event;reference=fields[4];
+   }else if(op==='nova solicitacao nautica'){
+    if(fields.length!==7||!refValid(fields[6]))return {reply:help,status:400};pOperation='request';Object.assign(pData,{planned_departure:parseTime(fields[1]),planned_return:parseTime(fields[2]),occupancy:num(fields[3],500),responsible:bounded(fields[4],160),destination:bounded(fields[5],240)});reference=fields[6];
+   }else{
+    if(fields.length!==4||!refValid(fields[3]))return {reply:help,status:400};
+    const fieldMap:Record<string,string>={nome:'name',registro:'registration',capacidade:'capacity','gasolina litros':'fuel_liters','gasolina percentual':'fuel_percent',reboque:'trailer',ocupacao:'occupancy',responsavel:'responsible',destino:'destination','saida prevista':'planned_departure','retorno previsto':'planned_return',observacoes:'notes'};
+    const field=fieldMap[normalize(fields[1])];if(!field)return {reply:'Campo não permitido. '+help,status:400};
+    const s=fields[2];pOperation='edit';pData[field]=field==='fuel_liters'?num(s,100000,false):field==='fuel_percent'?num(s,100):['capacity','occupancy'].includes(field)?num(s,500):['planned_departure','planned_return'].includes(field)?parseTime(s):bounded(s,field==='notes'?2000:field==='destination'?240:160);reference=fields[3];
+   }
+   const r=await db.rpc('nautical_action',{p_operation:pOperation,p_data:pData,p_key:key(actor,op,reference),p_source:'mary'});
+   if(r.error||!r.data?.id)return {reply:'Operação não confirmada. Confira versão, etapa, capacidade e permissões. Nenhuma mudança será presumida.',status:409};
+   return {reply:'Operação registrada no ERP: '+v.name+(r.data.stage?' · '+stages[r.data.stage]:'')+' · versão '+r.data.version+'.\nhttps://proguard-erp.vercel.app/erp/embarcacoes'};
+  }
+  const filtered=op.includes('navegando')?board.vessels.filter(v=>v.stage==='navigating'):board.vessels;
+  const count=Object.keys(stages).map(k=>stages[k]+': '+board.vessels.filter(v=>v.stage===k).length).join('\n');
+  return {reply:'Operação náutica — dados do ERP\n\n'+count+'\n\n'+(filtered.length?filtered.slice(0,30).map(v=>v.name+' · '+v.registration+' · '+stages[v.stage]).join('\n'):'Nenhuma embarcação neste escopo.')+'\n\nConsulte uma ficha: embarcação | nome ou registro. Digite ferramentas náuticas para operar.'};
+ }catch{return {reply:'Confira o formato e os valores informados. Nenhuma alteração foi confirmada.\n\n'+help,status:400};}
+}
