@@ -7,7 +7,7 @@ import {availabilityCommand,availabilityReply} from '../../../lib/mary-sales.mjs
 import {financialCommand,reportRange,financialReportReply} from '../../../lib/mary-finance.mjs';
 import {managementCommand,managementReply} from '../../../lib/mary-management-result.mjs';
 import {opsCommand,opsReply} from '../../../lib/ops-alerts.mjs';
-import {toolkitRecognizes,runMaryToolkit} from '../../../lib/mary-erp-toolkit';
+import {toolkitRecognizes,runMaryToolkit,planMaryOperationalCommand} from '../../../lib/mary-erp-toolkit';
 import type {CoreDecision} from '../../../lib/mary-core.mjs';
 export const dynamic='force-dynamic';
 const response=(reply:string,status=200)=>NextResponse.json({reply,version:CORE_VERSION},{status,headers:{'Cache-Control':'no-store'}});
@@ -80,6 +80,17 @@ export async function POST(request:Request){
    const key=createHash('sha256').update(JSON.stringify([customer,service,resource,params.p_start,params.p_end,party])).digest('hex');
    const result=await db.rpc('create_booking_hold',{...params,p_customer:customer,p_resource:resource,p_key:key});
    return result.error||!result.data?.code?response('Não foi possível obter a pré-reserva. Confira a agenda no ERP.',409):response('Pré-reserva '+result.data.code+' · '+result.data.status+'. Validade: '+result.data.hold_expires_at);
+  }
+  // Only authorized typed tools are executable; natural language never selects sensitive operations.
+  if(!message.includes('|')){
+   try{
+    const natural=await planMaryOperationalCommand(message,m.role as Parameters<typeof runMaryToolkit>[3],auth.user.id,thread,async()=>{const limit=Number(process.env.MARY_MODEL_DAILY_LIMIT||50);if(!Number.isSafeInteger(limit)||limit<1||limit>100)return false;const r=await db.rpc('reserve_mary_model_call',{p_limit:limit});return !r.error&&r.data===true;});
+    if(natural&&toolkitRecognizes(natural)){
+     if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
+     const result=await runMaryToolkit(natural,db,auth.user.id,m.role as Parameters<typeof runMaryToolkit>[3]);
+     return response(result.reply,result.status??200);
+    }
+   }catch{/* Fail closed to established local query paths. */}
   }
   let context:CoreDecision|null=null;
   if(thread&&followupPeriod(message)){const {data,error}=await db.rpc('read_mary_context',{p_thread:thread});if(error)return response('Não foi possível recuperar o contexto. Informe a consulta completa.',503);if(data){try{context=validateDecision(data,m.role)}catch{context=null}}}
