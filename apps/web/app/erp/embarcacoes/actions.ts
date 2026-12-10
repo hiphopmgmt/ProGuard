@@ -43,3 +43,22 @@ export async function nauticalForm(f:FormData):Promise<{ok:boolean;message:strin
   revalidatePath('/erp/embarcacoes');return {ok:true,message:operation==='advance'?'Movimentação registrada.':operation==='engine_turn'?'Giro Motor registrado.':'Registro atualizado.'};
  }catch(e){return {ok:false,message:e instanceof Error?e.message:'Não foi possível confirmar a operação.'};}
 }
+
+// Same authenticated CRM write path, with a stable client-generated ID for safe retries.
+export async function nauticalCreateOwner(input:{id:string;department_id:string;name:string;phone:string;email:string}):Promise<{ok:boolean;message:string;owner?:{id:string;name:string;department_id:string}}>{
+ try{
+ const {db,membership}=await access();if(!membership||!['admin','manager','operator'].includes(membership.role))throw Error('Acesso restrito.');
+ const id=input.id,department_id=input.department_id,name=input.name.trim(),phone=input.phone.trim(),email=input.email.trim();
+ if(!uuid(id)||!uuid(department_id)||name.length<2||name.length>150||phone.length>30||email.length>254||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Confira os dados do proprietário.');
+ const scope=await db.rpc('nautical_board');if(scope.error||!Array.isArray(scope.data?.departments)||!scope.data.departments.some((d:{id:string})=>d.id===department_id))throw Error('Departamento não autorizado.');
+ const previous=await db.from('customers').select('id,name,department_id,phone,email').eq('id',id).is('archived_at',null).maybeSingle();
+ if(previous.error)throw Error('Não foi possível validar o cadastro.');
+ if(previous.data){
+  if(previous.data.name!==name||previous.data.department_id!==department_id||(previous.data.phone??'')!==phone||(previous.data.email??'')!==email)throw Error('Referência já utilizada com outros dados.');
+  return {ok:true,message:'Proprietário cadastrado no CRM.',owner:{id,name,department_id}};
+ }
+ const result=await db.from('customers').insert({id,department_id,name,phone:phone||null,email:email||null}).select('id,name,department_id').single();
+ if(result.error||!result.data)throw Error('Não foi possível cadastrar o proprietário. Confira as permissões e dados.');
+ revalidatePath('/erp/crm');revalidatePath('/erp/embarcacoes');return {ok:true,message:'Proprietário cadastrado no CRM.',owner:result.data};
+ }catch(e){return {ok:false,message:e instanceof Error?e.message:'Cadastro não confirmado.'};}
+}
