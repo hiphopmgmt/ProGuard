@@ -1,4 +1,5 @@
 'use server';
+import {technicalFields} from '../../../lib/nautical-technical-fields';
 import {access} from '../../../lib/access';
 import {revalidatePath} from 'next/cache';
 const uuid=(s:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
@@ -26,6 +27,7 @@ export async function nauticalForm(f:FormData):Promise<{ok:boolean;message:strin
     if(f.has('owner_id'))data.owner_id=val(f,'owner_id');
     for(const k of ['capacity','fuel_liters','fuel_percent','engine_interval_days','fuel_warning_percent'])if(f.has(k))data[k]=number(f,k);
     if(f.has('trailer'))data.trailer=val(f,'trailer');if(f.has('notes'))data.notes=val(f,'notes');
+    const profile:Record<string,string|null>={};for(const field of technicalFields){const k='tech:'+field.key;if(f.has(k))profile[field.key]=val(f,k)||null;}if(Object.keys(profile).length)data.technical_profile=profile;
    }
    if(['register','edit','request'].includes(operation)){
     for(const k of ['planned_departure','planned_return'])if(f.has(k))data[k]=timestamp(f,k);
