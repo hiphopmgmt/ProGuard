@@ -8,6 +8,7 @@ import {financialCommand,reportRange,financialReportReply} from '../../../lib/ma
 import {managementCommand,managementReply} from '../../../lib/mary-management-result.mjs';
 import {opsCommand,opsReply} from '../../../lib/ops-alerts.mjs';
 import {toolkitRecognizes,runMaryToolkit,planMaryOperationalCommand} from '../../../lib/mary-erp-toolkit';
+import {nauticalRecognizes,runMaryNautical} from '../../../lib/mary-nautica';
 import type {CoreDecision} from '../../../lib/mary-core.mjs';
 export const dynamic='force-dynamic';
 const response=(reply:string,status=200)=>NextResponse.json({reply,version:CORE_VERSION},{status,headers:{'Cache-Control':'no-store'}});
@@ -26,6 +27,11 @@ export async function POST(request:Request){
   const {data:budget,error:budgetError}=await db.rpc('consume_mary_request');
   if(budgetError)return response('Não foi possível validar o limite de consultas.',503);
   if(budget!==true)return response('Limite de consultas atingido. Tente novamente no próximo minuto.',429);
+  if(nauticalRecognizes(message)){
+   if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
+   const result=await runMaryNautical(message,db,auth.user.id,m.role);
+   return response(result.reply,result.status??200);
+  }
   if(toolkitRecognizes(message)){
    if(thread){const cleared=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(cleared.error||cleared.data!==true)return response('Não foi possível validar o contexto.',503);}
    const result=await runMaryToolkit(message,db,auth.user.id,m.role as Parameters<typeof runMaryToolkit>[3]);
