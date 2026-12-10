@@ -1,0 +1,43 @@
+'use server';
+import {access} from '../../../lib/access';
+import {revalidatePath} from 'next/cache';
+const uuid=(s:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
+const val=(f:FormData,k:string)=>String(f.get(k)??'').trim();
+const optional=(f:FormData,k:string)=>val(f,k)||null;
+function timestamp(f:FormData,k:string){const v=val(f,k);if(!v)return null;if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v))throw Error('Horário inválido');const d=new Date(v+':00-03:00');if(!Number.isFinite(d.valueOf())||new Date(d.valueOf()-10800000).toISOString().slice(0,16)!==v)throw Error('Horário inválido');return d.toISOString();}
+function number(f:FormData,k:string){const v=val(f,k);if(!v)return null;if(!/^\d+(?:\.\d{1,2})?$/.test(v)||!Number.isFinite(Number(v)))throw Error('Número inválido');return Number(v);}
+const version=(f:FormData)=>{const n=Number(val(f,'version'));if(!Number.isSafeInteger(n)||n<1)throw Error('Versão inválida');return n;};
+export async function nauticalForm(f:FormData):Promise<{ok:boolean;message:string}>{
+ try{
+  const {db,membership}=await access();if(!membership||!['admin','manager','operator'].includes(membership.role))return {ok:false,message:'Acesso restrito.'};
+  const operation=val(f,'operation'),key=val(f,'key'),vessel=val(f,'vessel_id');if(!uuid(key)||operation!=='register'&&!uuid(vessel))throw Error('Referência inválida');
+  if(operation==='photo'){
+   const file=f.get('photo');if(!(file instanceof File)||file.size<16||file.size>350000||!['image/jpeg','image/png'].includes(file.type))return {ok:false,message:'Use uma foto JPEG ou PNG de até 350 KB.'};
+   const r=await db.rpc('nautical_photo_put',{p_vessel:vessel,p_mime:file.type,p_base64:Buffer.from(await file.arrayBuffer()).toString('base64'),p_version:version(f)});
+   if(r.error||r.data!==true)throw Error('Não foi possível salvar a foto. Confira a versão e o formato.');
+  }else if(operation==='message'){
+   const body=val(f,'body');if(body.length<1||body.length>1000)throw Error('Mensagem inválida');
+   const r=await db.rpc('nautical_message',{p_vessel:vessel,p_body:body,p_key:key});if(r.error||!r.data)throw Error('Não foi possível encaminhar. É necessária uma conversa WhatsApp verificada do proprietário com janela ativa.');
+   revalidatePath('/erp/inbox');return {ok:true,message:'Mensagem registrada para revisão e envio no Inbox. Ainda não foi entregue ao proprietário.'};
+  }else{
+   const data:Record<string,unknown>=operation==='register'?{department_id:val(f,'department_id'),owner_id:val(f,'owner_id')}:operation==='link_finance'?{vessel_id:vessel}:{vessel_id:vessel,version:version(f)};
+   if(operation==='register'||operation==='edit'){
+    if(f.has('name'))data.name=val(f,'name');if(f.has('registration'))data.registration=val(f,'registration');
+    if(f.has('owner_id'))data.owner_id=val(f,'owner_id');
+    for(const k of ['capacity','fuel_liters','fuel_percent'])if(f.has(k))data[k]=number(f,k);
+    if(f.has('trailer'))data.trailer=val(f,'trailer');if(f.has('notes'))data.notes=val(f,'notes');
+   }
+   if(['register','edit','request'].includes(operation)){
+    for(const k of ['planned_departure','planned_return'])if(f.has(k))data[k]=timestamp(f,k);
+    if(f.has('occupancy'))data.occupancy=number(f,'occupancy');
+    for(const k of ['responsible','destination'])if(f.has(k))data[k]=optional(f,k);
+   }
+   if(operation==='advance'||operation==='engine_turn'){data.confirmed=f.get('confirmed')==='yes';data.evidence=val(f,'evidence');if(operation==='advance')data.event=val(f,'event');}
+   if(operation==='link_finance'){if(membership.role!=='admin'||f.get('confirmed')!=='yes')throw Error('Super Admin deve conferir o vínculo.');data.obligation_id=val(f,'obligation_id');data.evidence=val(f,'evidence');}
+   if(!['register','edit','request','advance','engine_turn','link_finance'].includes(operation))throw Error('Operação inválida');
+   const r=await db.rpc('nautical_action',{p_operation:operation,p_data:data,p_key:key,p_source:'erp'});
+   if(r.error||!r.data?.id){const msg=r.error?.code==='23505'?'Registro ou referência já existente.':r.error?.code==='23514'?'Confira a etapa, a versão, a capacidade e os dados obrigatórios.':r.error?.code==='42501'?'Acesso ou vínculo não autorizado.':'Não foi possível confirmar o registro.';return {ok:false,message:msg};}
+  }
+  revalidatePath('/erp/embarcacoes');return {ok:true,message:operation==='advance'?'Movimentação registrada.':operation==='engine_turn'?'Giro Motor registrado.':'Registro atualizado.'};
+ }catch(e){return {ok:false,message:e instanceof Error?e.message:'Não foi possível confirmar a operação.'};}
+}
