@@ -8,7 +8,7 @@ type Metric=Record<string,number>;
 type Department={id:string;department:string;metrics:Metric};
 type Snapshot={source:'ERP';as_of:string;departments:Department[]};
 type Field={key:string;label:string;kind:'uuid'|'department'|'text'|'date'|'timestamp'|'integer'|'money'|'enum';optional?:boolean;min?:number;max?:number;choices?:string[]};
-type Action={approval?:string;rpc:string;roles:Role[];fields:Field[];fixed?:Record<string,unknown>;description:string};
+type Action={routine?:string;approval?:string;rpc:string;roles:Role[];fields:Field[];fixed?:Record<string,unknown>;description:string};
 const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[?.!]+$/,'').replace(/\s+/g,' ');
 const uuid=(s:string)=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s);
 const crm:Role[]=['admin','manager','operator'],manager:Role[]=['admin','manager'];
@@ -43,6 +43,27 @@ Object.assign(actions,{
  'pausar canal':{approval:'pause_channel',rpc:'pause_ops_channel',roles:['admin'],description:'Pausa de canal sujeita à aprovação.',fields:[choice('p_channel','canal',['whatsapp','instagram']),dept]},
  'alterar acesso de colaborador':{approval:'assign_staff',rpc:'admin_assign_staff',roles:['admin'],description:'Alteração de acesso sujeita à aprovação.',fields:[id('p_user','ID da conta'),choice('p_role','papel',['manager','finance','operator']),dept,choice('p_active','ativo',['true','false']),txt('p_expected','estado atual exato ou new',200),txt('p_evidence','justificativa',400,3)]},
  'solicitar checkout':{approval:'create_checkout',rpc:'request_payment_checkout_mode',roles:['admin','finance'],description:'Solicitação de checkout sujeita à aprovação.',fields:[id('p_obligation','ID obrigação financeira'),choice('p_live','ambiente real (true) ou teste (false)',['true','false'])]},
+} satisfies Record<string,Action>);
+Object.assign(actions,{
+ 'iniciar ordem de servico':{routine:'work_order_start',rpc:'mary_routine_action',roles:crm,description:'Operação registrada e confirmada pelo ERP.',fields:[id('p_id','ID ordem'),int('p_version','versão',1,2147483647),txt('p_note','observação',1000,2)]},
+ 'concluir ordem de servico':{routine:'work_order_complete',rpc:'mary_routine_action',roles:crm,description:'Operação registrada e confirmada pelo ERP.',fields:[id('p_id','ID ordem'),int('p_version','versão',1,2147483647),txt('p_note','observação',1000,2)]},
+ 'qualificar oportunidade':{routine:'opportunity_qualify',rpc:'mary_routine_action',roles:crm,description:'Operação registrada e confirmada pelo ERP.',fields:[id('p_id','ID oportunidade'),int('p_version','versão',1,2147483647),txt('p_note','observação',1000,2),date('p_followup','follow-up ou -',true)]},
+ 'avancar oportunidade para proposta':{routine:'opportunity_proposal',rpc:'mary_routine_action',roles:crm,description:'Operação registrada e confirmada pelo ERP.',fields:[id('p_id','ID oportunidade'),int('p_version','versão',1,2147483647),txt('p_note','observação',1000,2),date('p_followup','follow-up ou -',true)]},
+ 'avancar oportunidade para negociacao':{routine:'opportunity_negotiate',rpc:'mary_routine_action',roles:crm,description:'Operação registrada e confirmada pelo ERP.',fields:[id('p_id','ID oportunidade'),int('p_version','versão',1,2147483647),txt('p_note','observação',1000,2),date('p_followup','follow-up ou -',true)]},
+ 'registrar check-in':{routine:'booking_checkin',rpc:'mary_routine_action',roles:crm,description:'Operação registrada e confirmada pelo ERP.',fields:[id('p_id','ID reserva'),int('p_version','versão',1,2147483647),txt('p_reason','evidência',500,2)]},
+ 'iniciar reserva':{routine:'booking_start',rpc:'mary_routine_action',roles:crm,description:'Operação registrada e confirmada pelo ERP.',fields:[id('p_id','ID reserva'),int('p_version','versão',1,2147483647),txt('p_reason','evidência',500,2)]},
+ 'concluir reserva':{routine:'booking_complete',rpc:'mary_routine_action',roles:crm,description:'Operação registrada e confirmada pelo ERP.',fields:[id('p_id','ID reserva'),int('p_version','versão',1,2147483647),txt('p_reason','evidência',500,2)]},
+ 'cadastrar patrimonio':{routine:'asset_register',rpc:'mary_routine_action',roles:manager,description:'Operação registrada e confirmada pelo ERP.',fields:[dept,txt('p_code','código',40,2),txt('p_name','nome',160,2),choice('p_category','categoria',['vessel','equipment','vehicle','facility','furniture','it','other']),id('p_resource','ID recurso ou -',true)]},
+ 'cancelar ordem de servico':{approval:'cancel_work_order',rpc:'mary_request_action',roles:manager,description:'Solicitação sujeita à autorização administrativa.',fields:[id('p_id','ID ordem'),int('p_version','versão',1,2147483647),txt('p_note','motivo',1000,2)]},
+ 'cancelar manutencao':{approval:'cancel_maintenance',rpc:'mary_request_action',roles:manager,description:'Solicitação sujeita à autorização administrativa.',fields:[id('p_id','ID manutenção'),txt('p_note','motivo',1000,2)]},
+ 'marcar oportunidade perdida':{approval:'lose_opportunity',rpc:'mary_request_action',roles:crm,description:'Solicitação sujeita à autorização administrativa.',fields:[id('p_id','ID oportunidade'),int('p_version','versão',1,2147483647),txt('p_note','motivo',1000,2)]},
+ 'arquivar documento':{approval:'archive_document',rpc:'mary_request_action',roles:manager,description:'Solicitação sujeita à autorização administrativa.',fields:[id('p_id','ID documento'),txt('p_note','motivo',1000,2)]},
+ 'revisar compra':{approval:'review_purchase',rpc:'mary_request_action',roles:manager,description:'Solicitação sujeita à autorização administrativa.',fields:[id('p_id','ID compra'),choice('p_decision','decisão',['approved','rejected','cancelled']),txt('p_reason','motivo',500,2)]},
+ 'revisar rascunho financeiro':{approval:'review_finance_draft',rpc:'mary_request_action',roles:['admin','finance'],description:'Solicitação sujeita à autorização administrativa.',fields:[id('p_id','ID rascunho'),choice('p_decision','decisão',['approved','rejected']),txt('p_reason','motivo',1000,2)]},
+ 'revisar liquidacao':{approval:'review_settlement',rpc:'mary_request_action',roles:['admin','finance'],description:'Solicitação sujeita à autorização administrativa.',fields:[id('p_id','ID liquidação'),choice('p_decision','decisão',['verified','rejected']),txt('p_reason','evidência',1000,2)]},
+ 'definir condicoes da reserva':{approval:'set_booking_terms',rpc:'mary_request_action',roles:manager,description:'Solicitação sujeita à autorização administrativa.',fields:[id('p_id','ID reserva'),int('p_version','versão',1,2147483647),money('p_total','total em reais',false,1),money('p_required','sinal em reais',false,1),txt('p_reference','referência',500,2)]},
+ 'solicitar liquidacao':{approval:'submit_settlement',rpc:'mary_request_action',roles:['admin','finance'],description:'Solicitação sujeita à autorização administrativa.',fields:[id('p_obligation','ID obrigação'),money('p_amount','valor em reais',false,1),date('p_date','data'),choice('p_method','método',['pix','card','cash','bank_transfer','voucher','wallet','other']),txt('p_evidence','evidência',500,2)]},
+ 'desativar parceiro':{approval:'disable_partner',rpc:'mary_request_action',roles:manager,description:'Solicitação sujeita à autorização administrativa.',fields:[id('p_id','ID parceiro')]},
 } satisfies Record<string,Action>);
 const groups:Record<string,string[]>={
  'crm':['clientes_ativos','oportunidades_abertas','followups_vencidos'],
@@ -148,10 +169,16 @@ async function executeAction(db:DB,actor:string,role:Role,op:string,fields:strin
  if(typeof args.p_start==='string'&&typeof args.p_end==='string'&&args.p_end<=args.p_start&&op!=='criar plano de marketing')return {reply:'O fim deve ser posterior ao início.',status:400};
  if(spec.approval){
   const payload={...args};
-  if(['cancel_booking','release_booking','retire_service','assign_staff','pause_channel','create_checkout'].includes(spec.approval))delete payload.p_key;
+  if(!['request_purchase','move_inventory','create_marketing_plan','create_mary_quote'].includes(spec.approval))delete payload.p_key;
   const req=await db.rpc('mary_request_action',{p_operation:spec.approval,p_args:payload,p_key:args.p_key});
   if(req.error||typeof req.data!=='string'||!uuid(req.data))return {reply:'Não foi possível solicitar autorização. Confira dados, escopo e referência.',status:409};
   return {reply:'Solicitação registrada. Nenhuma ação sensível foi executada.\n\nID: '+req.data+'\nAbra ERP > Autorizações da Mary. Somente um Super Admin com MFA pode aprovar a execução.'};
+ }
+ if(spec.routine){
+  const payload={...args};delete payload.p_key;
+  const r=await db.rpc('mary_routine_action',{p_operation:spec.routine,p_args:payload,p_key:args.p_key});
+  if(r.error||!r.data||typeof r.data.id!=='string'||!uuid(r.data.id)||typeof r.data.status!=='string')return {reply:'Não foi possível confirmar a operação. Confira a versão, o estado atual e suas permissões. Use a mesma referência ao repetir.',status:409};
+  return {reply:'Operação confirmada pelo ERP.\n\nID: '+r.data.id+'\nStatus: '+r.data.status+'\nReferência: '+ref};
  }
  const r=await db.rpc(spec.rpc,args);
  if(r.error){
@@ -247,7 +274,7 @@ export async function planMaryOperationalCommand(message:string,role:Role,actor:
  if(process.env.MARY_AI_CLASSIFIER_ENABLED!=='true'||process.env.MARY_AI_PRIVACY_APPROVED!=='true'||!process.env.MARY_OPENAI_API_KEY||!process.env.MARY_OPENAI_MODEL)return null;
  // External model never sees ERP records. Sensitive commands are available in explicit formats, not sent to this planner.
  if(/(?:financeir|despesa|pagamento|pix|reembolso|estorno|cancel|desativ|acesso|permiss|seguranca|checkout|compra|orcamento|cotacao|preco|saldo|valor|estoque|faturamento|lucro|conta a receber)/.test(normalized))return null;
- const candidates=write?Object.entries(actions).filter(([,s])=>s.roles.includes(role)&&!s.approval):[];
+ const candidates=write?Object.entries(actions).filter(([,s])=>s.roles.includes(role)&&!s.approval&&!s.routine):[];
  const reads=read?Object.keys(groups).filter(g=>!['financeiro','contabilidade'].includes(g)).map(g=>'resumo de '+g):[];
  const ops=[...candidates.map(([k])=>k),...reads,'none'];if(ops.length===1)return null;
  if(!await reserve())return null;
@@ -257,7 +284,7 @@ export async function planMaryOperationalCommand(message:string,role:Role,actor:
  const plan=JSON.parse(choice.message.content);if(!plan||typeof plan.operation!=='string'||!ops.includes(plan.operation)||!Array.isArray(plan.fields)||plan.fields.some((x:unknown)=>typeof x!=='string'))return null;
  if(plan.operation==='none')return null;
  if(reads.includes(plan.operation))return plan.fields.length===0?plan.operation:null;
- const spec=actions[plan.operation];if(!write||!spec||spec.approval||!spec.roles.includes(role)||plan.fields.length!==spec.fields.length)return null;
+ const spec=actions[plan.operation];if(!write||!spec||spec.approval||spec.routine||!spec.roles.includes(role)||plan.fields.length!==spec.fields.length)return null;
  for(let i=0;i<spec.fields.length;i++){const val=plan.fields[i];if(val==='-'&&spec.fields[i].optional)continue;if(!val||val.includes('|')||!norm(clean).includes(norm(val)))return null;}
  const ref='nl-'+createHash('sha256').update(JSON.stringify([actor,thread??'',clean])).digest('hex').slice(0,40);
  return [plan.operation,...plan.fields,ref].join(' | ');
