@@ -28,6 +28,7 @@ const C=['admin','manager','operator'],M=['admin','manager'],F=['admin','finance
 const item=(label,url,roles=C)=>({label,url,roles});
 const act=(label,url,description,roles=C,icon='record')=>({label,url,description,roles,icon});
 const catalog={
+ embarcacoes:{links:[item('Kanban de embarcações','/erp/embarcacoes'),item('Garagem náutica','/erp/garagem'),item('Zeladoria náutica','/erp/zeladoria')],actions:[act('Nova embarcação','/erp/embarcacoes?create=1','Cadastrar embarcação e abrir solicitação',C,'booking')]},
  crm:{links:[item('Clientes','/erp/crm'),item('Kanban','/erp/crm?view=kanban'),item('Oportunidades','/erp/vendas')],actions:[act('Novo cliente','/erp/crm?create=1','Cadastrar perfil e relacionamento',C,'customer'),act('Nova oportunidade','/erp/vendas#nova-oportunidade','Registrar negociação',C,'sales')]},
  reservas:{links:[item('Visão geral','/erp/reservas'),item('Disponibilidade','/erp/reservas#disponibilidade'),item('Agenda de reservas','/erp/reservas#recursos'),item('Central comercial','/erp/reservas/comercial'),item('Lista de espera','/erp/reservas/espera'),item('Calendário','/erp/calendario')],actions:[act('Nova reserva','/erp/reservas#disponibilidade','Consultar recurso e criar bloqueio',C,'booking'),act('Nova proposta','/erp/reservas/comercial#nova-proposta','Consultar preço e disponibilidade',C,'sales'),act('Lista de espera','/erp/reservas/espera#nova-solicitacao','Registrar interesse',C,'booking')]},
  calendario:{links:[item('Calendário','/erp/calendario'),item('Reservas','/erp/reservas')],actions:[act('Nova reserva','/erp/reservas#disponibilidade','Consultar horários e recursos',C,'booking'),act('Nova tarefa','/erp/tarefas#nova-tarefa','Registrar atividade',C,'task')]},
@@ -53,7 +54,7 @@ const deps=new Set(['marina','garagem','zeladoria','aluguel','venda-embarcacoes'
 const scoped=(list,role)=>list.filter(x=>x.roles.includes(role)).map(({roles,...x})=>x);
 export function erpSubItems(section,role='admin'){
  const root=section?'/erp/'+section:'/erp',overview={label:'Visão geral',url:root};
- if(deps.has(section)&&C.includes(role))return [overview,{label:'Reservas e serviços',url:root+'#servicos'},{label:'Agenda departamental',url:root+'#agenda'},{label:'Tarefas do departamento',url:root+'#tarefas'}];
+ if(deps.has(section)&&C.includes(role))return [overview,...(['marina','garagem','zeladoria','aluguel','venda-embarcacoes'].includes(section)?[{label:'Operação de embarcações',url:'/erp/embarcacoes'}]:[]),{label:'Reservas e serviços',url:root+'#servicos'},{label:'Agenda departamental',url:root+'#agenda'},{label:'Tarefas do departamento',url:root+'#tarefas'}];
  const links=scoped(catalog[section]?.links||[],role);return links.length?links:[overview];
 }
 export function erpContextActions(path,role='admin'){
