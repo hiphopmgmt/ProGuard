@@ -54,17 +54,21 @@ export async function POST(request:Request){
    if(closing){
     if(!day(fields[1])||!day(fields[2])||fields[2]<fields[1])return response('Confira as datas do período.');
     const until=new Date(Date.parse(fields[2])+86400000).toISOString().slice(0,10);
-    const result=await db.rpc('create_finance_close',{p_dept:dept,p_from:fields[1],p_to:until,p_note:fields[3]});
-    return result.error||!result.data?response('Fechamento indisponível. Confira se o período terminou e se existe revisão pendente.',409):response('Fechamento registrado para consulta em Financeiro > Fechamentos. ID '+result.data);
+    const args={p_dept:dept,p_from:fields[1],p_to:until,p_note:fields[3]};
+    const hash=createHash('sha256').update(JSON.stringify([auth.user.id,'finance_close',args])).digest('hex');
+    const key=hash.slice(0,8)+'-'+hash.slice(8,12)+'-4'+hash.slice(13,16)+'-8'+hash.slice(17,20)+'-'+hash.slice(20,32);
+    const result=await db.rpc('mary_request_action',{p_operation:'finance_close',p_args:args,p_key:key});
+    return result.error||!result.data?response('Não foi possível solicitar autorização para o fechamento.',409):response('Solicitação registrada para aprovação do Super Admin. Nenhum fechamento executado. ID '+result.data+' · /erp/autorizacoes-mary');
    }
    const amount=fields[1].replace(/^R\$\s*/,'');
    if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(amount)||!day(fields[2])||fields[3].length>500||fields[4].length>100)return response('Confira valor em reais, vencimento, descrição e referência.');
    const cents=Math.round(Number(amount.replace(/\./g,'').replace(',','.'))*100);
    if(!Number.isSafeInteger(cents)||cents<1||cents>1e12)return response('Valor fora do intervalo permitido.');
    const draft={department_id:dept,direction:operation==='criar despesa'?'payable':'receivable',amount_minor:cents,due_date:fields[2],description:fields[3],mary_request_key:fields[4]};
-   const result=await db.from('finance_drafts').insert(draft).select('id').single();
-   if(result.error?.code==='23505')return response('Referência já utilizada. Confira o lançamento em Financeiro antes de repetir.',409);
-   return result.error||!result.data?response('Não foi possível registrar o rascunho financeiro.',403):response('Rascunho financeiro registrado. ID '+result.data.id);
+   const hash=createHash('sha256').update(JSON.stringify([auth.user.id,operation,fields[4]])).digest('hex');
+   const key=hash.slice(0,8)+'-'+hash.slice(8,12)+'-4'+hash.slice(13,16)+'-8'+hash.slice(17,20)+'-'+hash.slice(20,32);
+   const result=await db.rpc('mary_request_action',{p_operation:'finance_draft',p_args:draft,p_key:key});
+   return result.error||!result.data?response('Não foi possível solicitar autorização; confira a referência, os dados e as permissões.',409):response('Solicitação registrada. Nenhum lançamento financeiro executado. Super Admin deve aprovar em /erp/autorizacoes-mary. ID '+result.data);
   }
   if(operation==='criar pré-reserva'){
    if(!['admin','manager','operator'].includes(m.role))return response('Seu perfil não possui acesso às reservas.',403);
