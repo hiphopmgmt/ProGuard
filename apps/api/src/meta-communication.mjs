@@ -4,11 +4,23 @@ const timestamp=(v,millis=false)=>{if((typeof v!=='string'&&typeof v!=='number')
 export function parseCommunication(raw,signature,secret,channel,account,recipient){
  const batch=parseMetaBatch(raw,signature,secret,channel,account,recipient);
  const payload=JSON.parse(raw.toString('utf8'));const times=new Map(),receipts=[];
+ const recordTime=(id,at)=>{if(times.has(id)&&times.get(id)!==at)throw Error('Conflicting inbound timestamp');times.set(id,at);};
  const receipt=(provider,sender,status,at)=>{if(id(provider)&&id(sender,128)&&['sent','delivered','read','failed'].includes(status)&&at)receipts.push({provider_id:provider,sender_ref:sender,status,provider_at:at});};
- if(channel==='whatsapp'){for(const e of payload.entry)for(const c of e.changes||[]){if(c.field!=='messages')continue;for(const m of c.value.messages||[])times.set(m.id,timestamp(m.timestamp));for(const s of c.value.statuses||[])receipt(s.id,s.recipient_id,s.status,timestamp(s.timestamp));}}
- else{for(const e of payload.entry)for(const m of e.messaging||[]){if(m.recipient?.id!==recipient)continue;if(m.message&&!m.message.is_echo)times.set(m.message.mid,timestamp(m.timestamp,true));if(m.read?.mid)receipt(m.read.mid,m.sender?.id,'read',timestamp(m.timestamp,true));}}
+ if(channel==='whatsapp'){for(const e of payload.entry)for(const c of e.changes||[]){if(c.field!=='messages')continue;for(const m of c.value.messages||[])recordTime(m.id,timestamp(m.timestamp));for(const s of c.value.statuses||[])receipt(s.id,s.recipient_id,s.status,timestamp(s.timestamp));}}
+ else{for(const e of payload.entry)for(const m of e.messaging||[]){if(m.recipient?.id!==recipient)continue;if(m.message&&!m.message.is_echo)recordTime(m.message.mid,timestamp(m.timestamp,true));if(m.read?.mid)receipt(m.read.mid,m.sender?.id,'read',timestamp(m.timestamp,true));}}
  if(receipts.length>1000)throw Error('Batch too large');
- return {...batch,events:batch.events.map(e=>({...e,provider_at:times.get(e.event_id)||null})),receipts};
+ // An identical repeated message in a signed batch is harmless, but two
+ // different payloads for the same message ID must never be silently merged.
+ const unique=new Map();
+ for(const e of batch.events){
+  const v={...e,provider_at:times.get(e.event_id)||null};
+  const prior=unique.get(e.event_id);
+  if(prior&&JSON.stringify(prior)!==JSON.stringify(v))throw Error('Conflicting inbound message ID');
+  unique.set(e.event_id,v);
+ }
+ const receiptMap=new Map();
+ for(const r of receipts){const key=JSON.stringify([r.provider_id,r.sender_ref,r.status,r.provider_at]);receiptMap.set(key,r);}
+ return {...batch,events:[...unique.values()],receipts:[...receiptMap.values()]};
 }
 const numeric=v=>typeof v==='string'&&/^\d{1,32}$/.test(v);
 export function sendConfig(env,channel){
