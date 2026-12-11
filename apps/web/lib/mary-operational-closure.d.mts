@@ -8,5 +8,6 @@ export function runOperationsCommand(cmd:OperationCommand,role:string,actor:stri
  garageService:(id:string)=>Promise<unknown>;
  garageCandidates:(id:string,start:string,end:string)=>Promise<unknown>;
  documents:(cutoff:string)=>Promise<unknown>;
+ document:(id:string)=>Promise<unknown>;
  knowledge:(query:string)=>Promise<unknown>;
 },now?:Date):Promise<{reply:string;status:number}>;
