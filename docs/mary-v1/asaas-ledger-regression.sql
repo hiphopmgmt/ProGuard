@@ -8,6 +8,10 @@ begin
  if proguard_private.asaas_sandbox_claim_charge() is not null then raise exception 'Duplicate claim';end if;
  if proguard_private.asaas_sandbox_finish_charge(c,gen_random_uuid(),'pay_fixture') then raise exception 'Wrong lease accepted';end if;
  if not proguard_private.asaas_sandbox_finish_charge(c,l,'pay_fixture') then raise exception 'Finish failed';end if;
+ perform proguard_private.asaas_sandbox_enqueue_event('evt_preliminary','pay_fixture','PAYMENT_CONFIRMED');
+ e:=proguard_private.asaas_sandbox_claim_event();l:=(e->>'lease')::uuid;
+ if not proguard_private.asaas_sandbox_finish_event('evt_preliminary',l,'observed',null,null) then raise exception 'Preliminary finish failed';end if;
+ if not exists(select 1 from proguard_private.asaas_sandbox_charges where id=c and status='pending') then raise exception 'Preliminary event changed charge';end if;
  perform proguard_private.asaas_sandbox_enqueue_event('evt_fixture','pay_fixture','PAYMENT_RECEIVED');
  perform proguard_private.asaas_sandbox_enqueue_event('evt_fixture','pay_fixture','PAYMENT_RECEIVED');
  begin perform proguard_private.asaas_sandbox_enqueue_event('evt_fixture','pay_other','PAYMENT_RECEIVED');raise exception 'Replay accepted';exception when unique_violation then null;end;
