@@ -75,7 +75,7 @@ end;$$;
 create function proguard_private.asaas_sandbox_finish_event(p_event text,p_lease uuid,p_status text,p_amount bigint,p_paid_on date) returns boolean language plpgsql security invoker set search_path='' as $$
 declare e proguard_private.asaas_sandbox_events%rowtype;c proguard_private.asaas_sandbox_charges%rowtype;
 begin
- if p_status not in ('receipt_evidence','review_required','retry') or p_status is null then raise exception 'Invalid evidence status' using errcode='22023';end if;
+ if p_status not in ('receipt_evidence','review_required','retry','observed') or p_status is null then raise exception 'Invalid evidence status' using errcode='22023';end if;
  select * into e from proguard_private.asaas_sandbox_events where event_id=p_event and status='processing' and lease=p_lease and lease_until>clock_timestamp();
  if not found then return false;end if;
  select * into c from proguard_private.asaas_sandbox_charges where provider_payment_id=e.provider_payment_id for update;
@@ -84,6 +84,11 @@ begin
  if p_status='receipt_evidence' and (e.kind<>'PAYMENT_RECEIVED' or p_amount is distinct from c.amount_minor or p_paid_on is null or p_paid_on>c.due_date or p_paid_on<(c.created_at at time zone 'America/Fortaleza')::date or p_paid_on>(clock_timestamp() at time zone 'America/Fortaleza')::date) then raise exception 'Evidence mismatch' using errcode='23514';end if;
  if p_status='retry' and e.attempts<3 then
   update proguard_private.asaas_sandbox_events set status='queued',lease=null,lease_until=null where event_id=e.event_id;return true;
+ end if;
+ if p_status='observed' then
+  if e.kind<>'PAYMENT_CONFIRMED' or p_amount is not null or p_paid_on is not null then raise exception 'Invalid observation' using errcode='23514';end if;
+  update proguard_private.asaas_sandbox_events set status='processed',lease=null,lease_until=null,processed_at=clock_timestamp() where event_id=e.event_id;
+  return true;
  end if;
  -- Review is sticky: a late or conflicting event never silently clears review.
  if p_status<>'receipt_evidence' or c.status='review_required' then
