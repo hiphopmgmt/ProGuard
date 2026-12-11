@@ -1,3 +1,4 @@
+import {operationsCommand,runOperationsCommand} from '../../../lib/mary-operational-closure.mjs';
 import {createHash} from 'node:crypto';
 import {NextResponse} from 'next/server';
 import {supabase,configured} from '../../../lib/supabase';
@@ -27,6 +28,20 @@ export async function POST(request:Request){
   const {data:budget,error:budgetError}=await db.rpc('consume_mary_request');
   if(budgetError)return response('Não foi possível validar o limite de consultas.',503);
   if(budget!==true)return response('Limite de consultas atingido. Tente novamente no próximo minuto.',429);
+  const operational=operationsCommand(message);
+  if(operational){
+   if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
+   const result=await runOperationsCommand(operational,m.role,auth.user.id,{
+    maintenance:async()=>{const r=await db.from('maintenance_orders').select('id,title,status,priority,planned_end').in('status',['planned','in_progress']).order('planned_end').limit(101);if(r.error)throw Error('Maintenance query failed');return r.data;},
+    asset:async id=>{const r=await db.from('company_assets').select('id,department_id,category,status').eq('id',id).maybeSingle();if(r.error)throw Error('Asset query failed');return r.data;},
+    workOrder:async args=>{const r=await db.rpc('create_work_order',args);if(r.error)throw Error('Work order not confirmed');return r.data;},
+    garageService:async id=>{const r=await db.rpc('list_staff_services');if(r.error||!Array.isArray(r.data))throw Error('Catalog query failed');return r.data.find((x:{id:string;kind:string})=>x.id===id&&x.kind==='garagem')??null;},
+    garageCandidates:async(id,start,end)=>{const r=await db.rpc('find_exclusive_resources',{p_service:id,p_start:start,p_end:end});if(r.error)throw Error('Garage query failed');return r.data;},
+    documents:async cutoff=>{const r=await db.from('business_documents').select('id,title,status,expires_on').eq('status','approved').lte('expires_on',cutoff).order('expires_on').limit(101);if(r.error)throw Error('Document query failed');return r.data;},
+    knowledge:async query=>{const r=await db.rpc('search_mary_knowledge',{p_query:query});if(r.error)throw Error('Knowledge query failed');return r.data;}
+   });
+   return response(result.reply,result.status);
+  }
   if(nauticalRecognizes(message)){
    if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
    const result=await runMaryNautical(message,db,auth.user.id,m.role);
