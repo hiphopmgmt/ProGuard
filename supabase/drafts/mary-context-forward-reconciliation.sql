@@ -173,11 +173,10 @@ begin
    if time_question then
     reply:='Sobre '||service_label||', preciso consultar os horários disponíveis. '||case when d is null then 'Qual data você prefere?' else 'A data registrada é '||date_label||'.' end;needs:=true;
    elsif price_question then
-    if subject='passeios' then
-     select kb.answer into direct_answer from proguard_private.mary_public_kb kb where kb.topic='perola_valor' and kb.enabled;
-     reply:='Os valores dos passeios variam conforme a embarcação. '||coalesce(direct_answer,'Ainda preciso confirmar as tarifas com a equipe.')||' Para as demais embarcações, preciso consultar os valores atualizados.';
-    elsif subject in ('perola','hospedagem') then
-     select kb.answer into reply from proguard_private.mary_public_kb kb where kb.topic=case subject when 'perola' then 'perola_valor' else 'hospedagem_valor' end and kb.enabled;
+    -- Use the current published answer for the exact remembered vessel.
+    -- Public references never become binding transactional prices.
+    if subject in ('passeios','perola','hospedagem','valentina','viva_vida','jean_mermoz') then
+     select kb.answer into reply from proguard_private.mary_public_kb kb where kb.topic=case subject when 'perola' then 'perola_valor' when 'hospedagem' then 'hospedagem_valor' else subject end and kb.enabled;
      reply:=coalesce(reply,'Ainda preciso confirmar o valor de '||service_label||' com a equipe.');
     else
      reply:='Sobre '||service_label||', ainda preciso confirmar o valor atualizado com a equipe.';
