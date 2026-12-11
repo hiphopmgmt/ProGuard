@@ -13,3 +13,21 @@ export async function enrollMaryContact(f:FormData){
  }
  revalidatePath('/erp/autonomia-mary');redirect('/erp/autonomia-mary?'+(ok?'saved=1':'error=1'));
 }
+
+
+export async function configureNotificationRoute(f:FormData){
+ const {db,membership}=await access();
+ const staff=String(f.get('staff')||''),dept=String(f.get('department')||''),kind=String(f.get('kind')||''),evidence=String(f.get('evidence')||'').trim(),operation=String(f.get('operation')||'');
+ let ok=false;
+ if(membership?.role==='admin'&&uid(staff)&&uid(dept)&&/^[a-z_]{3,50}$/.test(kind)&&['enable','disable'].includes(operation)&&f.get('confirmed')==='yes'&&evidence.length>=3&&evidence.length<=400){
+  const r=await db.rpc('mary_notification_route_set',{p_staff:staff,p_dept:dept,p_kind:kind,p_enabled:operation==='enable',p_evidence:evidence});
+  ok=!r.error&&r.data===true;
+ }
+ revalidatePath('/erp/autonomia-mary');redirect('/erp/autonomia-mary?'+(ok?'saved=1':'error=1'));
+}
+export async function acknowledgeNotification(f:FormData){
+ const {db,membership}=await access();
+ const id=String(f.get('job')||'');let ok=false;
+ if(membership&&uid(id)){const r=await db.rpc('mary_notification_acknowledge',{p_job:id});ok=!r.error&&r.data===true;}
+ revalidatePath('/erp/autonomia-mary');redirect('/erp/autonomia-mary?'+(ok?'saved=1':'error=1'));
+}
