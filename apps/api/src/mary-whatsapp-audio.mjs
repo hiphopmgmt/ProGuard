@@ -48,8 +48,8 @@ export async function transcribeWhatsApp(mediaId,env,fetcher=fetch){
  return value;
 }
 export async function runAudioInbox(db,env,fetcher=fetch){
- if(env.MARY_WHATSAPP_AUDIO_ENABLED!=='true')return {processed:0,failed:0,disabled:true};
- if(audioConfigurationIssues(env).length)return {processed:0,failed:0,unavailable:true,reason:'config'};
+ if(env.MARY_WHATSAPP_AUDIO_ENABLED!=='true')return {submitted:0,failed:0,disabled:true};
+ if(audioConfigurationIssues(env).length)return {submitted:0,failed:0,unavailable:true,reason:'config'};
  const {data,error}=await db.rpc('mary_audio_claim',{p_limit:2});
  if(error||!Array.isArray(data)||data.length>2||data.some(j=>!j||!uuid(j.inbox_id)||!uuid(j.lease)||!validId(j.media_id))||new Set(data.map(j=>j.inbox_id)).size!==data.length)throw Error('Audio queue claim failed');
  const outcomes=await Promise.all(data.map(async job=>{
@@ -57,9 +57,10 @@ export async function runAudioInbox(db,env,fetcher=fetch){
   try{text=await transcribeWhatsApp(job.media_id,env,fetcher);}catch(e){code=['metadata','download','format','transcription','empty','timeout','blocked','config'].includes(e?.code)?e.code:e?.name==='TimeoutError'?'timeout':'download';}
   try{
    const r=await db.rpc('mary_audio_finish',{p_inbox:job.inbox_id,p_lease:job.lease,p_transcript:text,p_error:code});
-   // A successful finalization acknowledges the lease, not an unrestricted authorization.
-   return !r.error&&r.data===true&&text!==null?'transcribed':'failed';
+   // Database may reject the transcript after a privacy change while acknowledging the lease.
+   // 'submitted' is NOT proof of a persisted transcribed state; use database audit for that.
+   return !r.error&&r.data===true&&text!==null?'submitted':'failed';
   }catch{return 'failed';}
  }));
- return {processed:outcomes.filter(x=>x==='transcribed').length,failed:outcomes.filter(x=>x==='failed').length};
+ return {submitted:outcomes.filter(x=>x==='submitted').length,failed:outcomes.filter(x=>x==='failed').length};
 }
