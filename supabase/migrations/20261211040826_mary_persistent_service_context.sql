@@ -11,46 +11,14 @@ create function proguard_private.mary_service_group(p_subject text) returns text
 $$;
 revoke all on function proguard_private.mary_service_subject(text),proguard_private.mary_service_group(text) from public,anon,authenticated,service_role;
 
--- Resolve an explicit request to repeat a completed experience. No financial
--- details, customer identifier, past dates, or inferred preference are returned.
-create function proguard_private.mary_repeat_service(p_inbox uuid,p_thread uuid)
-returns table(service_subject text,service_name text)
-language sql stable set search_path='' as $$
- with authorized as (
-  select c.id customer_id,t.department_id
-  from proguard_private.mary_threads t
-  join proguard_private.channel_inbox i on i.id=p_inbox
-   and (i.channel,i.provider_account_id,i.provider_recipient_id,i.sender_ref,i.department_id)=(t.channel,t.account_ref,t.recipient_ref,t.sender_ref,t.department_id)
-  join proguard_private.meta_channel_accounts a on (a.channel,a.provider_account_id,a.provider_recipient_id,a.department_id)=(t.channel,t.account_ref,t.recipient_ref,t.department_id) and a.active and a.outbound_enabled
-  join proguard_private.mary_customer_links l on l.thread_id=t.id and l.state='verified' and l.verified_at<=i.provider_event_at and l.expires_at>now()
-  join public.customers c on c.id=l.customer_id and c.archived_at is null and c.department_id=t.department_id
-  join proguard_private.mary_customer_consents k on k.customer_id=c.id and k.channel=t.channel and k.purpose='personalization' and k.status='granted' and k.expires_at>now() and k.recorded_at<=i.provider_event_at
-  where auth.jwt()->>'role'='service_role' and t.id=p_thread and t.state='review_only' and t.channel='whatsapp'
-    and i.status='queued' and i.provider_event_at between now()-interval '10 minutes' and clock_timestamp()+interval '5 seconds'
-    and not exists(select 1 from proguard_private.mary_customer_links l2 where l2.thread_id=t.id and l2.id<>l.id and l2.state in ('pending','verified','shared'))
-    and not exists(select 1 from proguard_private.mary_privacy_requests pr where pr.customer_id=c.id and pr.kind in ('deletion','anonymization','restriction'))
-    and not exists(select 1 from proguard_private.meta_contact_blocks b where (b.channel,b.account_ref,b.recipient_ref,b.sender_ref)=(t.channel,t.account_ref,t.recipient_ref,t.sender_ref))
-    and not exists(select 1 from proguard_private.mary_proactive_contacts pc where pc.thread_id=t.id and pc.active and pc.expires_at>now())
- ), latest as (
-  select s.name,s.kind
-  from authorized c join proguard_private.bookings b on b.customer_id=c.customer_id and b.department_id=c.department_id
-  join proguard_private.services s on s.id=b.service_id and s.department_id=b.department_id
-  where b.status='COMPLETED' and b.service_end<=now() and b.service_end>now()-interval '365 days'
-  order by b.service_end desc,b.id desc limit 1
- )
- select coalesce(proguard_private.mary_service_subject(m.topic),case l.kind when 'jetski' then 'jetski' when 'lancha' then 'passeios' when 'catamaran' then 'passeios' when 'pousada' then 'hospedagem' when 'restaurante' then 'restaurante' when 'evento' then 'eventos' when 'garagem' then 'garagem' end),trim(l.name)
- from latest l left join lateral proguard_private.mary_public_match(l.name) m on true
- where char_length(trim(l.name)) between 2 and 160 and l.name !~ '[[:cntrl:]]'
-$$;
-revoke all on function proguard_private.mary_repeat_service(uuid,uuid) from public,anon,authenticated,service_role;
-
+-- Historical CRM personalization is not enabled in this candidate until outbound consent revalidation is approved.
 CREATE OR REPLACE FUNCTION proguard_private.mary_contextual_turn(p_inbox uuid, p_thread uuid)
  RETURNS text
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare i proguard_private.channel_inbox%rowtype;t proguard_private.mary_threads%rowtype;prev proguard_private.mary_contextual_turns%rowtype;s text; topic text; explicit_topic text; d date; duration int; party_size int; parts text[]; local_now timestamp; today date; h int; close_h int; reply text; needs boolean:=false; kb_topic text; prior_topic text; date_label text; jetski_info text; subject text; old_subject text; prior_event timestamptz; price_question boolean; direct_answer text; historical record; explicit_subject text; service_label text; repeat_request boolean; repeat_service record;
+declare i proguard_private.channel_inbox%rowtype;t proguard_private.mary_threads%rowtype;prev proguard_private.mary_contextual_turns%rowtype;s text; topic text; explicit_topic text; d date; duration int; party_size int; parts text[]; local_now timestamp; today date; h int; close_h int; reply text; needs boolean:=false; kb_topic text; prior_topic text; date_label text; jetski_info text; subject text; old_subject text; prior_event timestamptz; price_question boolean; direct_answer text; historical record; explicit_subject text; service_label text; repeat_request boolean;
 begin
  if auth.jwt()->>'role' is distinct from 'service_role' then raise exception 'Worker only' using errcode='42501';end if;
  select * into i from proguard_private.channel_inbox where id=p_inbox and status='queued' and message_kind in ('text','audio');
@@ -106,13 +74,9 @@ begin
   explicit_subject:=proguard_private.mary_service_subject(kb_topic);
   repeat_request:=s~'^(quero |gostaria de |vamos )?(repetir|reservar|agendar|fazer|alugar) (o |a )?(mesmo |mesma )?(passeio|reserva|experiencia|locacao|hospedagem) (da ultima vez|anterior|que fiz da ultima vez|que fizemos da ultima vez)$';
   if repeat_request then
-   select * into repeat_service from proguard_private.mary_repeat_service(i.id,t.id);
-   if not found or repeat_service.service_subject is null then
-    reply:='Posso te ajudar a repetir uma experiência. Qual passeio ou serviço você gostaria de reservar novamente?';
-    insert into proguard_private.mary_contextual_turns(inbox_id,thread_id,topic,reply,needs_review,event_at) values(i.id,t.id,'other',reply,false,i.provider_event_at);
-    return reply;
-   end if;
-   explicit_subject:=repeat_service.service_subject;prev:=null;old_subject:=null;
+   reply:='Posso te ajudar a repetir uma experiência. Qual passeio ou serviço você gostaria de reservar novamente?';
+   insert into proguard_private.mary_contextual_turns(inbox_id,thread_id,topic,reply,needs_review,event_at) values(i.id,t.id,'other',reply,false,i.provider_event_at);
+   return reply;
   end if;
   if explicit_subject is null and kb_topic is null then
    explicit_subject:=case
@@ -155,9 +119,7 @@ begin
    parts:=regexp_match(s,'([0-9]{1,3})$');if parts[1]::int between 1 and 500 then party_size:=parts[1]::int;end if;
   end if;
   date_label:=case when d=today then 'hoje' when d=today+1 then 'amanhã' else to_char(d,'DD/MM/YYYY') end;
-  if repeat_request then
-   reply:='Você gostaria de repetir a experiência de '||repeat_service.service_name||'? Para qual nova data? Vou consultar as condições e a disponibilidade atuais.';
-  elsif topic='jetski' then
+  if topic='jetski' then
    select kb.answer into jetski_info from proguard_private.mary_public_kb kb where kb.topic='jetski' and kb.enabled;
    if jetski_info is null then
     reply:='Vou consultar a equipe para confirmar as condições da locação de jet ski.';needs:=true;
