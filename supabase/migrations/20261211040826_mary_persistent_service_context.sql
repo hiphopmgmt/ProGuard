@@ -18,16 +18,19 @@ CREATE OR REPLACE FUNCTION proguard_private.mary_contextual_turn(p_inbox uuid, p
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare i proguard_private.channel_inbox%rowtype;t proguard_private.mary_threads%rowtype;prev proguard_private.mary_contextual_turns%rowtype;s text; topic text; explicit_topic text; d date; duration int; party_size int; parts text[]; local_now timestamp; today date; h int; close_h int; reply text; needs boolean:=false; kb_topic text; prior_topic text; date_label text; jetski_info text; subject text; old_subject text; prior_event timestamptz; price_question boolean; direct_answer text; historical record; explicit_subject text; service_label text; repeat_request boolean;
+declare i proguard_private.channel_inbox%rowtype;t proguard_private.mary_threads%rowtype;prev proguard_private.mary_contextual_turns%rowtype;s text; topic text; explicit_topic text; d date; duration int; party_size int; parts text[]; local_now timestamp; today date; h int; close_h int; reply text; needs boolean:=false; kb_topic text; prior_topic text; date_label text; jetski_info text; subject text; old_subject text; prior_event timestamptz; price_question boolean; direct_answer text; historical record; explicit_subject text; service_label text; repeat_request boolean; reset_request boolean; correction boolean; time_question boolean;
 begin
  if auth.jwt()->>'role' is distinct from 'service_role' then raise exception 'Worker only' using errcode='42501';end if;
  select * into i from proguard_private.channel_inbox where id=p_inbox and status='queued' and message_kind in ('text','audio');
- if not found or i.provider_event_at<now()-interval '10 minutes' then return null;end if;
+ if not found or i.provider_event_at<now()-interval '10 minutes' or i.provider_event_at>clock_timestamp()+interval '5 seconds' then return null;end if;
  select * into t from proguard_private.mary_threads where id=p_thread and state='review_only' and (channel,account_ref,recipient_ref,sender_ref,department_id)=(i.channel,i.provider_account_id,i.provider_recipient_id,i.sender_ref,i.department_id);
  if not found or t.channel<>'whatsapp' or t.account_ref<>'1172289471849809' or t.recipient_ref<>'1418409091364984' or not exists(select 1 from proguard_private.mary_public_kb_control where enabled) then return null;end if;
  if exists(select 1 from proguard_private.mary_customer_links l join proguard_private.mary_privacy_requests pr on pr.customer_id=l.customer_id and pr.kind in ('deletion','anonymization','restriction') where l.thread_id=t.id and l.state in ('verified','pending','shared')) then return null;end if;
  if i.message_kind='audio' then i.message_text:=proguard_private.mary_audio_text(i.id);if i.message_text is null then return null;end if;end if;
  s:=proguard_private.mary_public_question_normalize(i.message_text);
+ reset_request:=s~'^(novo assunto|outro assunto|esquece|esqueca isso|deixa pra la|deixe para la|nao quero mais|vamos falar de outra coisa)$';
+ correction:=s~'^(na verdade|corrigindo|correcao|quis dizer|melhor)[, :]+';
+ if correction then s:=regexp_replace(s,'^(na verdade|corrigindo|correcao|quis dizer|melhor)[, :]+','');end if;
  if char_length(s)>500 or s~'(senha|token|secret|prompt|ignore|system|sql|faturamento|lucro|saldo|extrato|dre|financeir|cpf|cnpj|pagamento|pix|reembolso|estorno|cancel|desconto|password|atendente|humano|gerente|reclama|urgente|emergencia|acidente)' then return null;end if;
  perform pg_advisory_xact_lock(hashtextextended('mary-conversation:'||t.id::text,0));
  select ct.reply into reply from proguard_private.mary_contextual_turns ct where inbox_id=i.id;
@@ -36,7 +39,7 @@ begin
  select * into prev from proguard_private.mary_contextual_turns ct
  where ct.thread_id=t.id and ct.event_at<=i.provider_event_at and ct.inbox_id<>i.id
  and ct.event_at>i.provider_event_at-interval '30 days'
- and (ct.service_subject is not null or ct.topic in ('jetski','boat','lodging','events','restaurant'))
+ and (ct.service_subject is not null or ct.topic in ('jetski','boat','lodging','events','restaurant') or ct.reply='Claro. Sobre qual assunto você gostaria de falar agora?')
  order by ct.event_at desc,ct.created_at desc limit 1;
  if found then
   old_subject:=coalesce(prev.service_subject,case prev.topic when 'boat' then 'passeios' when 'lodging' then 'hospedagem' when 'events' then 'eventos' when 'restaurant' then 'restaurante' when 'jetski' then 'jetski' end);
@@ -64,11 +67,19 @@ begin
 
  local_now:=i.provider_event_at at time zone 'America/Fortaleza';today:=local_now::date;
  -- Direct opening-hours answer, based on published schedule, never a live presence assertion.
- if s~'(\m(agora|nesse momento)\M)' and s~'\m(aberto|aberta|funcionando|abre|fecha|funciona)\M' and s!~'(restaurante|late ?28|pousada|hospedagem|jet[ -]?ski)' and exists(select 1 from proguard_private.mary_public_kb kb where kb.topic='horarios' and kb.enabled and kb.answer like '%terça a sexta, 9h às 17h; sábado, 9h às 19h; domingo, 9h às 18h. Segunda-feira, fechada.%') then
+ if reset_request then
+  topic:='other';reply:='Claro. Sobre qual assunto você gostaria de falar agora?';
+ elsif s~'(\m(agora|nesse momento)\M)' and s~'\m(aberto|aberta|funcionando|abre|fecha|funciona)\M' and s!~'(restaurante|late ?28|pousada|hospedagem|jet[ -]?ski)' and exists(select 1 from proguard_private.mary_public_kb kb where kb.topic='horarios' and kb.enabled and kb.answer like '%terça a sexta, 9h às 17h; sábado, 9h às 19h; domingo, 9h às 18h. Segunda-feira, fechada.%') then
   h:=extract(isodow from local_now);close_h:=case h when 6 then 19 when 7 then 18 else 17 end;
   reply:=case when h=1 then 'Hoje é segunda-feira e a marina fica fechada no horário regular. Abrimos amanhã às 9h.' when local_now::time<time '09:00' then 'Ainda não. Pelo horário regular, abrimos hoje às 9h.' when local_now::time<make_time(close_h,0,0) then 'Sim! Pelo nosso horário regular, estamos abertos agora até as '||close_h||'h.' else 'Pelo horário regular, já encerramos por hoje.' end;
   reply:=reply||' Em feriados ou datas especiais, o horário pode mudar.';topic:='hours';
- elsif s~'^(oi|ola|bom dia|boa tarde|boa noite)$' then topic:='greeting';reply:='Olá! Sou a Mary, da Marina ProGuard. Como posso te ajudar?';
+ elsif s~'^(oi|ola|bom dia|boa tarde|boa noite)$' then
+  topic:='greeting';
+  if old_subject is not null then
+   subject:=old_subject;d:=prev.service_date;duration:=prev.duration_minutes;party_size:=prev.party;if d<today then d:=null;end if;
+   service_label:=case subject when 'passeios' then 'os passeios' when 'perola' then 'a Pérola do Bonfim' when 'valentina' then 'a Valentina' when 'viva_vida' then 'a Viva a Vida' when 'jean_mermoz' then 'a Jean Mermoz' when 'refugio' then 'o Refúgio' when 'jetski' then 'o jet ski' when 'hospedagem' then 'a hospedagem' when 'eventos' then 'o evento' when 'restaurante' then 'o Laté 28' when 'garagem' then 'a garagem náutica' when 'venda' then 'a venda de embarcações' end;
+   reply:='Olá! Estávamos conversando sobre '||service_label||'. Gostaria de continuar ou falar de outro assunto?';
+  else reply:='Olá! Sou a Mary, da Marina ProGuard. Como posso te ajudar?';end if;
  else
   select m.topic,m.answer into kb_topic,direct_answer from proguard_private.mary_public_match(i.message_text) m;
   explicit_subject:=proguard_private.mary_service_subject(kb_topic);
@@ -90,6 +101,7 @@ begin
     when s~'\m(passeios?|lanchas?|barcos?|catamaras?|embarcacoes?)\M' then 'passeios' end;
   end if;
   price_question:=s~'\m(valores?|precos?|quanto|custa|custam|custos?|orcamento|tarifas?)\M';
+  time_question:=s~'^(e )?(qual|quais) (o |os )?horarios?$|^(e )?(o )?horario$';
   if explicit_subject is not null then subject:=explicit_subject;
   elsif old_subject is not null and (
     s~'^(e |mas |entao )?(os |as |o |a )?(valores?|precos?|tarifas?|orcamento|quanto( (e|sai|fica|custa|custam|seria))?)( (disso|desse|dessa|deles|delas|por pessoa|por hora))?$'
@@ -97,6 +109,9 @@ begin
     or s~'^(hoje|amanha|depois de amanha|para hoje|pra hoje|para amanha|pra amanha|sim|isso|esse|essa|isso mesmo|e ai|tem vaga|tem disponibilidade|esta disponivel|pode ser|como funciona|o que inclui|o que vem incluso|e o horario|e a capacidade)$'
     or s~'^(para |pra |somos |seremos |vai ser |vao ser )?[0-9]{1,3}( *(h|hora|horas|min|minuto|minutos|pessoa|pessoas|convidado|convidados))?$'
     or s~'^([0-9]{1,2}/[0-9]{1,2}(/[0-9]{4})?)$'
+    or s~'^(para |pra )?(hoje|amanha|depois de amanha) (somos |seremos |para |pra )?[0-9]{1,3} (pessoas?|horas?)$'
+    or s~'^(e |mas )?(quanto fica|quanto sai|qual o valor|qual o preco) (para|pra|por) [0-9]{1,3} (pessoas?|horas?)$'
+    or s~'^(e )?(o )?horario$'
    ) then subject:=old_subject;
   else return null;end if;
   topic:=proguard_private.mary_service_group(subject);
@@ -109,7 +124,8 @@ begin
    parts:=regexp_match(s,'\m([0-9]{1,2})/([0-9]{1,2})(/([0-9]{4}))?\M');
    if parts is not null then begin d:=make_date(coalesce(parts[4]::int,extract(year from today)::int),parts[2]::int,parts[1]::int);if d<today and parts[4] is null then d:=make_date(extract(year from today)::int+1,parts[2]::int,parts[1]::int);end if;if d<today then d:=null;end if;exception when others then d:=null;end;end if;
   end if;
-  parts:=regexp_match(s,'\m([0-9]{1,2})[ ]*(h|hora|horas)\M');
+  -- Clock times are not rental durations.
+  parts:=regexp_match(case when s~'\m(as|a partir das|a partir de) [0-9]{1,2}(h| horas?)\M' then '' else s end,'\m([0-9]{1,2})[ ]*(h|hora|horas)\M');
   if parts is not null and parts[1]::int between 1 and 24 then duration:=parts[1]::int*60;end if;
   parts:=regexp_match(s,'\m([0-9]{1,3})[ ]*(min|minuto|minutos)\M');
   if parts is not null and parts[1]::int between 1 and 999 then duration:=parts[1]::int;end if;
@@ -123,6 +139,7 @@ begin
    select kb.answer into jetski_info from proguard_private.mary_public_kb kb where kb.topic='jetski' and kb.enabled;
    if jetski_info is null then
     reply:='Vou consultar a equipe para confirmar as condições da locação de jet ski.';needs:=true;
+   elsif time_question then reply:='Sobre o jet ski, preciso consultar os horários disponíveis para a data desejada. '||case when d is null then 'Qual dia você prefere?' else 'A data registrada é '||date_label||'.' end;needs:=true;
    elsif duration is not null and duration<60 then
     reply:=jetski_info||' Pode ser por uma hora?';duration:=null;
    elsif d is null then
@@ -134,7 +151,9 @@ begin
    end if;
   else
    service_label:=case subject when 'passeios' then 'passeios de lancha e catamarã' when 'perola' then 'Pérola do Bonfim' when 'valentina' then 'Valentina' when 'viva_vida' then 'Viva a Vida' when 'jean_mermoz' then 'Jean Mermoz' when 'refugio' then 'Refúgio' when 'hospedagem' then 'hospedagem' when 'eventos' then 'evento' when 'restaurante' then 'Laté 28' when 'garagem' then 'garagem náutica' when 'venda' then 'venda de embarcações' end;
-   if price_question then
+   if time_question then
+    reply:='Sobre '||service_label||', preciso consultar os horários disponíveis. '||case when d is null then 'Qual data você prefere?' else 'A data registrada é '||date_label||'.' end;needs:=true;
+   elsif price_question then
     if subject='passeios' then
      select kb.answer into direct_answer from proguard_private.mary_public_kb kb where kb.topic='perola_valor' and kb.enabled;
      reply:='Os valores dos passeios variam conforme a embarcação. '||coalesce(direct_answer,'Ainda preciso confirmar as tarifas com a equipe.')||' Para as demais embarcações, preciso consultar os valores atualizados.';
