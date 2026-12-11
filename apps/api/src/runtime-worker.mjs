@@ -1,3 +1,4 @@
+import {semanticSmoke} from './mary-semantic.mjs';
 import {createClient} from '@supabase/supabase-js';
 import {setTimeout as delay} from 'node:timers/promises';
 import {runtimePlan,runCycle} from './runtime-policy.mjs';
@@ -7,6 +8,9 @@ let stripe=null;try{stripe=checkoutConfig(process.env);if(stripe&&!process.env.S
 const plan=runtimePlan(process.env);
 if(!plan.ok){console.error(JSON.stringify({status:'invalid_config',problems:plan.problems}));process.exit(1);}
 if(process.argv.includes('--check')){console.log(JSON.stringify({status:'config_valid',channels:plan.channels,ops:plan.ops,inbound:plan.inbound,autoFAQ:plan.autoFAQ,outbound:plan.outbound,checkout:stripe?stripe.live?'live':'test':'disabled',notice:'Local validation only; credentials and providers not verified.'}));process.exit(0);}
+if(process.env.MARY_SEMANTIC_SMOKE==='true'){
+ try{const report=await semanticSmoke(process.env);console.log('MARY_SEMANTIC_SMOKE '+JSON.stringify(report));}catch{console.log('MARY_SEMANTIC_SMOKE '+JSON.stringify({total:6,passed:0,failed:6}));}
+}
 const abort=new AbortController();process.on('SIGTERM',()=>abort.abort());process.on('SIGINT',()=>abort.abort());
 const steps={ops:()=>runOperations(),inbound:()=>runMaryWorker(),autoFAQ:async()=>{const db=createClient(process.env.SUPABASE_URL,process.env.MARY_WORKER_SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});const {data,error}=await db.rpc('queue_mary_auto_faq',{p_limit:20});if(error||!Number.isSafeInteger(data)||data<0||data>20)throw Error('FAQ queue failed');return {queued:data};},outbound:channel=>runOutbound({...process.env,META_OUTBOUND_CHANNEL:channel})};
 let failures=0;
