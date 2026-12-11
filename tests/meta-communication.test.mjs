@@ -16,3 +16,14 @@ test('contradictory recipient or multiple response messages are uncertain',async
  const ig={...config,channel:'instagram',account:'456'};const igJob={...job,channel:'instagram',account:'456'};
  assert.equal((await sendMeta(igJob,ig,async()=>Response.json({message_id:'a',recipient_id:'999'}))).outcome,'uncertain');
 });
+
+
+test('signed webhook duplicates deduplicate, conflicting payload or timestamp fails closed',()=>{
+ const t=String(Math.floor(Date.now()/1000)-60);
+ const m={id:'m',from:'789',type:'text',text:{body:'oi'},timestamp:t},receipt={id:'out',recipient_id:'789',status:'delivered',timestamp:t};
+ const payload=messages=>({object:'whatsapp_business_account',entry:[{id:'123',changes:[{field:'messages',value:{metadata:{phone_number_id:'456'},messages,statuses:[receipt,receipt]}}]}]});
+ const parse=messages=>{const [raw,sig]=signed(payload(messages));return parseCommunication(raw,sig,secret,'whatsapp','123','456');};
+ assert.equal(parse([m,m]).events.length,1);assert.equal(parse([m,m]).receipts.length,1);
+ assert.throws(()=>parse([m,{...m,text:{body:'different'}}]),/Conflicting inbound message ID/);
+ assert.throws(()=>parse([m,{...m,timestamp:String(Number(t)-1)}]),/Conflicting inbound timestamp/);
+});
