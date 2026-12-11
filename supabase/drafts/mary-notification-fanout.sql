@@ -60,9 +60,13 @@ AS $function$
  join proguard_private.meta_channel_accounts a on (a.channel,a.provider_account_id,a.provider_recipient_id,a.department_id)=(t.channel,t.account_ref,t.recipient_ref,t.department_id) and a.active and a.outbound_enabled
  left join proguard_private.meta_send_assets s on s.id=c.template_id and (s.channel,s.account_ref,s.recipient_ref)=(t.channel,t.account_ref,t.recipient_ref) and s.kind='template' and s.active and s.expires_at>now()
  where j.id=p_job and j.state='open' and (p_thread is null or t.id=p_thread)
- and (al.department_id is not null or (j.source_event_id is not null and j.created_at>now()-interval '30 minutes'))
+ and (al.department_id is not null or (j.source_event_id is not null and exists(
+   select 1 from proguard_private.nautical_events e join proguard_private.nautical_cycles cy on cy.id=e.cycle_id and cy.vessel_id=e.vessel_id join proguard_private.nautical_vessels v on v.id=e.vessel_id
+   where e.id=j.source_event_id and v.department_id=j.department_id and e.created_at>now()-interval '30 minutes' and e.created_at<=now()
+   and cy.stage=case when e.operation='request' then 'requested' else e.next_stage end)))
+
  and (
-  exists(select 1 from proguard_private.mary_notification_routes nr where nr.staff_user=c.staff_user and nr.department_id=j.department_id and nr.kind=j.kind and nr.enabled)
+  exists(select 1 from proguard_private.mary_notification_routes nr where nr.staff_user=c.staff_user and nr.department_id=j.department_id and nr.kind=j.kind and nr.enabled and nr.updated_at<=j.created_at)
   or (j.source_event_id is null and not exists(select 1 from proguard_private.mary_notification_routes nr where nr.department_id=j.department_id and nr.kind=j.kind))
  )
  and (proguard_private.meta_session(t.id)>now()+interval '60 seconds' or s.id is not null)
@@ -125,9 +129,9 @@ begin
    order by x.channel,x.account_ref,x.recipient_ref,x.sender_ref,x.thread_id limit 20
   loop
   exit when v_limit>=30;
-  v_limit:=v_limit+1;
-  -- At most 3 proactive notices per recipient per rolling day and at least 30 minutes apart.
+    -- At most 3 proactive notices per recipient per rolling day and at least 30 minutes apart.
   if (select count(*) from proguard_private.meta_outbound o where o.thread_id=t.thread_id and o.auto_proactive_id is not null and o.created_at>now()-interval '24 hours')>=3 or exists(select 1 from proguard_private.meta_outbound o where o.thread_id=t.thread_id and o.auto_proactive_id is not null and o.created_at>now()-interval '30 minutes') then continue;end if;
+  v_limit:=v_limit+1;
   v_id:=null;
   insert into proguard_private.meta_outbound(thread_id,department_id,channel,account_ref,recipient_ref,sender_ref,kind,body,asset_id,asset_snapshot,status,request_key,created_by,approved_by,approved_at,auto_proactive_id,expires_at)
   values(t.thread_id,t.department_id,t.channel,t.account_ref,t.recipient_ref,t.sender_ref,t.kind,t.body,t.asset_id,t.asset_snapshot,'queued',gen_random_uuid(),null,null,clock_timestamp(),v_job.id,clock_timestamp()+interval '5 minutes') on conflict do nothing returning id into v_id;
@@ -139,6 +143,29 @@ begin
  end loop;
  return jsonb_build_object('tasks_created',tasks,'notifications_queued',sent);
 end;$function$;
+
+-- Acknowledgement is independent of delivery/read receipts and domain completion.
+create table proguard_private.mary_notification_ack(
+ job_id uuid not null references proguard_private.mary_proactive_jobs(id),
+ actor_id uuid not null references auth.users(id),
+ acknowledged_at timestamptz not null default clock_timestamp(),
+ primary key(job_id,actor_id)
+);
+alter table proguard_private.mary_notification_ack enable row level security;
+revoke all on proguard_private.mary_notification_ack from public,anon,authenticated,service_role;
+create function proguard_private.mary_notification_acknowledge(p_job uuid) returns boolean language plpgsql security definer set search_path='' as $$
+declare j proguard_private.mary_proactive_jobs%rowtype;a uuid:=auth.uid();
+begin
+ select * into j from proguard_private.mary_proactive_jobs where id=p_job;
+ if a is null or not found or not (proguard_private.ops_is_admin() or (j.kind not in ('finance_overdue','settlement_pending','payment_pending') and public.can_access_crm(j.department_id)) or (j.kind in ('finance_overdue','settlement_pending','payment_pending') and public.can_access_finance(j.department_id))) then raise exception 'Notification scope denied' using errcode='42501';end if;
+ insert into proguard_private.mary_notification_ack(job_id,actor_id) values(j.id,a) on conflict do nothing;
+ if found then insert into proguard_private.audit_events(actor_id,entity_id,entity_type,operation) values(a,j.id,'mary_notification','acknowledged');end if;
+ return true;
+end;$$;
+create function public.mary_notification_acknowledge(p_job uuid) returns boolean language sql security invoker set search_path='' as $$select proguard_private.mary_notification_acknowledge(p_job)$$;
+revoke all on function proguard_private.mary_notification_acknowledge(uuid),public.mary_notification_acknowledge(uuid) from public,anon,authenticated,service_role;
+grant execute on function proguard_private.mary_notification_acknowledge(uuid),public.mary_notification_acknowledge(uuid) to authenticated;
+
 CREATE OR REPLACE FUNCTION proguard_private.mary_proactive_read()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -149,7 +176,7 @@ declare a uuid:=auth.uid(); admin boolean:=proguard_private.ops_is_admin();
 begin
  if a is null or not exists(select 1 from public.memberships m where m.user_id=a and m.active) then raise exception 'Staff access required' using errcode='42501';end if;
  return jsonb_build_object(
- 'jobs',coalesce((select jsonb_agg(to_jsonb(x) order by x.created_at desc) from (select j.id,d.name department,j.kind,j.state,j.task_id,j.created_at,j.resolved_at,coalesce(o.delivery,'waiting_contact_or_window') delivery,coalesce(o.deliveries,'[]'::jsonb) deliveries,j.source_event_id from proguard_private.mary_proactive_jobs j join public.departments d on d.id=j.department_id left join lateral (select case when count(*)=0 then null when count(*)=1 then min(coalesce(m.provider_status,m.status)) else 'multiple' end delivery,coalesce(jsonb_agg(jsonb_build_object('id',m.id,'status',coalesce(m.provider_status,m.status),'created_at',m.created_at) order by m.created_at,m.id),'[]'::jsonb) deliveries from proguard_private.meta_outbound m where m.auto_proactive_id=j.id)o on true where admin or (j.kind not in ('finance_overdue','settlement_pending','payment_pending') and public.can_access_crm(j.department_id)) or (j.kind in ('finance_overdue','settlement_pending','payment_pending') and public.can_access_finance(j.department_id)) order by j.created_at desc limit 100)x),'[]'::jsonb),
+ 'jobs',coalesce((select jsonb_agg(to_jsonb(x) order by x.created_at desc) from (select j.id,d.name department,j.kind,j.state,j.task_id,j.created_at,j.resolved_at,coalesce(o.delivery,'waiting_contact_or_window') delivery,coalesce(o.deliveries,'[]'::jsonb) deliveries,j.source_event_id,(select a1.acknowledged_at from proguard_private.mary_notification_ack a1 where a1.job_id=j.id and a1.actor_id=a) acknowledged_at,(select count(*) from proguard_private.mary_notification_ack a2 where a2.job_id=j.id) acknowledgement_count,case when j.source_event_id is not null then (select jsonb_build_object('vessel_name',v.name,'planned_departure',c.planned_departure,'planned_return',c.planned_return,'event_at',e.created_at) from proguard_private.nautical_events e join proguard_private.nautical_vessels v on v.id=e.vessel_id and v.department_id=j.department_id join proguard_private.nautical_cycles c on c.id=e.cycle_id and c.vessel_id=v.id where e.id=j.source_event_id) else null end event_detail from proguard_private.mary_proactive_jobs j join public.departments d on d.id=j.department_id left join lateral (select case when count(*)=0 then null when count(*)=1 then min(coalesce(m.provider_status,m.status)) else 'multiple' end delivery,coalesce(jsonb_agg(jsonb_build_object('id',m.id,'status',coalesce(m.provider_status,m.status),'created_at',m.created_at) order by m.created_at,m.id),'[]'::jsonb) deliveries from proguard_private.meta_outbound m where m.auto_proactive_id=j.id)o on true where admin or (j.kind not in ('finance_overdue','settlement_pending','payment_pending') and public.can_access_crm(j.department_id)) or (j.kind in ('finance_overdue','settlement_pending','payment_pending') and public.can_access_finance(j.department_id)) order by j.created_at desc limit 100)x),'[]'::jsonb),
  'routes',case when admin then coalesce((select jsonb_agg(jsonb_build_object('staff_user',nr.staff_user,'department_id',nr.department_id,'department',d.name,'kind',nr.kind,'enabled',nr.enabled)) from proguard_private.mary_notification_routes nr join public.departments d on d.id=nr.department_id),'[]'::jsonb) else '[]'::jsonb end,
  'departments',case when admin then coalesce((select jsonb_agg(jsonb_build_object('id',d.id,'name',d.name) order by d.name) from public.departments d),'[]'::jsonb) else '[]'::jsonb end,
  'contacts',case when admin then coalesce((select jsonb_agg(jsonb_build_object('staff_user',c.staff_user,'thread_id',c.thread_id,'template_id',c.template_id,'active',c.active,'ops_access',c.ops_access,'expires_at',c.expires_at)) from proguard_private.mary_proactive_contacts c),'[]'::jsonb) else '[]'::jsonb end,
