@@ -18,9 +18,10 @@ export async function enrollMaryContact(f:FormData){
 export async function configureNotificationRoute(f:FormData){
  const {db,membership}=await access();
  const staff=String(f.get('staff')||''),dept=String(f.get('department')||''),kind=String(f.get('kind')||''),evidence=String(f.get('evidence')||'').trim(),operation=String(f.get('operation')||'');
+ const rawMinutes=String(f.get('ack_minutes')||'');const minutes=rawMinutes===''?null:Number(rawMinutes);
  let ok=false;
- if(membership?.role==='admin'&&uid(staff)&&uid(dept)&&/^[a-z_]{3,50}$/.test(kind)&&['enable','disable'].includes(operation)&&f.get('confirmed')==='yes'&&evidence.length>=3&&evidence.length<=400){
-  const r=await db.rpc('mary_notification_route_set',{p_staff:staff,p_dept:dept,p_kind:kind,p_enabled:operation==='enable',p_evidence:evidence});
+ if((minutes===null||Number.isInteger(minutes)&&minutes>=5&&minutes<=25)&&membership?.role==='admin'&&uid(staff)&&uid(dept)&&/^[a-z_]{3,50}$/.test(kind)&&['enable','disable'].includes(operation)&&f.get('confirmed')==='yes'&&evidence.length>=3&&evidence.length<=400){
+  const r=await db.rpc('mary_notification_route_set',{p_staff:staff,p_dept:dept,p_kind:kind,p_enabled:operation==='enable',p_evidence:evidence,p_ack_minutes:minutes});
   ok=!r.error&&r.data===true;
  }
  revalidatePath('/erp/autonomia-mary');redirect('/erp/autonomia-mary?'+(ok?'saved=1':'error=1'));
