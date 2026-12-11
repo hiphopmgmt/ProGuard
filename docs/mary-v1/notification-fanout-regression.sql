@@ -28,6 +28,19 @@ begin
  if exists(select 1 from proguard_private.meta_outbound where auto_proactive_id=job and not proguard_private.mary_proactive_eligible(id)) then raise exception 'Initial delivery eligibility failed';end if;
  perform proguard_private.mary_proactive_tick();
  if (select count(*) from proguard_private.meta_outbound where auto_proactive_id=job)<>2 then raise exception 'Duplicate fanout';end if;
+
+ -- Advance fixture timestamps to simulate a delivered notice whose SLA elapsed.
+ update proguard_private.mary_notification_routes set acknowledgement_minutes=5,updated_at=now()-interval '10 minutes' where staff_user=b and department_id=d and kind='nautical_launch_requested';
+ update proguard_private.nautical_events set created_at=now()-interval '7 minutes' where id=e;
+ update proguard_private.mary_proactive_jobs set created_at=now()-interval '7 minutes' where id=job;
+ update proguard_private.meta_outbound set created_at=now()-interval '7 minutes',status='accepted',provider_id='sla-'||gen_random_uuid()::text,provider_status='delivered' where auto_proactive_id=job and thread_id=t2;
+ -- A status alone must not create the SLA task.
+ perform proguard_private.mary_proactive_tick();
+ if exists(select 1 from proguard_private.mary_proactive_jobs where id=job and task_id is not null) then raise exception 'SLA escalated without receipt';end if;
+ insert into proguard_private.meta_delivery_events(channel,account_ref,recipient_ref,provider_id,sender_ref,status,provider_at)
+ select channel,account_ref,recipient_ref,provider_id,sender_ref,'delivered',now()-interval '6 minutes' from proguard_private.meta_outbound where auto_proactive_id=job and thread_id=t2;
+ perform proguard_private.mary_proactive_tick();perform proguard_private.mary_proactive_tick();
+ if (select count(*) from public.operational_tasks where mary_system_source=job)<>1 then raise exception 'SLA task missing or duplicated';end if;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated','aal','aal2')::text,true);
  perform proguard_private.mary_notification_acknowledge(job);perform proguard_private.mary_notification_acknowledge(job);
  if (select count(*) from proguard_private.mary_notification_ack where job_id=job)<>1 then raise exception 'Duplicate acknowledgement';end if;
