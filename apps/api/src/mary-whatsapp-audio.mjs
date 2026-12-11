@@ -10,6 +10,15 @@ async function bounded(r,limit,code){
 }
 async function json(r,code){try{return JSON.parse((await bounded(r,65536,code)).toString('utf8'));}catch{fail(code);}}
 const validId=s=>typeof s==='string'&&/^[0-9]{1,32}$/.test(s);
+const uuid=s=>typeof s==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
+export function audioConfigurationIssues(env){
+ const issues=[];
+ for(const k of ['META_WA_ACCESS_TOKEN','MARY_OPENAI_API_KEY'])if(typeof env[k]!=='string'||!env[k].trim())issues.push(k+' missing');
+ if(!/^v\d{1,2}\.0$/.test(env.META_GRAPH_VERSION||''))issues.push('META_GRAPH_VERSION invalid');
+ if(!validId(env.META_WA_RECIPIENT_ID))issues.push('META_WA_RECIPIENT_ID invalid');
+ if(env.MARY_TRANSCRIPTION_MODEL!==undefined&&!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(env.MARY_TRANSCRIPTION_MODEL))issues.push('MARY_TRANSCRIPTION_MODEL invalid');
+ return issues;
+}
 function format(bytes,mime){
  const m=String(mime||'').split(';')[0].trim().toLowerCase();
  if(['audio/ogg','application/ogg'].includes(m)&&bytes.subarray(0,4).toString()==='OggS')return {mime:'audio/ogg',ext:'ogg'};
@@ -20,7 +29,7 @@ function format(bytes,mime){
 }
 export async function transcribeWhatsApp(mediaId,env,fetcher=fetch){
  const token=env.META_WA_ACCESS_TOKEN,key=env.MARY_OPENAI_API_KEY,version=env.META_GRAPH_VERSION,phone=env.META_WA_RECIPIENT_ID,model=env.MARY_TRANSCRIPTION_MODEL||'gpt-transcribe';
- if(!token||!key||!/^v\d{1,2}\.0$/.test(version||'')||!validId(phone)||!validId(mediaId))fail('config');
+ if(audioConfigurationIssues(env).length||!validId(mediaId))fail('config');
  const auth={Authorization:'Bearer '+token.trim()};
  const meta=await json(await fetcher('https://graph.facebook.com/'+version+'/'+mediaId+'?phone_number_id='+phone,{headers:auth,redirect:'error',signal:AbortSignal.timeout(8000)}),'metadata');
  if(String(meta.id)!==mediaId||meta.messaging_product&&meta.messaging_product!=='whatsapp'||typeof meta.url!=='string'||!Number.isSafeInteger(Number(meta.file_size))||Number(meta.file_size)<16||Number(meta.file_size)>maxBytes)fail('metadata');
@@ -39,14 +48,19 @@ export async function transcribeWhatsApp(mediaId,env,fetcher=fetch){
  return value;
 }
 export async function runAudioInbox(db,env,fetcher=fetch){
- if(env.MARY_WHATSAPP_AUDIO_ENABLED!=='true')return {processed:0,failed:0,disabled:true};
+ if(env.MARY_WHATSAPP_AUDIO_ENABLED!=='true')return {submitted:0,failed:0,disabled:true};
+ if(audioConfigurationIssues(env).length)return {submitted:0,failed:0,unavailable:true,reason:'config'};
  const {data,error}=await db.rpc('mary_audio_claim',{p_limit:2});
- if(error||!Array.isArray(data)||data.length>2)throw Error('Audio queue claim failed');
+ if(error||!Array.isArray(data)||data.length>2||data.some(j=>!j||!uuid(j.inbox_id)||!uuid(j.lease)||!validId(j.media_id))||new Set(data.map(j=>j.inbox_id)).size!==data.length)throw Error('Audio queue claim failed');
  const outcomes=await Promise.all(data.map(async job=>{
   let text=null,code=null;
   try{text=await transcribeWhatsApp(job.media_id,env,fetcher);}catch(e){code=['metadata','download','format','transcription','empty','timeout','blocked','config'].includes(e?.code)?e.code:e?.name==='TimeoutError'?'timeout':'download';}
-  const r=await db.rpc('mary_audio_finish',{p_inbox:job.inbox_id,p_lease:job.lease,p_transcript:text,p_error:code});
-  return !r.error&&r.data===true&&text!==null?'transcribed':'failed';
+  try{
+   const r=await db.rpc('mary_audio_finish',{p_inbox:job.inbox_id,p_lease:job.lease,p_transcript:text,p_error:code});
+   // Database may reject the transcript after a privacy change while acknowledging the lease.
+   // 'submitted' is NOT proof of a persisted transcribed state; use database audit for that.
+   return !r.error&&r.data===true&&text!==null?'submitted':'failed';
+  }catch{return 'failed';}
  }));
- return {processed:outcomes.filter(x=>x==='transcribed').length,failed:outcomes.filter(x=>x==='failed').length};
+ return {submitted:outcomes.filter(x=>x==='submitted').length,failed:outcomes.filter(x=>x==='failed').length};
 }

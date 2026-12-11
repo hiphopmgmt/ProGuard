@@ -8,3 +8,22 @@ test('double opt-in config and account mismatch',()=>{assert.equal(sendConfig({}
 test('fixed official hosts and payloads; no arbitrary URLs',()=>{assert.equal(buildSend(job,config).url,'https://graph.facebook.com/v27.0/456/messages');assert.equal(buildSend(job,config).body.text.preview_url,false);const ig={...config,channel:'instagram',account:'456'};assert.equal(buildSend({...job,channel:'instagram',account:'456'},ig).url,'https://graph.instagram.com/v27.0/456/messages');assert.equal(buildSend({...job,kind:'audio',asset:{kind:'audio',provider_ref:'555'}},config).body.audio.id,'555');assert.equal(buildSend({...job,kind:'template',asset:{kind:'template',provider_ref:'approved_name',language:'pt_BR'}},config).body.template.name,'approved_name');assert.throws(()=>buildSend({...job,kind:'image',asset:{kind:'image',provider_ref:'https://example.invalid'}},config));});
 test('accepted response only when provider ID exists; no blind retry',async()=>{const r=await sendMeta(job,config,async(u,req)=>{assert.equal(req.redirect,'error');return new Response(JSON.stringify({messages:[{id:'wamid.test'}]}));});assert.equal(r.outcome,'accepted');assert.equal((await sendMeta(job,config,async()=>new Response('{}'))).outcome,'uncertain');assert.equal((await sendMeta(job,config,async()=>{throw Error('timeout')})).outcome,'uncertain');assert.equal((await sendMeta(job,config,async()=>new Response('{"error":{"code":4}}',{status:429}))).outcome,'rate_limited');assert.equal((await sendMeta(job,config,async()=>new Response('{"error":{"code":190}}',{status:401}))).outcome,'failed');assert.equal((await sendMeta(job,config,async()=>new Response('{"error":{"code":2}}',{status:500}))).outcome,'uncertain');});
 test('one claim and finish with lease, persistence failure not resent',async()=>{const calls=[];let sends=0;const db={rpc:async(name,args)=>{calls.push([name,args]);return name==='claim_meta_outbound'?{data:job}:{data:false};}};await assert.rejects(deliverOne(db,config,async()=>{sends++;return new Response('{"messages":[{"id":"x"}]}');}));assert.equal(sends,1);assert.equal(calls[1][1].p_lease,'lease');});
+
+
+test('contradictory recipient or multiple response messages are uncertain',async()=>{
+ for(const body of [{messages:[{id:'a'},{id:'b'}]},{messages:[{id:'a'}],contacts:[{wa_id:'999'}]}])assert.equal((await sendMeta(job,config,async()=>Response.json(body))).outcome,'uncertain');
+ assert.equal((await sendMeta(job,config,async()=>Response.json({messages:[{id:'a'}],contacts:[{wa_id:'789'}]}))).outcome,'accepted');
+ const ig={...config,channel:'instagram',account:'456'};const igJob={...job,channel:'instagram',account:'456'};
+ assert.equal((await sendMeta(igJob,ig,async()=>Response.json({message_id:'a',recipient_id:'999'}))).outcome,'uncertain');
+});
+
+
+test('signed webhook duplicates deduplicate, conflicting payload or timestamp fails closed',()=>{
+ const t=String(Math.floor(Date.now()/1000)-60);
+ const m={id:'m',from:'789',type:'text',text:{body:'oi'},timestamp:t},receipt={id:'out',recipient_id:'789',status:'delivered',timestamp:t};
+ const payload=messages=>({object:'whatsapp_business_account',entry:[{id:'123',changes:[{field:'messages',value:{metadata:{phone_number_id:'456'},messages,statuses:[receipt,receipt]}}]}]});
+ const parse=messages=>{const [raw,sig]=signed(payload(messages));return parseCommunication(raw,sig,secret,'whatsapp','123','456');};
+ assert.equal(parse([m,m]).events.length,1);assert.equal(parse([m,m]).receipts.length,1);
+ assert.throws(()=>parse([m,{...m,text:{body:'different'}}]),/Conflicting inbound message ID/);
+ assert.throws(()=>parse([m,{...m,timestamp:String(Number(t)-1)}]),/Conflicting inbound timestamp/);
+});

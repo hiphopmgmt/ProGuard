@@ -1,14 +1,17 @@
+import {audioConfigurationIssues} from './mary-whatsapp-audio.mjs';
 const bool=(env,key)=>env[key]==='true';
 const required=(env,key)=>typeof env[key]==='string'&&env[key].trim().length>0;
 const numeric=(env,key)=>/^\d{1,32}$/.test(env[key]||'');
 export function runtimePlan(env){
- const problems=[];const flags=['OPS_ENABLED','MARY_INBOUND_WORKER_ENABLED','MARY_AUTO_FAQ_ENABLED','META_OUTBOUND_ENABLED','META_OUTBOUND_APPROVED','META_INGRESS_ENABLED','OPS_N8N_ENABLED'];
+ const problems=[];const flags=['OPS_ENABLED','MARY_INBOUND_WORKER_ENABLED','MARY_AUTO_FAQ_ENABLED','META_OUTBOUND_ENABLED','META_OUTBOUND_APPROVED','META_INGRESS_ENABLED','OPS_N8N_ENABLED','MARY_WHATSAPP_AUDIO_ENABLED'];
  for(const k of flags)if(env[k]!==undefined&&!['true','false',''].includes(env[k]))problems.push(k+' must be true or false');
  const active=flags.some(k=>bool(env,k));if(active){try{const u=new URL(env.SUPABASE_URL);if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error();}catch{problems.push('SUPABASE_URL invalid');}}
  const need=(key)=>{if(!required(env,key))problems.push(key+' missing');};
  if(bool(env,'OPS_ENABLED'))need('OPS_SUPABASE_KEY');
  if(bool(env,'OPS_N8N_ENABLED')){if(!bool(env,'OPS_ENABLED'))problems.push('OPS_N8N_ENABLED requires OPS_ENABLED');if((env.OPS_N8N_SECRET||'').length<32)problems.push('OPS_N8N_SECRET missing or too short');}
  if(bool(env,'MARY_INBOUND_WORKER_ENABLED'))need('MARY_WORKER_SUPABASE_KEY');
+ const audioRequested=bool(env,'MARY_WHATSAPP_AUDIO_ENABLED');
+ const audioProblems=audioRequested?[...(!bool(env,'MARY_INBOUND_WORKER_ENABLED')?['Audio requires inbound worker']:[]),...audioConfigurationIssues(env)]:[];
  const channels=(env.META_RUNTIME_CHANNELS||'').split(',').map(x=>x.trim()).filter(Boolean);
  if(new Set(channels).size!==channels.length||channels.some(x=>!['whatsapp','instagram'].includes(x)))problems.push('META_RUNTIME_CHANNELS invalid');
  if(bool(env,'META_INGRESS_ENABLED')||bool(env,'META_OUTBOUND_ENABLED')){
@@ -22,7 +25,7 @@ export function runtimePlan(env){
  if(bool(env,'META_OUTBOUND_ENABLED')){if(!bool(env,'META_OUTBOUND_APPROVED'))problems.push('Outbound approval missing');need('META_OUTBOUND_SUPABASE_KEY');if(!/^v\d{1,2}\.0$/.test(env.META_GRAPH_VERSION||''))problems.push('META_GRAPH_VERSION missing or invalid');}
  if(bool(env,'MARY_AUTO_FAQ_ENABLED')){if(!bool(env,'MARY_INBOUND_WORKER_ENABLED')||!bool(env,'META_OUTBOUND_ENABLED')||!bool(env,'META_OUTBOUND_APPROVED'))problems.push('Auto FAQ requires inbound worker and approved outbound');}
  const seconds=Number(env.RUNTIME_INTERVAL_SECONDS||60);if(!Number.isSafeInteger(seconds)||seconds<5||seconds>300)problems.push('RUNTIME_INTERVAL_SECONDS must be 5–300');
- return {ok:problems.length===0,problems,channels,intervalMs:seconds*1000,ops:bool(env,'OPS_ENABLED'),inbound:bool(env,'MARY_INBOUND_WORKER_ENABLED'),autoFAQ:bool(env,'MARY_AUTO_FAQ_ENABLED'),outbound:bool(env,'META_OUTBOUND_ENABLED')&&bool(env,'META_OUTBOUND_APPROVED')};
+ return {ok:problems.length===0,problems,audio:{enabled:audioRequested,ready:audioRequested&&audioProblems.length===0,problems:audioProblems},channels,intervalMs:seconds*1000,ops:bool(env,'OPS_ENABLED'),inbound:bool(env,'MARY_INBOUND_WORKER_ENABLED'),autoFAQ:bool(env,'MARY_AUTO_FAQ_ENABLED'),outbound:bool(env,'META_OUTBOUND_ENABLED')&&bool(env,'META_OUTBOUND_APPROVED')};
 }
 export async function runCycle(plan,steps){
  if(!plan.ok)throw Error('Runtime configuration invalid');

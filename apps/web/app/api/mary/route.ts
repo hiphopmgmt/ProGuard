@@ -1,3 +1,7 @@
+import {quoteAcceptanceCommand,acceptQuote} from '../../../lib/mary-quote-acceptance.mjs';
+import {learningCommand,learningReply} from '../../../lib/mary-learning-query.mjs';
+import {closingCommand,closingReply,comparisonReply} from '../../../lib/mary-executive-close.mjs';
+import {operationsCommand,runOperationsCommand} from '../../../lib/mary-operational-closure.mjs';
 import {createHash} from 'node:crypto';
 import {NextResponse} from 'next/server';
 import {supabase,configured} from '../../../lib/supabase';
@@ -27,6 +31,27 @@ export async function POST(request:Request){
   const {data:budget,error:budgetError}=await db.rpc('consume_mary_request');
   if(budgetError)return response('Não foi possível validar o limite de consultas.',503);
   if(budget!==true)return response('Limite de consultas atingido. Tente novamente no próximo minuto.',429);
+  const quoteAcceptance=quoteAcceptanceCommand(message);
+  if(quoteAcceptance){
+   if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
+   const result=await acceptQuote(quoteAcceptance,m.role,async(name,args)=>{const r=await db.rpc(name,args);if(r.error)throw Error('Acceptance not confirmed');return r.data;});
+   return response(result.reply,result.status);
+  }
+  const operational=operationsCommand(message);
+  if(operational){
+   if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
+   const result=await runOperationsCommand(operational,m.role,auth.user.id,{
+    maintenance:async()=>{const r=await db.from('maintenance_orders').select('id,title,status,priority,planned_end').in('status',['planned','in_progress']).order('planned_end').limit(101);if(r.error)throw Error('Maintenance query failed');return r.data;},
+    asset:async id=>{const r=await db.from('company_assets').select('id,department_id,category,status').eq('id',id).maybeSingle();if(r.error)throw Error('Asset query failed');return r.data;},
+    workOrder:async args=>{const r=await db.rpc('create_work_order',args);if(r.error)throw Error('Work order not confirmed');return r.data;},
+    garageService:async id=>{const r=await db.rpc('list_staff_services');if(r.error||!Array.isArray(r.data))throw Error('Catalog query failed');return r.data.find((x:{id:string;kind:string})=>x.id===id&&x.kind==='garagem')??null;},
+    garageCandidates:async(id,start,end)=>{const r=await db.rpc('find_exclusive_resources',{p_service:id,p_start:start,p_end:end});if(r.error)throw Error('Garage query failed');return r.data;},
+    document:async id=>{const r=await db.from('business_documents').select('id,department_id,title,status,expires_on').eq('id',id).maybeSingle();if(r.error)throw Error('Document query failed');return r.data;},
+    documents:async cutoff=>{const r=await db.from('business_documents').select('id,title,status,expires_on').eq('status','approved').lte('expires_on',cutoff).order('expires_on').limit(101);if(r.error)throw Error('Document query failed');return r.data;},
+    knowledge:async query=>{const r=await db.rpc('search_mary_knowledge',{p_query:query});if(r.error)throw Error('Knowledge query failed');return r.data;}
+   });
+   return response(result.reply,result.status);
+  }
   if(nauticalRecognizes(message)){
    if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
    const result=await runMaryNautical(message,db,auth.user.id,m.role);
@@ -42,7 +67,7 @@ export async function POST(request:Request){
   const operationsHelp=[
    'Criar despesa | departamento | valor em reais | vencimento AAAA-MM-DD | descrição | referência única',
    'Criar conta a receber | departamento | valor em reais | vencimento AAAA-MM-DD | descrição | referência única',
-   'Criar pré-reserva | ID cliente | ID serviço | ID recurso | início ISO com fuso | fim ISO com fuso | pessoas',
+   'Criar cotação | ID cliente | ID serviço | ID recurso | início ISO com fuso | fim ISO com fuso | pessoas | referência única — aceite e conversão pelo ERP',
    'Preparar fechamento | departamento | primeiro dia AAAA-MM-DD | último dia incluído AAAA-MM-DD | observação'
   ];
   if(operation==='operações'||operation==='operações da mary')return response(operationsHelp.join('\n\n'));
@@ -78,14 +103,7 @@ export async function POST(request:Request){
   }
   if(operation==='criar pré-reserva'){
    if(!['admin','manager','operator'].includes(m.role))return response('Seu perfil não possui acesso às reservas.',403);
-   const [customer,service,resource,start,end,party]=fields;
-   if(fields.length!==6||![customer,service,resource].every(v=>uuid(v))||![start,end].every(v=>/(?:Z|[+-]\d\d:\d\d)$/.test(v)&&Number.isFinite(Date.parse(v)))||!/^[1-9]\d{0,3}$/.test(party)||Date.parse(start)>=Date.parse(end))return response(operationsHelp[2]);
-   const params={p_service:service,p_start:new Date(start).toISOString(),p_end:new Date(end).toISOString()};
-   const check=await db.rpc('mary_sales_availability',{...params,p_party:Number(party)});
-   if(check.error||check.data?.status!=='candidate'||!Array.isArray(check.data.resources)||!check.data.resources.some((r:{id:string})=>r.id===resource))return response('O ERP não confirmou disponibilidade para esse recurso, período e grupo.',409);
-   const key=createHash('sha256').update(JSON.stringify([customer,service,resource,params.p_start,params.p_end,party])).digest('hex');
-   const result=await db.rpc('create_booking_hold',{...params,p_customer:customer,p_resource:resource,p_key:key});
-   return result.error||!result.data?.code?response('Não foi possível obter a pré-reserva. Confira a agenda no ERP.',409):response('Pré-reserva '+result.data.code+' · '+result.data.status+'. Validade: '+result.data.hold_expires_at);
+   return response('Para preservar quantidade de pessoas, política comercial e aceite, utilize Criar cotação no fluxo comercial. A pré-reserva será criada após aceite registrado e nova validação da disponibilidade. Nenhum bloqueio foi criado. Consulte /erp/reservas/comercial.',409);
   }
   // Only authorized typed tools are executable; natural language never selects sensitive operations.
   if(!message.includes('|')){
@@ -108,10 +126,23 @@ export async function POST(request:Request){
   const sales=availabilityCommand(message);
   if(sales){if(!['admin','manager','operator'].includes(m.role))return response('Seu perfil não possui acesso comercial.',403);const r=await db.rpc('mary_sales_availability',sales);if(r.error||!r.data)return response('Consulta indisponível ou fora do seu escopo.',403);return response(availabilityReply(r.data));}
   if(/^disponibilidade\b/i.test(message))return response('Para consultar disponibilidade, selecione serviço, início, fim e quantidade de pessoas em Reservas > Comercial. Copie o comando de consulta gerado. Não posso prometer disponibilidade sem consultar o ERP.');
+  const closing=closingCommand(message);
+  if(closing){
+   if(!['admin','finance'].includes(m.role))return response('Seu perfil não possui acesso aos fechamentos financeiros.',403);
+   const r=await db.rpc('finance_closes_read',{p_dept:closing.department});if(r.error)return response('Fechamentos indisponíveis ou fora do seu escopo.',403);
+   return response(closingReply(r.data,closing.focus,closing.department));
+  }
   const management=managementCommand(message);
   if(management){if(!['admin','finance'].includes(m.role))return response('Seu perfil não possui acesso aos demonstrativos gerenciais.',403);const range=reportRange(management.period);const r=await db.rpc('staff_finance_classifications',{p_dept:null,p_from:range.from,p_to:range.to});if(r.error||!r.data)return response('Demonstrativo indisponível.',503);return response(managementReply(r.data));}
   const financeReport=financialCommand(message);
-  if(financeReport){if(!['admin','finance'].includes(m.role))return response('Seu perfil não possui acesso aos relatórios financeiros.',403);if(financeReport.unsupported)return response('Contas em aberto e vencidas representam a posição atual. Para períodos anteriores, consulte as liquidações verificadas.');const range=reportRange(financeReport.period);const r=await db.rpc('finance_report',{p_dept:null,p_from:range.from,p_to:range.to});if(r.error||!r.data)return response('Relatório indisponível ou fora do seu escopo.',503);return response(financialReportReply(r.data,financeReport.focus));}
+  if(financeReport){if(!['admin','finance'].includes(m.role))return response('Seu perfil não possui acesso aos relatórios financeiros.',403);if(financeReport.unsupported)return response('Contas em aberto e vencidas representam a posição atual. Para períodos anteriores, consulte as liquidações verificadas.');const range=reportRange(financeReport.period);const r=await db.rpc('finance_report',{p_dept:null,p_from:range.from,p_to:range.to});if(r.error||!r.data)return response('Relatório indisponível ou fora do seu escopo.',503);return response(financeReport.focus==='comparativo financeiro'?comparisonReply(r.data):financialReportReply(r.data,financeReport.focus));}
+  const learning=learningCommand(message);
+  if(learning){
+   if(!['admin','manager','operator'].includes(m.role))return response('Seu perfil não possui acesso ao relatório de aprendizado.',403);
+   if(!learning.valid)return response('Informe um período de 1 a 30 dias.',400);
+   const r=await db.rpc('mary_learning_report',{p_days:learning.days});if(r.error)return response('Relatório indisponível.',503);
+   return response(learningReply(r.data,learning.days));
+  }
   if(opsCommand(message)){const r=await db.rpc('staff_ops_alerts');if(r.error||!r.data)return response('Monitoramento indisponível.',503);return response(opsReply(r.data));}
   let plan=localDecision(message,context);
   if(!plan && message.length<=200){

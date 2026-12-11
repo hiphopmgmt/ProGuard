@@ -1,8 +1,10 @@
 'use client';
 import {MAX_MEDIA_BYTES,inspectMedia,mediaOperation} from './mary-media-policy.mjs';
+import {extractNauticalReview,nauticalReviewText} from './nautical-document-review.mjs';
+import type {NauticalReview} from './nautical-document-review.mjs';
 import type {ScanResult} from '../app/ui-preview/finance-ingest';
 export const FILE_ACCEPT='.png,.jpg,.jpeg,.webp,.pdf,.xml,.txt,.wav,.mp3,.ogg,.webm,.m4a,audio/mp4';
-export type MediaReview={reply:string;transcript?:string;job?:string;scan?:ScanResult;reviewOnly:true};
+export type MediaReview={reply:string;transcript?:string;job?:string;scan?:ScanResult;nauticalReview?:NauticalReview;reviewOnly:true};
 async function submit(form:FormData){
  const r=await fetch('/api/mary/media',{method:'POST',body:form,cache:'no-store',signal:AbortSignal.timeout(55000)});
  if(!r.ok){const data=await r.json().catch(()=>null);throw Error(typeof data?.reply==='string'?data.reply:'Processamento indisponível.');}return r;
@@ -17,6 +19,10 @@ export async function reviewMaryFile(file:File,opts:{cloud:boolean;consent:boole
   const scan=await scanFile(file,(label,pct)=>opts.progress?.(label,pct));
   f.set('digest',scan.hash);f.set('bytes',String(file.size));
   const r=await submit(f);const meta=await r.json();
+  const nauticalReview=extractNauticalReview(scan.source);
+  // A recognized nautical document must not be surfaced as a finance draft.
+  // Avoid copying raw document text/identifiers into Mary conversation history.
+  if(nauticalReview)return {reply:nauticalReviewText(nauticalReview),nauticalReview,job:meta.job,reviewOnly:true};
   const text=scan.source.trim().slice(0,12000);
   const fields=scan.fields;const amount=fields.amount===null?'Não identificado':(fields.amount/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const summary=fields.type==='Outro'?'':[
