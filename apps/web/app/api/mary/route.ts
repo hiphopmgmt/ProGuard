@@ -1,3 +1,4 @@
+import {quoteAcceptanceCommand,acceptQuote} from '../../../lib/mary-quote-acceptance.mjs';
 import {learningCommand,learningReply} from '../../../lib/mary-learning-query.mjs';
 import {closingCommand,closingReply,comparisonReply} from '../../../lib/mary-executive-close.mjs';
 import {operationsCommand,runOperationsCommand} from '../../../lib/mary-operational-closure.mjs';
@@ -30,6 +31,12 @@ export async function POST(request:Request){
   const {data:budget,error:budgetError}=await db.rpc('consume_mary_request');
   if(budgetError)return response('Não foi possível validar o limite de consultas.',503);
   if(budget!==true)return response('Limite de consultas atingido. Tente novamente no próximo minuto.',429);
+  const quoteAcceptance=quoteAcceptanceCommand(message);
+  if(quoteAcceptance){
+   if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
+   const result=await acceptQuote(quoteAcceptance,m.role,async(name,args)=>{const r=await db.rpc(name,args);if(r.error)throw Error('Acceptance not confirmed');return r.data;});
+   return response(result.reply,result.status);
+  }
   const operational=operationsCommand(message);
   if(operational){
    if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
