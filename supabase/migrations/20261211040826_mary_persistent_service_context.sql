@@ -185,3 +185,45 @@ begin
  insert into proguard_private.mary_contextual_turns(inbox_id,thread_id,topic,service_date,duration_minutes,party,reply,needs_review,event_at,service_subject) values(i.id,t.id,topic,d,duration,party_size,left(reply,1000),needs,i.provider_event_at,subject);
  return left(reply,1000);
 end;$function$;
+
+
+-- UX-MSG-GREETING-001: mirror the customer's explicit greeting, once.
+-- Apply after response selection; never change authorization, context or intent.
+create function proguard_private.mary_mirror_greeting(p_message text,p_reply text)
+returns text language plpgsql immutable security invoker set search_path='' as $$
+declare m text;g text; body text;
+begin
+ if p_reply is null or p_message is null then return p_reply;end if;
+ m:=regexp_replace(lower(trim(p_message)),'[[:space:]]+',' ','g');
+ g:=substring(m from '^(?:(?:oi|ol[aá])[,!. ]+)?(bom dia|boa tarde|boa noite)(?:[[:space:][:punct:]]|$)');
+ if g is null then return p_reply;end if;
+ body:=regexp_replace(p_reply,'^[[:space:]]*(?:(?:ol[aá]|oi|bom dia|boa tarde|boa noite)[[:space:],!.?]+)+','','i');
+ if lower(trim(body)) in ('bom dia','boa tarde','boa noite','oi','olá','ola') then body:='';end if;
+ return initcap(split_part(g,' ',1))||' '||split_part(g,' ',2)||'!'||case when trim(body)='' then '' else ' '||body end;
+end;$$;
+revoke all on function proguard_private.mary_mirror_greeting(text,text) from public,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION proguard_private.mary_public_candidate(p_inbox uuid)
+ RETURNS TABLE(topic text, answer text)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+ select case when d.reason='contextual_turn' then 'contextual_turn' when d.reason='verified_staff_command' then 'verified_staff_command' else coalesce(m.topic,'fallback_'||d.reason) end,proguard_private.mary_mirror_greeting(coalesce(au.transcript,i.message_text),case when d.reason='contextual_turn' then ct.reply when d.reason='verified_staff_command' then sr.reply else coalesce(m.answer,proguard_private.mary_bounded_conversation_reply(case when i.message_kind='audio' and au.transcript is not null then 'text' else i.message_kind end,coalesce(au.transcript,i.message_text),t.state,d.intent,d.reason,d.draft,exists(select 1 from proguard_private.mary_handoff_cases h where h.inbox_id=d.inbox_id and h.thread_id=t.id and h.department_id=t.department_id and h.state in ('pending','owned')))) end)
+ from proguard_private.mary_inbound_drafts d join proguard_private.channel_inbox i on i.id=d.inbox_id
+ join proguard_private.mary_threads t on t.id=d.thread_id and t.state='review_only'
+ join proguard_private.meta_channel_accounts a on (a.channel,a.provider_account_id,a.provider_recipient_id,a.department_id)=(t.channel,t.account_ref,t.recipient_ref,t.department_id) and a.active and a.outbound_enabled
+ join proguard_private.mary_public_kb_control c on c.enabled and i.received_at>=c.enabled_at
+ left join proguard_private.mary_contextual_turns ct on ct.inbox_id=i.id and ct.thread_id=t.id and d.reason='contextual_turn'
+ left join proguard_private.mary_staff_whatsapp_receipts sr on sr.inbox_id=i.id and sr.thread_id=t.id and d.reason='verified_staff_command'
+ left join lateral (select proguard_private.mary_audio_text(i.id) transcript where i.message_kind='audio') au on true
+ left join lateral proguard_private.mary_public_match(coalesce(au.transcript,i.message_text)) m on (i.message_kind='text' or au.transcript is not null) and d.intent in ('unknown','customer_support','booking')
+ where i.id=p_inbox and a.channel='whatsapp' and a.provider_account_id='1172289471849809' and a.provider_recipient_id='1418409091364984'
+ and i.provider_event_at>now()-interval '10 minutes'
+ and (d.reason is distinct from 'contextual_turn' or (ct.reply=d.draft and ct.reply is not null))
+ and d.intent not in ('restricted','human_handoff','human_owned')
+ and (d.reason is distinct from 'verified_staff_command' or (sr.reply=d.draft and proguard_private.mary_staff_channel_allowed(sr.staff_user,t.id,sr.department_id)))
+ and proguard_private.meta_allowed(t.id,'text',null)
+ and not exists(select 1 from proguard_private.channel_inbox newer where (newer.channel,newer.provider_account_id,newer.provider_recipient_id,newer.sender_ref)=(t.channel,t.account_ref,t.recipient_ref,t.sender_ref) and (newer.provider_event_at,newer.received_at,newer.id)>(i.provider_event_at,i.received_at,i.id))
+ and not exists(select 1 from proguard_private.mary_customer_links l join proguard_private.mary_privacy_requests pr on pr.customer_id=l.customer_id and pr.kind in ('deletion','anonymization','restriction') where l.thread_id=t.id and l.state in ('verified','pending','shared'))
+$function$;
