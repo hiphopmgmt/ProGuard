@@ -1,0 +1,29 @@
+-- Read-only Mary v1.0 release diagnostics. Run as an authorized administrator.
+-- Counts and boolean evidence only; never expose customer data or credentials.
+select jsonb_build_object(
+ 'observed_at',clock_timestamp(),
+ 'database',jsonb_build_object(
+   'context_migration',exists(select 1 from information_schema.columns where table_schema='proguard_private' and table_name='mary_contextual_turns' and column_name='service_subject'),
+   'nautical_migration',to_regprocedure('proguard_private.nautical_mary_edit_payload(jsonb,jsonb)') is not null,
+   'repeat_history_migration',to_regprocedure('proguard_private.mary_repeat_service(uuid,uuid)') is not null,
+   'public_knowledge_enabled',exists(select 1 from proguard_private.mary_public_kb_control where enabled)),
+ 'catalog',jsonb_build_object(
+   'services_total',(select count(*) from proguard_private.services),
+   'services_active',(select count(*) from proguard_private.services where active),
+   'services_active_priced',(select count(*) from proguard_private.services s where s.active and exists(select 1 from proguard_private.service_prices p where p.service_id=s.id and p.valid_from<=now() and (p.valid_until is null or p.valid_until>now()))),
+   'resources_total',(select count(*) from proguard_private.booking_resources),
+   'resources_active',(select count(*) from proguard_private.booking_resources where active),
+   'jetski_resources_active',(select count(*) from proguard_private.booking_resources where kind='jetski' and active)),
+ 'channels',jsonb_build_object(
+   'whatsapp_enabled',exists(select 1 from proguard_private.meta_channel_accounts where channel='whatsapp' and active and outbound_enabled),
+   'instagram_enabled',exists(select 1 from proguard_private.meta_channel_accounts where channel='instagram' and active and outbound_enabled),
+   'outbound_accepted',(select count(*) from proguard_private.meta_outbound where status='accepted'),
+   'outbound_delivered_or_read',(select count(*) from proguard_private.meta_outbound where status in ('delivered','read')),
+   'outbound_uncertain',(select count(*) from proguard_private.meta_outbound where status='uncertain'),
+   'audio_jobs_total',(select count(*) from proguard_private.mary_audio_jobs),
+   'audio_jobs_transcribed',(select count(*) from proguard_private.mary_audio_jobs where state='transcribed')),
+ 'operations',jsonb_build_object(
+   'pending_handoffs',(select count(*) from proguard_private.mary_handoff_cases where state='pending'),
+   'memory_events',(select count(*) from proguard_private.mary_memory_events),
+   'release_check_attestations',(select count(*) from proguard_private.ops_release_checks))
+) as readiness_evidence;
