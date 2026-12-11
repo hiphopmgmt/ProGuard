@@ -26,8 +26,8 @@ test('audio configuration checks never leak secrets',()=>{
 });
 test('disabled or misconfigured audio never leases jobs or calls providers',async()=>{
  const db={rpc:()=>assert.fail('unexpected RPC')};
- assert.deepEqual(await runAudioInbox(db,{}),{processed:0,failed:0,disabled:true});
- assert.deepEqual(await runAudioInbox(db,{...env,MARY_OPENAI_API_KEY:''}),{processed:0,failed:0,unavailable:true,reason:'config'});
+ assert.deepEqual(await runAudioInbox(db,{}),{submitted:0,failed:0,disabled:true});
+ assert.deepEqual(await runAudioInbox(db,{...env,MARY_OPENAI_API_KEY:''}),{submitted:0,failed:0,unavailable:true,reason:'config'});
 });
 test('valid provider response is validated and transcribed through fixed endpoints',async()=>{
  const p=provider();assert.equal(await transcribeWhatsApp('123',env,p.fetcher),'Quero reservar amanhã.');assert.equal(p.calls.length,3);
@@ -47,15 +47,15 @@ test('invalid and duplicated queue jobs are rejected before network',async()=>{
   await assert.rejects(runAudioInbox({rpc:async()=>({data})},env,()=>assert.fail('provider invoked')),/claim failed/);
  }
 });
-test('audio result is committed only through matching lease',async()=>{
+test('audio submission is acknowledged only through matching lease; persistence is not assumed',async()=>{
  const p=provider();const calls=[];const db={rpc:async(name,args)=>{calls.push({name,args});return name==='mary_audio_claim'?{data:[a]}:{data:true};}};
- assert.deepEqual(await runAudioInbox(db,env,p.fetcher),{processed:1,failed:0});
+ assert.deepEqual(await runAudioInbox(db,env,p.fetcher),{submitted:1,failed:0});
  assert.deepEqual(calls[1],{name:'mary_audio_finish',args:{p_inbox:a.inbox_id,p_lease:a.lease,p_transcript:'Quero reservar amanhã.',p_error:null}});
 });
 test('provider failure is recorded without transcript and no false success on lost lease',async()=>{
  const p=provider({id:'999'});const calls=[];const db={rpc:async(name,args)=>{calls.push({name,args});return name==='mary_audio_claim'?{data:[a]}:{data:true};}};
- assert.deepEqual(await runAudioInbox(db,env,p.fetcher),{processed:0,failed:1});assert.equal(calls[1].args.p_transcript,null);assert.equal(calls[1].args.p_error,'metadata');
+ assert.deepEqual(await runAudioInbox(db,env,p.fetcher),{submitted:0,failed:1});assert.equal(calls[1].args.p_transcript,null);assert.equal(calls[1].args.p_error,'metadata');
  for(const finish of [async()=>({data:false}),async()=>{throw Error('network unavailable');}]){
-  const q=provider();const bad={rpc:async name=>name==='mary_audio_claim'?{data:[a]}:finish()};assert.deepEqual(await runAudioInbox(bad,env,q.fetcher),{processed:0,failed:1});
+  const q=provider();const bad={rpc:async name=>name==='mary_audio_claim'?{data:[a]}:finish()};assert.deepEqual(await runAudioInbox(bad,env,q.fetcher),{submitted:0,failed:1});
  }
 });
