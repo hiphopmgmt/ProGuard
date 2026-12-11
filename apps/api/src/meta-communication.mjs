@@ -39,6 +39,10 @@ export async function sendMeta(job,config,fetcher=fetch){
   // Bound responses. An unreadable or ambiguous response cannot establish that no send occurred.
   const reader=r.body?.getReader();if(!reader)return {outcome:'uncertain',provider:null,code:'empty_response'};let size=0,parts=[];try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536){await reader.cancel();throw Error('Oversize');}parts.push(value);}}finally{reader.releaseLock();}
   const j=JSON.parse(Buffer.concat(parts).toString('utf8'));const provider=config.channel==='whatsapp'?j.messages?.[0]?.id:j.message_id;
+  // This worker sends to exactly one recipient. Multiple response IDs or a
+  // contradictory recipient must be reconciled, not treated as success.
+  if(config.channel==='whatsapp'&&((Array.isArray(j.messages)&&j.messages.length!==1)||(Array.isArray(j.contacts)&&(j.contacts.length!==1||j.contacts[0]?.wa_id!==job.to))))return {outcome:'uncertain',provider:null,code:'recipient_or_message_mismatch'};
+  if(config.channel==='instagram'&&j.recipient_id!==undefined&&j.recipient_id!==job.to)return {outcome:'uncertain',provider:null,code:'recipient_or_message_mismatch'};
   if(r.ok&&id(provider)&&!j.error)return {outcome:'accepted',provider,code:null};
   const error=j.error;const code=Number.isSafeInteger(error?.code)?String(error.code):null;
   if(!provider&&code&&r.status===429&&error)return {outcome:'rate_limited',provider:null,code:'meta_'+code};
