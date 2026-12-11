@@ -17,6 +17,8 @@ export function bookingCode(kind,start,sequence){
 }
 export function assertRentalDuration(kind,start,end){const r=interval(start,end);if(['lancha','jetski','catamaran'].includes(kind)&&r.end-r.start<3600000)throw new Error('Rental requires at least one hour');return r;}
 // Inputs are trusted internal domain facts, never customer-provided proof or flags.
+// Mary v1: payment evidence never confirms a booking. CONFIRM requires a verified
+// human approval from an authorized ERP actor; caller must derive it server-side.
 export function nextBookingState(booking,event,now){
  const t=timestamp(now),s=booking.status;
  const holding=['HELD','PENDING_PAYMENT'].includes(s);
@@ -24,8 +26,8 @@ export function nextBookingState(booking,event,now){
  if(event==='HOLD'&&s==='DRAFT'&&booking.allocationValid===true&&timestamp(booking.holdExpiresAt)>t)return 'HELD';
  if(event==='REQUEST_PAYMENT'&&s==='HELD'&&!expired)return 'PENDING_PAYMENT';
  if(event==='EXPIRE'&&holding&&expired)return 'EXPIRED';
- if(event==='CONFIRM'&&holding){if(!expired&&booking.allocationValid===true&&(booking.paymentVerified===true||booking.payAtVenueAuthorized===true))return 'CONFIRMED';throw new Error('Confirmation prerequisites not met');}
- if(event==='VERIFIED_PAYMENT'&&booking.paymentVerified===true){if(holding&&!expired&&booking.allocationValid===true)return 'CONFIRMED';if(holding||s==='EXPIRED'||s==='CANCELLED')return 'NEEDS_RECONCILIATION';if(s==='CONFIRMED'||s==='NEEDS_RECONCILIATION')return s;}
+ if(event==='CONFIRM'&&holding){if(!expired&&booking.humanApprovalVerified===true&&booking.allocationValid===true&&(booking.paymentVerified===true||booking.payAtVenueAuthorized===true))return 'CONFIRMED';throw new Error('Confirmation prerequisites not met');}
+ if(event==='VERIFIED_PAYMENT'&&booking.paymentVerified===true){if(holding&&!expired&&booking.allocationValid===true)return 'PENDING_PAYMENT';if(holding||s==='EXPIRED'||s==='CANCELLED')return 'NEEDS_RECONCILIATION';if(s==='CONFIRMED'||s==='NEEDS_RECONCILIATION')return s;}
  if(event==='CANCEL'&&['DRAFT','HELD','PENDING_PAYMENT','CONFIRMED'].includes(s))return 'CANCELLED';
  if(event==='CHECK_IN'&&s==='CONFIRMED')return 'CHECKED_IN';
  if(event==='START'&&['CONFIRMED','CHECKED_IN'].includes(s))return 'IN_PROGRESS';
