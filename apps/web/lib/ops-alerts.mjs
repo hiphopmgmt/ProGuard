@@ -23,7 +23,8 @@ export function opsCommand(message){return typeof message==='string'&&/^(?:mary,
 export function opsReply(raw,now=new Date()){
  const v=validateAlerts(raw);
  if(!v.last_scan)return 'Monitoramento operacional\n\nNenhuma varredura registrada. Não é possível afirmar que não há pendências.';
- const date=new Date(v.last_scan);const age=now.valueOf()-date.valueOf();const active=v.alerts.filter(a=>a.state!=='resolved');const label=date.toLocaleString('pt-BR',{timeZone:'America/Fortaleza'});
+ const date=new Date(v.last_scan);const age=now.valueOf()-date.valueOf();const active=v.alerts.filter(a=>a.state!=='resolved').sort((a,b)=>(alertInfo[a.kind].level==='critical'?0:1)-(alertInfo[b.kind].level==='critical'?0:1)||Date.parse(a.updated_at)-Date.parse(b.updated_at)||a.kind.localeCompare(b.kind));const label=date.toLocaleString('pt-BR',{timeZone:'America/Fortaleza'});
+ if(!Number.isFinite(age)||age<-5000)return 'Monitoramento operacional\n\nHorário da última varredura inconsistente. Consulte o ERP; não é possível confirmar a situação atual.';
  const lines=active.slice(0,20).map(a=>(alertInfo[a.kind].level==='critical'?'🔴 ':'🟡 ')+alertInfo[a.kind].label+' — '+a.occurrence_count+' · '+a.department_name+' · '+states[a.state]);
  return ['Monitoramento operacional · '+label,age>300000?'Atenção: última varredura há mais de 5 minutos. Consulte os módulos de origem antes de agir.':'Snapshot da última varredura; não é monitoramento contínuo.',active.length?lines.join('\n'):'Nenhum alerta ativo retornado no seu escopo.',active.length>20?'Exibindo 20 grupos de alertas. Consulte o ERP para a lista disponível.':'','Fonte: ERP · nenhuma ação externa executada.'].filter(Boolean).join('\n\n');
 }
