@@ -59,3 +59,22 @@ test('knowledge expands only known aliases, deduplicates and preserves approved 
  assert.match(knowledgeReply([k],'restaurante'),/Não encontrei/);
  assert.throws(()=>knowledgeReply([k,{...k,answer:'Divergente'}],'moto'));
 });
+
+test('reported inspection stores all six outcomes and critical failures are not releases',async()=>{
+ const command='Registrar checklist náutico | '+id+' | descida | ok,ok,falha,ok,nao_aplicavel,ok | Motor com ruído | inspeção-1';
+ const r=await run(command,{asset:async()=>asset,workOrder:async a=>{assert.equal(a.p_priority,'critical');assert.match(a.p_description,/3\. .*falha/);assert.match(a.p_description,/5\. .*nao_aplicavel/);return id;}});
+ assert.match(r.reply,/Interrompa a operação/);assert.match(r.reply,/Nenhuma liberação/);
+ assert.equal((await run(command.replace('ok,ok,falha,ok,nao_aplicavel,ok','ok,ok'),{asset:async()=>asset,workOrder:()=>assert.fail('write called')})).status,400);
+});
+test('document renewal creates a scoped work order, never changes validity',async()=>{
+ const c='Solicitar renovação documental | '+id+' | Obter nova via | doc-1';
+ const d={id,department_id:dept,title:'Certificado',expires_on:'2026-12-20',status:'approved'};
+ assert.equal((await run(c,{},'operator')).status,403);
+ const r=await run(c,{document:async()=>d,workOrder:async a=>{assert.equal(a.p_dept,dept);assert.match(a.p_description,/2026-12-20/);return id;}},'manager');
+ assert.match(r.reply,/permanecem inalterados/);
+ assert.equal((await run(c,{document:async()=>({...d,status:'draft'}),workOrder:()=>assert.fail('write called')},'manager')).status,404);
+});
+test('known alias can retrieve a relevant source with different wording',()=>{
+ const k={id,title:'Jet ski',answer:'Condições de aluguel',source_reference:'Política'};
+ assert.match(knowledgeReply([k],'moto aquática'),/Jet ski/);
+});
