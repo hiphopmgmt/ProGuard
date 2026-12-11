@@ -5,6 +5,7 @@ create table proguard_private.mary_notification_routes(
  department_id uuid not null references public.departments(id),
  kind text not null check(kind in ('booking_upcoming','payment_pending','quote_expiring','quote_expired','maintenance_overdue','inbox_waiting','delivery_uncertain','finance_overdue','settlement_pending','nautical_documents','nautical_pilots','nautical_operations','nautical_launch_requested','nautical_preparing','nautical_ready','nautical_departed','nautical_ascent','nautical_returned')),
  enabled boolean not null default false,
+ acknowledgement_minutes integer check(acknowledgement_minutes between 5 and 25),
  consent_reference text not null check(char_length(trim(consent_reference)) between 3 and 400),
  updated_by uuid not null,
  updated_at timestamptz not null default clock_timestamp(),
@@ -27,19 +28,20 @@ $$;
 create function proguard_private.mary_notification_kind_label(p_kind text) returns text language sql immutable security invoker set search_path='' as $$
  select case p_kind when 'nautical_launch_requested' then 'Solicitação de descida' when 'nautical_preparing' then 'Preparação iniciada' when 'nautical_ready' then 'Embarcação pronta' when 'nautical_departed' then 'Saída registrada' when 'nautical_ascent' then 'Subida solicitada' when 'nautical_returned' then 'Retorno registrado' else 'Pendência operacional' end
 $$;
-create function proguard_private.mary_notification_route_set(p_staff uuid,p_dept uuid,p_kind text,p_enabled boolean,p_evidence text) returns boolean language plpgsql security definer set search_path='' as $$
+create function proguard_private.mary_notification_route_set(p_staff uuid,p_dept uuid,p_kind text,p_enabled boolean,p_evidence text,p_ack_minutes integer default null) returns boolean language plpgsql security definer set search_path='' as $$
 begin
  if not proguard_private.ops_is_admin() or p_enabled is null or char_length(trim(coalesce(p_evidence,''))) not between 3 and 400 then raise exception 'Explicit admin MFA and evidence required' using errcode='42501';end if;
+ if p_ack_minutes is not null and (p_ack_minutes not between 5 and 25 or p_kind not in ('nautical_launch_requested','nautical_preparing','nautical_ready','nautical_departed','nautical_ascent','nautical_returned')) then raise exception 'Invalid acknowledgement SLA' using errcode='22023';end if;
  if not exists(select 1 from proguard_private.mary_proactive_contacts c where c.staff_user=p_staff and (not p_enabled or (c.active and c.expires_at>now()))) or not exists(select 1 from public.memberships m where m.user_id=p_staff and m.active and (m.role='admin' or (m.department_id=p_dept and (m.role='manager' or (m.role='finance' and p_kind in ('finance_overdue','settlement_pending','payment_pending')))))) then raise exception 'Contact or scope invalid' using errcode='42501';end if;
- insert into proguard_private.mary_notification_routes(staff_user,department_id,kind,enabled,consent_reference,updated_by)
- values(p_staff,p_dept,p_kind,p_enabled,trim(p_evidence),auth.uid())
- on conflict(staff_user,department_id,kind) do update set enabled=excluded.enabled,consent_reference=excluded.consent_reference,updated_by=excluded.updated_by,updated_at=clock_timestamp();
+ insert into proguard_private.mary_notification_routes(staff_user,department_id,kind,enabled,acknowledgement_minutes,consent_reference,updated_by)
+ values(p_staff,p_dept,p_kind,p_enabled,p_ack_minutes,trim(p_evidence),auth.uid())
+ on conflict(staff_user,department_id,kind) do update set enabled=excluded.enabled,acknowledgement_minutes=excluded.acknowledgement_minutes,consent_reference=excluded.consent_reference,updated_by=excluded.updated_by,updated_at=clock_timestamp();
  insert into proguard_private.audit_events(actor_id,entity_id,entity_type,operation) values(auth.uid(),p_staff,'mary_notification_route',case when p_enabled then 'enabled' else 'disabled' end);
  return true;
 end;$$;
-create function public.mary_notification_route_set(p_staff uuid,p_dept uuid,p_kind text,p_enabled boolean,p_evidence text) returns boolean language sql security invoker set search_path='' as $$select proguard_private.mary_notification_route_set(p_staff,p_dept,p_kind,p_enabled,p_evidence)$$;
-revoke all on function proguard_private.mary_notification_event_kind(text,text),proguard_private.mary_notification_kind_label(text),proguard_private.mary_notification_route_set(uuid,uuid,text,boolean,text),public.mary_notification_route_set(uuid,uuid,text,boolean,text) from public,anon,authenticated,service_role;
-grant execute on function proguard_private.mary_notification_route_set(uuid,uuid,text,boolean,text),public.mary_notification_route_set(uuid,uuid,text,boolean,text) to authenticated;
+create function public.mary_notification_route_set(p_staff uuid,p_dept uuid,p_kind text,p_enabled boolean,p_evidence text,p_ack_minutes integer default null) returns boolean language sql security invoker set search_path='' as $$select proguard_private.mary_notification_route_set(p_staff,p_dept,p_kind,p_enabled,p_evidence,p_ack_minutes)$$;
+revoke all on function proguard_private.mary_notification_event_kind(text,text),proguard_private.mary_notification_kind_label(text),proguard_private.mary_notification_route_set(uuid,uuid,text,boolean,text,integer),public.mary_notification_route_set(uuid,uuid,text,boolean,text,integer) from public,anon,authenticated,service_role;
+grant execute on function proguard_private.mary_notification_route_set(uuid,uuid,text,boolean,text,integer),public.mary_notification_route_set(uuid,uuid,text,boolean,text,integer) to authenticated;
 
 CREATE OR REPLACE FUNCTION proguard_private.mary_proactive_target(p_job uuid, p_thread uuid DEFAULT NULL::uuid)
  RETURNS TABLE(thread_id uuid, department_id uuid, channel text, account_ref text, recipient_ref text, sender_ref text, kind text, body text, asset_id uuid, asset_snapshot jsonb)
@@ -141,6 +143,25 @@ begin
   end loop;
   exit when v_limit>=30;
  end loop;
+ -- Optional SLA: actual provider delivery receipt, authorized subscriber, and no
+ -- human acknowledgement. Create one internal review task; no escalation broadcast,
+ -- physical command or claim that a delivery equals human awareness.
+ for v_job in select j.* from proguard_private.mary_proactive_jobs j
+ where j.source_event_id is not null and j.state='open' and j.task_id is null
+ and exists(select 1 from proguard_private.meta_outbound o
+  join proguard_private.mary_proactive_contacts c on c.thread_id=o.thread_id and c.active and c.expires_at>now()
+  join proguard_private.mary_notification_routes nr on nr.staff_user=c.staff_user and nr.department_id=j.department_id and nr.kind=j.kind and nr.enabled and nr.acknowledgement_minutes is not null
+  where o.auto_proactive_id=j.id and o.status='accepted' and o.provider_status in ('delivered','read')
+  and exists(select 1 from proguard_private.mary_proactive_target(j.id,o.thread_id))
+  and not exists(select 1 from proguard_private.mary_notification_ack a where a.job_id=j.id and a.actor_id=c.staff_user)
+  and exists(select 1 from proguard_private.meta_delivery_events de where (de.channel,de.account_ref,de.recipient_ref,de.provider_id,de.sender_ref)=(o.channel,o.account_ref,o.recipient_ref,o.provider_id,o.sender_ref) and de.status in ('delivered','read') and de.provider_at>=o.created_at-interval '5 seconds' and de.provider_at<=clock_timestamp()-make_interval(mins=>nr.acknowledgement_minutes)))
+ order by j.created_at,j.id limit 30 for update of j skip locked loop
+  insert into public.operational_tasks(department_id,title,description,created_by,mary_system_source)
+  values(v_job.department_id,'Mary · Verificar ciência de notificação náutica','Evento '||v_job.id::text||'. Uma entrega possui recibo do provedor, mas a ciência de um destinatário autorizado está pendente além do SLA configurado. Confira a Central de Autonomia. Nenhuma movimentação foi executada.',null,v_job.id)
+  returning id into v_task;
+  update proguard_private.mary_proactive_jobs set task_id=v_task where id=v_job.id;
+  insert into proguard_private.audit_events(actor_id,entity_id,entity_type,operation) values(null,v_task,'operational_task','mary_notification_ack_sla');tasks:=tasks+1;
+ end loop;
  return jsonb_build_object('tasks_created',tasks,'notifications_queued',sent);
 end;$function$;
 
@@ -177,7 +198,7 @@ begin
  if a is null or not exists(select 1 from public.memberships m where m.user_id=a and m.active) then raise exception 'Staff access required' using errcode='42501';end if;
  return jsonb_build_object(
  'jobs',coalesce((select jsonb_agg(to_jsonb(x) order by x.created_at desc) from (select j.id,d.name department,j.kind,j.state,j.task_id,j.created_at,j.resolved_at,coalesce(o.delivery,'waiting_contact_or_window') delivery,coalesce(o.deliveries,'[]'::jsonb) deliveries,j.source_event_id,(select a1.acknowledged_at from proguard_private.mary_notification_ack a1 where a1.job_id=j.id and a1.actor_id=a) acknowledged_at,(select count(*) from proguard_private.mary_notification_ack a2 where a2.job_id=j.id) acknowledgement_count,case when j.source_event_id is not null then (select jsonb_build_object('vessel_name',v.name,'planned_departure',c.planned_departure,'planned_return',c.planned_return,'event_at',e.created_at) from proguard_private.nautical_events e join proguard_private.nautical_vessels v on v.id=e.vessel_id and v.department_id=j.department_id join proguard_private.nautical_cycles c on c.id=e.cycle_id and c.vessel_id=v.id where e.id=j.source_event_id) else null end event_detail from proguard_private.mary_proactive_jobs j join public.departments d on d.id=j.department_id left join lateral (select case when count(*)=0 then null when count(*)=1 then min(coalesce(m.provider_status,m.status)) else 'multiple' end delivery,coalesce(jsonb_agg(jsonb_build_object('id',m.id,'status',coalesce(m.provider_status,m.status),'created_at',m.created_at) order by m.created_at,m.id),'[]'::jsonb) deliveries from proguard_private.meta_outbound m where m.auto_proactive_id=j.id)o on true where admin or (j.kind not in ('finance_overdue','settlement_pending','payment_pending') and public.can_access_crm(j.department_id)) or (j.kind in ('finance_overdue','settlement_pending','payment_pending') and public.can_access_finance(j.department_id)) order by j.created_at desc limit 100)x),'[]'::jsonb),
- 'routes',case when admin then coalesce((select jsonb_agg(jsonb_build_object('staff_user',nr.staff_user,'department_id',nr.department_id,'department',d.name,'kind',nr.kind,'enabled',nr.enabled)) from proguard_private.mary_notification_routes nr join public.departments d on d.id=nr.department_id),'[]'::jsonb) else '[]'::jsonb end,
+ 'routes',case when admin then coalesce((select jsonb_agg(jsonb_build_object('staff_user',nr.staff_user,'department_id',nr.department_id,'department',d.name,'kind',nr.kind,'enabled',nr.enabled,'acknowledgement_minutes',nr.acknowledgement_minutes)) from proguard_private.mary_notification_routes nr join public.departments d on d.id=nr.department_id),'[]'::jsonb) else '[]'::jsonb end,
  'departments',case when admin then coalesce((select jsonb_agg(jsonb_build_object('id',d.id,'name',d.name) order by d.name) from public.departments d),'[]'::jsonb) else '[]'::jsonb end,
  'contacts',case when admin then coalesce((select jsonb_agg(jsonb_build_object('staff_user',c.staff_user,'thread_id',c.thread_id,'template_id',c.template_id,'active',c.active,'ops_access',c.ops_access,'expires_at',c.expires_at)) from proguard_private.mary_proactive_contacts c),'[]'::jsonb) else '[]'::jsonb end,
  'staff',case when admin then coalesce((select jsonb_agg(jsonb_build_object('user_id',m.user_id,'role',m.role,'department',d.name)) from public.memberships m left join public.departments d on d.id=m.department_id where m.active and m.role in ('admin','manager','finance')),'[]'::jsonb) else '[]'::jsonb end,
