@@ -10,7 +10,7 @@ export function notificationCommand(message){
 }
 export function notificationSummary(raw){
  if(!raw||!Array.isArray(raw.jobs)||raw.jobs.length>100)throw Error('Invalid notification snapshot');
- const unique=new Map();const ids=new Set();let enhanced=false;
+ const unique=new Map();const ids=new Set();let enhanced=Array.isArray(raw.routes)&&Array.isArray(raw.departments);
  for(const j of raw.jobs){
   if(!uuid(j.id)||!safe(j.department)||!Object.hasOwn(notificationKinds,j.kind)||!['open','resolved'].includes(j.state)||!date(j.created_at)||!Object.hasOwn(deliveryLabels,j.delivery))throw Error('Invalid notification event');
   const expanded=Array.isArray(j.deliveries);
