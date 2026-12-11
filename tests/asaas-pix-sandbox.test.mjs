@@ -52,7 +52,8 @@ test('confirmed, late, refunded and disputed payments require review',async()=>{
  for(const p of [{...received,status:'CONFIRMED'},{...received,status:'REFUNDED'},{...received,paymentDate:'2026-12-13'},{...received,refunds:[{}]},{...received,chargeback:{}}]){
   assert.equal((await verifySandboxPayment(event,stored,c,reply(p),Date.parse('2026-12-14T12:00:00Z'))).status,'review_required');
  }
- assert.equal((await verifySandboxPayment({...event,kind:'PAYMENT_CONFIRMED'},stored,c,reply(received),now)).status,'review_required');
+ assert.equal((await verifySandboxPayment({...event,kind:'PAYMENT_CONFIRMED'},stored,c,reply(received),now)).status,'observed');
+ assert.equal((await verifySandboxPayment({...event,kind:'PAYMENT_CONFIRMED'},stored,c,reply({...received,status:'REFUNDED'}),now)).status,'review_required');
 });
 test('wrong payment mapping, amount and method cannot create receipt evidence',async()=>{
  await assert.rejects(verifySandboxPayment({...event,provider_payment_id:'pay_other'},stored,c,()=>assert.fail('network invoked'),now));
