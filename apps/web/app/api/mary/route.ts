@@ -1,3 +1,4 @@
+import {learningCommand,learningReply} from '../../../lib/mary-learning-query.mjs';
 import {closingCommand,closingReply,comparisonReply} from '../../../lib/mary-executive-close.mjs';
 import {operationsCommand,runOperationsCommand} from '../../../lib/mary-operational-closure.mjs';
 import {createHash} from 'node:crypto';
@@ -128,6 +129,13 @@ export async function POST(request:Request){
   if(management){if(!['admin','finance'].includes(m.role))return response('Seu perfil não possui acesso aos demonstrativos gerenciais.',403);const range=reportRange(management.period);const r=await db.rpc('staff_finance_classifications',{p_dept:null,p_from:range.from,p_to:range.to});if(r.error||!r.data)return response('Demonstrativo indisponível.',503);return response(managementReply(r.data));}
   const financeReport=financialCommand(message);
   if(financeReport){if(!['admin','finance'].includes(m.role))return response('Seu perfil não possui acesso aos relatórios financeiros.',403);if(financeReport.unsupported)return response('Contas em aberto e vencidas representam a posição atual. Para períodos anteriores, consulte as liquidações verificadas.');const range=reportRange(financeReport.period);const r=await db.rpc('finance_report',{p_dept:null,p_from:range.from,p_to:range.to});if(r.error||!r.data)return response('Relatório indisponível ou fora do seu escopo.',503);return response(financeReport.focus==='comparativo financeiro'?comparisonReply(r.data):financialReportReply(r.data,financeReport.focus));}
+  const learning=learningCommand(message);
+  if(learning){
+   if(!['admin','manager','operator'].includes(m.role))return response('Seu perfil não possui acesso ao relatório de aprendizado.',403);
+   if(!learning.valid)return response('Informe um período de 1 a 30 dias.',400);
+   const r=await db.rpc('mary_learning_report',{p_days:learning.days});if(r.error)return response('Relatório indisponível.',503);
+   return response(learningReply(r.data,learning.days));
+  }
   if(opsCommand(message)){const r=await db.rpc('staff_ops_alerts');if(r.error||!r.data)return response('Monitoramento indisponível.',503);return response(opsReply(r.data));}
   let plan=localDecision(message,context);
   if(!plan && message.length<=200){
