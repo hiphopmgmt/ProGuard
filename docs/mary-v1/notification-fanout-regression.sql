@@ -1,7 +1,7 @@
 
 -- Synthetic fixtures only. Entire transaction must roll back; never run a provider worker here.
 do $test$
-declare d uuid;a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();t1 uuid:=gen_random_uuid();t2 uuid:=gen_random_uuid();v uuid:=gen_random_uuid();cy uuid:=gen_random_uuid();e uuid:=gen_random_uuid();owner uuid:=gen_random_uuid();job uuid; n integer; acct text:='1172289471849809'; rec text:='1418409091364984'; 
+declare d uuid;a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();t1 uuid:=gen_random_uuid();t2 uuid:=gen_random_uuid();v uuid:=gen_random_uuid();cy uuid:=gen_random_uuid();e uuid:=gen_random_uuid();owner uuid:=gen_random_uuid();job uuid; inbound uuid:=gen_random_uuid(); wa_reply text; n integer; acct text:='1172289471849809'; rec text:='1418409091364984'; 
 begin
  select department_id into d from proguard_private.meta_channel_accounts where channel='whatsapp' and provider_account_id=acct and provider_recipient_id=rec and active and outbound_enabled;
  if d is null then raise exception 'Test requires configured channel metadata';end if;
@@ -11,7 +11,7 @@ begin
  insert into proguard_private.channel_inbox(channel,provider_event_id,body_sha256,provider_account_id,provider_recipient_id,department_id,sender_ref,message_kind,message_text,provider_event_at,status)
  values('whatsapp',gen_random_uuid()::text,repeat('a',64),acct,rec,d,'fixture-'||t1::text,'text','fixture',now()-interval '1 second','review_required'),
  ('whatsapp',gen_random_uuid()::text,repeat('b',64),acct,rec,d,'fixture-'||t2::text,'text','fixture',now()-interval '1 second','review_required');
- insert into proguard_private.mary_proactive_contacts(staff_user,thread_id,consent_evidence,verified_by,expires_at) values(a,t1,'synthetic test',a,now()+interval '1 day'),(b,t2,'synthetic test',a,now()+interval '1 day');
+ insert into proguard_private.mary_proactive_contacts(staff_user,thread_id,consent_evidence,verified_by,expires_at,ops_access) values(a,t1,'synthetic test',a,now()+interval '1 day',true),(b,t2,'synthetic test',a,now()+interval '1 day',true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated','aal','aal2')::text,true);
  if not proguard_private.mary_notification_route_set(a,d,'nautical_launch_requested',true,'synthetic consent') or not proguard_private.mary_notification_route_set(b,d,'nautical_launch_requested',true,'synthetic consent') then raise exception 'Route setup failed';end if;
  update proguard_private.mary_notification_routes set updated_at=now()-interval '2 seconds' where staff_user in (a,b);
@@ -32,6 +32,17 @@ begin
  perform proguard_private.mary_notification_acknowledge(job);perform proguard_private.mary_notification_acknowledge(job);
  if (select count(*) from proguard_private.mary_notification_ack where job_id=job)<>1 then raise exception 'Duplicate acknowledgement';end if;
  if not exists(select 1 from jsonb_array_elements(proguard_private.mary_proactive_read()->'jobs') j where j->>'id'=job::text and jsonb_array_length(j->'deliveries')=2 and (j->>'acknowledgement_count')::int=1) then raise exception 'ERP projection missing';end if;
+
+ -- Test explicit staff-channel acknowledgement; no real provider call or persisted receipt.
+ update proguard_private.meta_outbound set status='accepted',provider_id='synthetic-'||gen_random_uuid()::text where auto_proactive_id=job and thread_id=t2;
+ insert into proguard_private.channel_inbox(id,channel,provider_event_id,body_sha256,provider_account_id,provider_recipient_id,department_id,sender_ref,message_kind,message_text,provider_event_at,status)
+ values(inbound,'whatsapp',inbound::text,repeat('c',64),acct,rec,d,'fixture-'||t2::text,'text','/mary ciente | '||job::text,now()-interval '1 second','queued');
+ perform set_config('request.jwt.claims','{"role":"service_role"}',true);
+ wa_reply:=proguard_private.mary_staff_whatsapp_action(inbound,t2);
+ if wa_reply is null or position('Ciência registrada' in wa_reply)=0 then raise exception 'WhatsApp acknowledgement not recorded: %',wa_reply;end if;
+ if proguard_private.mary_staff_whatsapp_action(inbound,t2) is distinct from wa_reply then raise exception 'WhatsApp replay diverged';end if;
+ if (select count(*) from proguard_private.mary_notification_ack where job_id=job)<>2 then raise exception 'WhatsApp acknowledgement duplicate or missing';end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated','aal','aal2')::text,true);
  perform proguard_private.mary_notification_route_set(b,d,'nautical_launch_requested',false,'synthetic revocation');
  if exists(select 1 from proguard_private.meta_outbound where auto_proactive_id=job and thread_id=t2 and proguard_private.mary_proactive_eligible(id)) then raise exception 'Revoked route still eligible';end if;
  update proguard_private.nautical_cycles set stage='preparing' where id=cy;
