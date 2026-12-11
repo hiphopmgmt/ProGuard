@@ -72,6 +72,9 @@ export async function verifySandboxPayment(event,job,c,fetcher=fetch,now=Date.no
  config(c);const j=expected(job);
  if(!event||event.mode!=='sandbox'||!eventId(event.event_id)||!relevant.has(event.kind)||!payment(j.provider_payment_id)||event.provider_payment_id!==j.provider_payment_id)throw Error('Event mapping mismatch');
  const p=bound(await request(c,'payments/'+j.provider_payment_id,'GET',null,fetcher),j,j.provider_payment_id);
+ // Preliminary notices are processed without settlement or a sticky review state.
+ if(event.kind==='PAYMENT_CONFIRMED'&&['PENDING','CONFIRMED','RECEIVED'].includes(p.status)&&(p.refunds==null||Array.isArray(p.refunds)&&p.refunds.length===0)&&p.chargeback==null)
+  return {event_id:event.event_id,charge_id:j.id,provider_payment_id:p.id,status:'observed',mode:'sandbox'};
  if(event.kind!=='PAYMENT_RECEIVED'||p.status!=='RECEIVED'||!date(p.paymentDate)||p.paymentDate>localDay(now)||p.paymentDate>j.due_date||p.refunds!=null&&(!Array.isArray(p.refunds)||p.refunds.length!==0)||p.chargeback!=null){
   return {event_id:event.event_id,charge_id:j.id,provider_payment_id:p.id,status:'review_required',mode:'sandbox'};
  }
