@@ -6,7 +6,7 @@ const doc=tie+'Data de inscrição: 11/12/2020\nValidade: 11/12/2030\nCompriment
 test('explicit technical fields produce review-only suggestions with no write payload',()=>{
  const r=extractNauticalReview(doc);assert.equal(r.type,'tie');assert.equal(r.reviewOnly,true);
  assert.deepEqual(Object.fromEntries(r.suggestions.map(x=>[x.key,x.value])),{registration_date:'2020-12-11',length_m:9.5,beam_m:2.8,passenger_limit:12,fuel_tank_l:200,engine_count:2,title_expiry:'2030-12-11'});
- assert.ok(r.suggestions.every(x=>x.requiresApproval));assert.match(nauticalReviewText(r),/não altera o ERP/);
+ assert.ok(r.suggestions.every(x=>x.requiresApproval));assert.match(nauticalReviewText(r),/nem altera o ERP/);
 });
 test('specific titles distinguish TIEM, CSN, CHA and insurance',()=>{
  for(const [header,type,key] of [['TIEM','tiem','title_expiry'],['CSN','csn','csn_expiry'],['Seguro náutico','insurance','insurance_expiry']]){
