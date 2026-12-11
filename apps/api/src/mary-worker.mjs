@@ -1,3 +1,4 @@
+import {runSemanticInbox} from './mary-semantic.mjs';
 import {runAudioInbox} from './mary-whatsapp-audio.mjs';
 import {createClient} from '@supabase/supabase-js';
 import {fileURLToPath} from 'node:url';
@@ -13,9 +14,10 @@ export async function runMaryWorker(env=process.env,clientFactory=createClient){
  if(!Number.isSafeInteger(batch)||batch<1||batch>50)throw Error('Invalid batch size');
  const db=clientFactory(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  const audio=await runAudioInbox(db,env).catch(()=>({processed:0,failed:1,unavailable:true}));
+ const semantic=await runSemanticInbox(db,env).catch(()=>({processed:0,failed:1,unavailable:true}));
  const {data,error}=await db.rpc('process_mary_inbound',{p_limit:batch});
  if(error||!Number.isSafeInteger(data)||data<0||data>batch)throw Error('Mary worker transaction failed');
- return {status:'review_only',processed:data,audio};
+ return {status:'review_only',processed:data,audio,semantic};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{console.log(JSON.stringify(await runMaryWorker()))}catch{console.error('Mary worker failed; no delivery attempted.');process.exitCode=1}
