@@ -1,14 +1,16 @@
+import {audioConfigurationIssues} from './mary-whatsapp-audio.mjs';
 const bool=(env,key)=>env[key]==='true';
 const required=(env,key)=>typeof env[key]==='string'&&env[key].trim().length>0;
 const numeric=(env,key)=>/^\d{1,32}$/.test(env[key]||'');
 export function runtimePlan(env){
- const problems=[];const flags=['OPS_ENABLED','MARY_INBOUND_WORKER_ENABLED','MARY_AUTO_FAQ_ENABLED','META_OUTBOUND_ENABLED','META_OUTBOUND_APPROVED','META_INGRESS_ENABLED','OPS_N8N_ENABLED'];
+ const problems=[];const flags=['OPS_ENABLED','MARY_INBOUND_WORKER_ENABLED','MARY_AUTO_FAQ_ENABLED','META_OUTBOUND_ENABLED','META_OUTBOUND_APPROVED','META_INGRESS_ENABLED','OPS_N8N_ENABLED','MARY_WHATSAPP_AUDIO_ENABLED'];
  for(const k of flags)if(env[k]!==undefined&&!['true','false',''].includes(env[k]))problems.push(k+' must be true or false');
  const active=flags.some(k=>bool(env,k));if(active){try{const u=new URL(env.SUPABASE_URL);if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error();}catch{problems.push('SUPABASE_URL invalid');}}
  const need=(key)=>{if(!required(env,key))problems.push(key+' missing');};
  if(bool(env,'OPS_ENABLED'))need('OPS_SUPABASE_KEY');
  if(bool(env,'OPS_N8N_ENABLED')){if(!bool(env,'OPS_ENABLED'))problems.push('OPS_N8N_ENABLED requires OPS_ENABLED');if((env.OPS_N8N_SECRET||'').length<32)problems.push('OPS_N8N_SECRET missing or too short');}
  if(bool(env,'MARY_INBOUND_WORKER_ENABLED'))need('MARY_WORKER_SUPABASE_KEY');
+ if(bool(env,'MARY_WHATSAPP_AUDIO_ENABLED')){if(!bool(env,'MARY_INBOUND_WORKER_ENABLED'))problems.push('Audio requires inbound worker');problems.push(...audioConfigurationIssues(env));}
  const channels=(env.META_RUNTIME_CHANNELS||'').split(',').map(x=>x.trim()).filter(Boolean);
  if(new Set(channels).size!==channels.length||channels.some(x=>!['whatsapp','instagram'].includes(x)))problems.push('META_RUNTIME_CHANNELS invalid');
  if(bool(env,'META_INGRESS_ENABLED')||bool(env,'META_OUTBOUND_ENABLED')){
