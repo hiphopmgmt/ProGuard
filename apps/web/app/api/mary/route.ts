@@ -37,6 +37,7 @@ export async function POST(request:Request){
     workOrder:async args=>{const r=await db.rpc('create_work_order',args);if(r.error)throw Error('Work order not confirmed');return r.data;},
     garageService:async id=>{const r=await db.rpc('list_staff_services');if(r.error||!Array.isArray(r.data))throw Error('Catalog query failed');return r.data.find((x:{id:string;kind:string})=>x.id===id&&x.kind==='garagem')??null;},
     garageCandidates:async(id,start,end)=>{const r=await db.rpc('find_exclusive_resources',{p_service:id,p_start:start,p_end:end});if(r.error)throw Error('Garage query failed');return r.data;},
+    document:async id=>{const r=await db.from('business_documents').select('id,department_id,title,status,expires_on').eq('id',id).maybeSingle();if(r.error)throw Error('Document query failed');return r.data;},
     documents:async cutoff=>{const r=await db.from('business_documents').select('id,title,status,expires_on').eq('status','approved').lte('expires_on',cutoff).order('expires_on').limit(101);if(r.error)throw Error('Document query failed');return r.data;},
     knowledge:async query=>{const r=await db.rpc('search_mary_knowledge',{p_query:query});if(r.error)throw Error('Knowledge query failed');return r.data;}
    });
