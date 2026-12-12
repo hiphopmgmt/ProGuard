@@ -5,6 +5,7 @@
 -- from Meta's outbound messaging window. Never retrieve another thread.
 alter table proguard_private.mary_contextual_turns add column service_subject text
  check (service_subject in ('jetski','passeios','perola','valentina','viva_vida','jean_mermoz','refugio','hospedagem','eventos','restaurante','garagem','venda','fuel','maintenance','launch','ascent','licensing','owner_support'));
+alter table proguard_private.mary_contextual_turns add column fact_topic text references proguard_private.mary_public_kb(topic),add column fact_hash text,add constraint mary_contextual_fact_pair check((fact_topic is null and fact_hash is null) or (fact_topic is not null and fact_hash is not null and fact_hash~'^[0-9a-f]{64}$'));
 create function proguard_private.mary_service_subject(p_topic text) returns text language sql immutable set search_path='' as $$
  select case when p_topic in ('perola','perola_valor') then 'perola' when p_topic in ('hospedagem','hospedagem_valor') then 'hospedagem' when p_topic in ('restaurante','restaurante_horario') then 'restaurante' when p_topic in ('jetski','passeios','valentina','viva_vida','jean_mermoz','refugio','eventos','garagem','venda') then p_topic end
 $$;
@@ -20,7 +21,7 @@ CREATE OR REPLACE FUNCTION proguard_private.mary_contextual_turn(p_inbox uuid, p
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare i proguard_private.channel_inbox%rowtype;t proguard_private.mary_threads%rowtype;prev proguard_private.mary_contextual_turns%rowtype;s text; topic text; explicit_topic text; d date; duration int; party_size int; parts text[]; local_now timestamp; today date; h int; close_h int; reply text; needs boolean:=false; kb_topic text; prior_topic text; date_label text; jetski_info text; subject text; old_subject text; prior_event timestamptz; price_question boolean; direct_answer text; historical record; explicit_subject text; service_label text; repeat_request boolean; reset_request boolean; correction boolean; time_question boolean; operational_topic text;
+declare i proguard_private.channel_inbox%rowtype;t proguard_private.mary_threads%rowtype;prev proguard_private.mary_contextual_turns%rowtype;s text; topic text; explicit_topic text; d date; duration int; party_size int; parts text[]; local_now timestamp; today date; h int; close_h int; reply text; needs boolean:=false; kb_topic text; prior_topic text; date_label text; jetski_info text; subject text; old_subject text; prior_event timestamptz; price_question boolean; direct_answer text; historical record; explicit_subject text; service_label text; repeat_request boolean; reset_request boolean; correction boolean; time_question boolean; operational_topic text; v_fact_topic text; v_fact_answer text; v_fact_hash text;
 begin
  if auth.jwt()->>'role' is distinct from 'service_role' then raise exception 'Worker only' using errcode='42501';end if;
  select * into i from proguard_private.channel_inbox where id=p_inbox and status='queued' and message_kind in ('text','audio');
@@ -97,6 +98,7 @@ begin
   elsif topic='licensing' then reply:='Vou consultar a equipe sobre a habilitação náutica. Você procura Arrais-Amador ou Motonauta?';
   else reply:='Vou verificar sua solicitação com a equipe responsável pela sua embarcação.';end if;
  elsif s~'(\m(agora|nesse momento)\M)' and s~'\m(aberto|aberta|funcionando|abre|fecha|funciona)\M' and s!~'(restaurante|late ?28|pousada|hospedagem|jet[ -]?ski)' and exists(select 1 from proguard_private.mary_public_kb kb where kb.topic='horarios' and kb.enabled and kb.answer like '%terça a sexta, 9h às 17h; sábado, 9h às 19h; domingo, 9h às 18h. Segunda-feira, fechada.%') then
+  select kb.topic,kb.answer into v_fact_topic,v_fact_answer from proguard_private.mary_public_kb kb where kb.topic='horarios' and kb.enabled;
   h:=extract(isodow from local_now);close_h:=case h when 6 then 19 when 7 then 18 else 17 end;
   reply:=case when h=1 then 'Hoje é segunda-feira e a marina fica fechada no horário regular. Abrimos amanhã às 9h.' when local_now::time<time '09:00' then 'Ainda não. Pelo horário regular, abrimos hoje às 9h.' when local_now::time<make_time(close_h,0,0) then 'Sim! Pelo nosso horário regular, estamos abertos agora até as '||close_h||'h.' else 'Pelo horário regular, já encerramos por hoje.' end;
   reply:=reply||' Em feriados ou datas especiais, o horário pode mudar.';topic:='hours';
@@ -163,7 +165,7 @@ begin
   end if;
   date_label:=case when d=today then 'hoje' when d=today+1 then 'amanhã' else to_char(d,'DD/MM/YYYY') end;
   if topic='jetski' then
-   select kb.answer into jetski_info from proguard_private.mary_public_kb kb where kb.topic='jetski' and kb.enabled;
+   select kb.answer,kb.topic,kb.answer into jetski_info,v_fact_topic,v_fact_answer from proguard_private.mary_public_kb kb where kb.topic='jetski' and kb.enabled;
    if jetski_info is null then
     reply:='Vou consultar a equipe para confirmar as condições da locação de jet ski.';needs:=true;
    elsif time_question then reply:='Sobre o jet ski, preciso consultar os horários disponíveis para a data desejada. '||case when d is null then 'Qual dia você prefere?' else 'A data registrada é '||date_label||'.' end;needs:=true;
@@ -184,19 +186,19 @@ begin
     -- Use the current published answer for the exact remembered vessel.
     -- Public references never become binding transactional prices.
     if subject in ('passeios','perola','hospedagem','valentina','viva_vida','jean_mermoz') then
-     select kb.answer into reply from proguard_private.mary_public_kb kb where kb.topic=case subject when 'perola' then 'perola_valor' when 'hospedagem' then 'hospedagem_valor' else subject end and kb.enabled;
+     select kb.answer,kb.topic,kb.answer into reply,v_fact_topic,v_fact_answer from proguard_private.mary_public_kb kb where kb.topic=case subject when 'perola' then 'perola_valor' when 'hospedagem' then 'hospedagem_valor' else subject end and kb.enabled;
+     needs:=reply is null or subject='hospedagem' or s~'(reserv|agend|alug|loca|dispon)';
      reply:=coalesce(reply,'Ainda preciso confirmar o valor de '||service_label||' com a equipe.');
     else
-     reply:='Sobre '||service_label||', ainda preciso confirmar o valor atualizado com a equipe.';
+     reply:='Sobre '||service_label||', ainda preciso confirmar o valor atualizado com a equipe.';needs:=true;
     end if;
-    needs:=true;
    elsif explicit_subject is not null and direct_answer is not null and not (s~'(reserv|agend|alug|loca|dispon)' or d is not null or party_size is not null) then
-    reply:=direct_answer;
+    reply:=direct_answer;v_fact_topic:=kb_topic;v_fact_answer:=direct_answer;
    elsif s~'^(como funciona|o que inclui|o que vem incluso|e a capacidade)$' then
-    select kb.answer into reply from proguard_private.mary_public_kb kb where kb.topic=subject and kb.enabled;
+    select kb.answer,kb.topic,kb.answer into reply,v_fact_topic,v_fact_answer from proguard_private.mary_public_kb kb where kb.topic=subject and kb.enabled;
     reply:=coalesce(reply,'Vou confirmar os detalhes de '||service_label||' com a equipe.');needs:=true;
    elsif subject in ('garagem','venda') then
-    select kb.answer into reply from proguard_private.mary_public_kb kb where kb.topic=subject and kb.enabled;
+    select kb.answer,kb.topic,kb.answer into reply,v_fact_topic,v_fact_answer from proguard_private.mary_public_kb kb where kb.topic=subject and kb.enabled;
     reply:=coalesce(reply,'Vou consultar a equipe sobre '||service_label||'.');needs:=true;
    else
     reply:='Sobre '||service_label||': ';
@@ -208,7 +210,8 @@ begin
 
   end if;
  end if;
- insert into proguard_private.mary_contextual_turns(inbox_id,thread_id,topic,service_date,duration_minutes,party,reply,needs_review,event_at,service_subject) values(i.id,t.id,topic,d,duration,party_size,left(reply,1000),needs,i.provider_event_at,subject);
+ if v_fact_topic is not null and v_fact_answer is not null then v_fact_hash:=encode(sha256(convert_to(v_fact_answer,'UTF8')),'hex');else v_fact_topic:=null;end if;
+ insert into proguard_private.mary_contextual_turns(inbox_id,thread_id,topic,service_date,duration_minutes,party,reply,needs_review,event_at,service_subject,fact_topic,fact_hash) values(i.id,t.id,topic,d,duration,party_size,left(reply,1000),needs,i.provider_event_at,subject,v_fact_topic,v_fact_hash);
  return left(reply,1000);
 end;$function$;
 
@@ -249,7 +252,7 @@ AS $function$
  where i.id=p_inbox and a.channel='whatsapp' and a.provider_account_id='1172289471849809' and a.provider_recipient_id='1418409091364984'
  and i.provider_event_at>now()-interval '10 minutes'
  and (d.reason is distinct from 'semantic_turn' or (d.draft=proguard_private.mary_semantic_render(i.id,t.id) and (not exists(select 1 from proguard_private.mary_semantic_jobs j where j.inbox_id=i.id and j.action='handoff') or exists(select 1 from proguard_private.mary_handoff_cases h where h.thread_id=t.id and h.state in ('pending','owned')))))
- and (d.reason is distinct from 'contextual_turn' or (ct.reply=d.draft and ct.reply is not null))
+ and (d.reason is distinct from 'contextual_turn' or (ct.reply=d.draft and ct.reply is not null and (ct.fact_topic is null or exists(select 1 from proguard_private.mary_public_kb k where k.topic=ct.fact_topic and k.enabled and encode(sha256(convert_to(k.answer,'UTF8')),'hex')=ct.fact_hash))))
  and d.intent not in ('restricted','human_handoff','human_owned')
  and (d.reason is distinct from 'verified_staff_command' or (sr.reply=d.draft and proguard_private.mary_staff_channel_allowed(sr.staff_user,t.id,sr.department_id)))
  and proguard_private.meta_allowed(t.id,'text',null)
