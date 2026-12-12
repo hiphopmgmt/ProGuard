@@ -45,3 +45,15 @@ export async function saveNotificationPreferences(f:FormData){
  }
  revalidatePath('/erp/autonomia-mary');redirect('/erp/autonomia-mary?'+(ok?'saved=1':'error=1'));
 }
+
+
+export async function configureOwnerNotice(f:FormData){
+ const {db,membership}=await access();
+ const vessel=String(f.get('vessel')||''),link=String(f.get('link')||''),kind=String(f.get('kind')||''),operation=String(f.get('operation')||''),evidence=String(f.get('evidence')||'').trim();
+ let ok=false;
+ if(membership?.role==='admin'&&uid(vessel)&&['enable','disable'].includes(operation)&&(operation==='disable'||uid(link))&&['nautical_launch_requested','nautical_preparing','nautical_ready','nautical_departed','nautical_ascent','nautical_returned'].includes(kind)&&evidence.length>=3&&evidence.length<=160&&f.get('confirmed')==='yes'){
+  const r=await db.rpc('mary_owner_notice_route_set',{p_vessel:vessel,p_kind:kind,p_link:operation==='enable'?link:null,p_enabled:operation==='enable',p_evidence:evidence});
+  ok=!r.error&&r.data===true;
+ }
+ revalidatePath('/erp/autonomia-mary');redirect('/erp/autonomia-mary?'+(ok?'saved=1':'error=1'));
+}
