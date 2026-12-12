@@ -68,6 +68,8 @@ create function proguard_private.mary_notification_owner_target(p_job uuid,p_thr
  and e.created_at>now()-interval '30 minutes' and e.created_at<=now()
  and cy.stage=case when e.operation='request' then 'requested' else e.next_stage end
  and proguard_private.mary_owner_notice_link_allowed(v.id,l.id,v.owner_id)
+ and l.verified_at<=r.updated_at
+ and exists(select 1 from proguard_private.mary_customer_consents k where k.customer_id=v.owner_id and k.channel='whatsapp' and k.purpose='service_updates' and k.status='granted' and k.expires_at>now() and k.recorded_at<=r.updated_at)
  and proguard_private.meta_allowed(t.id,'text',null)
 $$;
 revoke all on function proguard_private.mary_owner_notice_link_allowed(uuid,uuid,uuid),proguard_private.mary_notification_owner_target(uuid,uuid),proguard_private.mary_owner_notice_route_set(uuid,text,uuid,boolean,text),public.mary_owner_notice_route_set(uuid,text,uuid,boolean,text),proguard_private.mary_owner_notice_routes_read(),public.mary_owner_notice_routes_read() from public,anon,authenticated,service_role;
