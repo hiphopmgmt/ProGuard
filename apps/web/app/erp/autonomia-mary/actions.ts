@@ -32,3 +32,16 @@ export async function acknowledgeNotification(f:FormData){
  if(membership&&uid(id)){const r=await db.rpc('mary_notification_acknowledge',{p_job:id});ok=!r.error&&r.data===true;}
  revalidatePath('/erp/autonomia-mary');redirect('/erp/autonomia-mary?'+(ok?'saved=1':'error=1'));
 }
+
+
+export async function saveNotificationPreferences(f:FormData){
+ const {db,membership}=await access();
+ const mode=String(f.get('quiet_mode')||''),start=String(f.get('quiet_start')||''),end=String(f.get('quiet_end')||'');
+ const time=(s:string)=>/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(s);
+ let ok=false;
+ if(membership&&(mode==='off'||mode==='on'&&time(start)&&time(end)&&start!==end)){
+  const r=await db.rpc('mary_notification_preferences_set',{p_start:mode==='off'?null:start,p_end:mode==='off'?null:end});
+  ok=!r.error&&r.data===true;
+ }
+ revalidatePath('/erp/autonomia-mary');redirect('/erp/autonomia-mary?'+(ok?'saved=1':'error=1'));
+}
