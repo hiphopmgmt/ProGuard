@@ -50,9 +50,17 @@ begin
  select x.subject,x.event_at into historical from (
   select proguard_private.mary_service_subject(m.topic) subject,q0.provider_event_at event_at
   from proguard_private.mary_inbound_drafts d0 join proguard_private.channel_inbox q0 on q0.id=d0.inbox_id
-  cross join lateral proguard_private.mary_public_match(case when q0.message_kind='audio' then proguard_private.mary_audio_text(q0.id) else q0.message_text end) m
-  where d0.thread_id=t.id and d0.reason in ('public_kb','approved_external_faq')
+  cross join lateral (
+   select p.topic from proguard_private.mary_public_match(case when q0.message_kind='audio' then proguard_private.mary_audio_text(q0.id) else q0.message_text end) p
+   where d0.reason in ('public_kb','approved_external_faq')
+   union all
+   select j.fact_topic from proguard_private.mary_semantic_jobs j join proguard_private.mary_public_kb k on k.topic=j.fact_topic and k.enabled
+   where d0.reason='semantic_turn' and j.inbox_id=q0.id and j.state='ready' and j.action in ('answer','handoff')
+   and j.fact_hash=encode(sha256(convert_to(k.answer,'UTF8')),'hex')
+  ) m
+  where d0.thread_id=t.id and d0.reason in ('public_kb','approved_external_faq','semantic_turn')
   and q0.provider_event_at<=i.provider_event_at and q0.id<>i.id and q0.provider_event_at>i.provider_event_at-interval '30 days'
+  and (q0.channel,q0.provider_account_id,q0.provider_recipient_id,q0.sender_ref,q0.department_id)=(t.channel,t.account_ref,t.recipient_ref,t.sender_ref,t.department_id)
   and (prior_event is null or q0.provider_event_at>=prior_event)
   order by q0.provider_event_at desc,q0.received_at desc,q0.id desc limit 100
  ) x where x.subject is not null order by x.event_at desc limit 1;
