@@ -1,3 +1,4 @@
+import {reliabilityCommand,reliabilityReply} from '../../../lib/notification-reliability.mjs';
 import {notificationCommand,notificationReply} from '../../../lib/notification-engine.mjs';
 import {quoteAcceptanceCommand,acceptQuote} from '../../../lib/mary-quote-acceptance.mjs';
 import {learningCommand,learningReply} from '../../../lib/mary-learning-query.mjs';
@@ -143,6 +144,13 @@ export async function POST(request:Request){
    if(!learning.valid)return response('Informe um período de 1 a 30 dias.',400);
    const r=await db.rpc('mary_learning_report',{p_days:learning.days});if(r.error)return response('Relatório indisponível.',503);
    return response(learningReply(r.data,learning.days));
+  }
+  const reliability=reliabilityCommand(message);
+  if(reliability){
+   if(!reliability.valid)return response('Informe um período de 1 a 30 dias.',400);
+   const r=await db.rpc('mary_notification_reliability',{p_days:reliability.days});
+   if(r.error)return response('Relatório de notificações indisponível no seu escopo.',503);
+   return response(reliabilityReply(r.data,reliability.days));
   }
   if(notificationCommand(message)){
    const r=await db.rpc('mary_proactive_read');if(r.error)return response('Notificações indisponíveis no seu escopo.',503);
