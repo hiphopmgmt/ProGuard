@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reliabilityCommand,validateReliability,reliabilityReply} from '../apps/web/lib/notification-reliability.mjs';
+const now=new Date(),id='7d4d4272-a44d-48b3-a465-ef66080bf71b',job='d16c1a38-cf0d-4b30-9fb5-1d5a6b3a6c7d';
+const data={days:7,as_of:now.toISOString(),events:3,without_send:1,totals:{total:3,delivered:1,uncertain:1,failed:0,cancelled:0,receipt_missing:1,queue_expired:0,pending:0},by_kind:[{kind:'nautical_launch_requested',total:3,delivered:1,review:2}],review:[{id,job_id:job,kind:'nautical_launch_requested',department:'Marina',outcome:'uncertain',created_at:now.toISOString()}]};
+test('report validates exact classifications and never suggests blind retry',()=>{assert.equal(validateReliability(data,7,now).needsReview,2);assert.match(reliabilityReply(data,7),/Nenhum reenvio foi executado/);});
+test('reject invalid totals, scope-shaped rows and duplicate group or delivery',()=>{for(const bad of [{...data,totals:{...data.totals,total:4}},{...data,by_kind:[...data.by_kind,...data.by_kind]},{...data,review:[data.review[0],data.review[0]]},{...data,review:[{...data.review[0],outcome:'delivered'}]},{...data,without_send:4}])assert.throws(()=>validateReliability(bad,7,now));});
+test('stale and future snapshots fail closed',()=>{assert.throws(()=>validateReliability({...data,as_of:new Date(now.valueOf()-600000).toISOString()},7,now));assert.throws(()=>validateReliability({...data,as_of:new Date(now.valueOf()+60000).toISOString()},7,now));});
+test('explicit bounded commands only',()=>{assert.deepEqual(reliabilityCommand('Mary, relatório de notificações | 30'),{days:30,valid:true});assert.equal(reliabilityCommand('relatório de notificações | 31').valid,false);assert.equal(reliabilityCommand('reenvie todas as notificações'),null);});
