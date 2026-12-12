@@ -7,9 +7,10 @@ import {checkoutConfig,checkoutTick} from './stripe-checkout.mjs';
 let stripe=null;try{stripe=checkoutConfig(process.env);if(stripe&&!process.env.STRIPE_SUPABASE_KEY)throw Error();}catch{console.error('Stripe configuration invalid.');process.exit(1);}
 const plan=runtimePlan(process.env);
 if(!plan.ok){console.error(JSON.stringify({status:'invalid_config',problems:plan.problems}));process.exit(1);}
-if(process.argv.includes('--check')){console.log(JSON.stringify({status:'config_valid',channels:plan.channels,ops:plan.ops,inbound:plan.inbound,autoFAQ:plan.autoFAQ,outbound:plan.outbound,audio:plan.audio,checkout:stripe?stripe.live?'live':'test':'disabled',notice:'Local validation only; credentials and providers not verified.'}));process.exit(0);}
+if(process.argv.includes('--check')){console.log(JSON.stringify({status:'config_valid',channels:plan.channels,ops:plan.ops,inbound:plan.inbound,autoFAQ:plan.autoFAQ,outbound:plan.outbound,audio:plan.audio,semantic:plan.semantic,checkout:stripe?stripe.live?'live':'test':'disabled',notice:'Local validation only; credentials and providers not verified.'}));process.exit(0);}
 if(plan.audio.enabled&&!plan.audio.ready)console.warn(JSON.stringify({status:'audio_degraded',problems:plan.audio.problems}));
-if(process.env.MARY_SEMANTIC_SMOKE==='true'){
+if(plan.semantic.enabled&&!plan.semantic.ready)console.warn(JSON.stringify({status:'semantic_degraded',problems:plan.semantic.problems}));
+if(process.env.MARY_SEMANTIC_SMOKE==='true'&&plan.semantic.ready){
  try{
  const report=await semanticSmoke(process.env);
  const db=createClient(process.env.SUPABASE_URL,process.env.MARY_WORKER_SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
