@@ -205,7 +205,7 @@ begin
  'threads',case when admin then coalesce((select jsonb_agg(to_jsonb(x)) from (select t.id,right(t.sender_ref,4) suffix,t.updated_at from proguard_private.mary_threads t where t.channel='whatsapp' and t.account_ref='1172289471849809' and t.recipient_ref='1418409091364984' and t.state='review_only' and not exists(select 1 from proguard_private.mary_customer_links l where l.thread_id=t.id and l.state in ('verified','pending','shared')) and not exists(select 1 from proguard_private.meta_contact_blocks b where (b.channel,b.account_ref,b.recipient_ref,b.sender_ref)=(t.channel,t.account_ref,t.recipient_ref,t.sender_ref)) order by t.updated_at desc limit 100)x),'[]'::jsonb) else '[]'::jsonb end,
  'templates',case when admin then coalesce((select jsonb_agg(jsonb_build_object('id',s.id,'label',s.label,'provider_ref',s.provider_ref)) from proguard_private.meta_send_assets s where s.channel='whatsapp' and s.account_ref='1172289471849809' and s.recipient_ref='1418409091364984' and s.kind='template' and s.active and s.expires_at>now()),'[]'::jsonb) else '[]'::jsonb end);
 end;$function$;
--- Reconcile this dispatcher change after the independently pending nautical dispatcher migration.
+-- Apply after reviewed bounded nautical operations; preserve both command recognition and notification acknowledgements.
 CREATE OR REPLACE FUNCTION proguard_private.mary_staff_whatsapp_action(p_inbox uuid, p_thread uuid)
  RETURNS text
  LANGUAGE plpgsql
@@ -220,7 +220,7 @@ begin
  select * into t from proguard_private.mary_threads where id=p_thread and (channel,account_ref,recipient_ref,sender_ref,department_id)=(i.channel,i.provider_account_id,i.provider_recipient_id,i.sender_ref,i.department_id);
  if not found then return null;end if;
  s:=trim(coalesce(i.message_text,''));
- if s !~* '^/mary[[:space:]]+' and s !~* '^mary[,!:][[:space:]]+(crie|criar|abra|abrir|status|pend[eê]ncias|consulte|cancel|pague|aprov|altere|desativ|embarca|giro motor|iniciar subida|marcar pronta|marcar navegando|marcar retornada|atualizar embarca)' then return null;end if;
+ if s !~* '^/mary[[:space:]]+' and s !~* '^mary[,!:][[:space:]]+(crie|criar|abra|abrir|status|pend[eê]ncias|consulte|cancel|pague|aprov|altere|desativ|embarca|giro motor|iniciar subida|marcar pronta|marcar navegando|marcar retornada|atualizar embarca|atualiz(e|ar) (o )?(combust|hor)|registr(e|ar) (o )?(combust|hor)|agend(e|ar) (a )?(descida|subida)|reagend(e|ar) (a )?(descida|subida)|iniciar descida)' then return null;end if;
  select c.staff_user,mem.role,mem.department_id into m from proguard_private.mary_proactive_contacts c join public.memberships mem on mem.user_id=c.staff_user and mem.active where c.thread_id=p_thread and c.active and c.ops_access and c.expires_at>now() and mem.role in ('admin','manager');
  if not found then return null;end if;
  default_dept:=coalesce(m.department_id,t.department_id);
@@ -232,7 +232,6 @@ begin
  if found then return existing.reply;end if;
  if (select count(*) from proguard_private.mary_staff_whatsapp_receipts r where r.staff_user=m.staff_user and r.created_at>now()-interval '1 hour')>=20 then return null;end if;
  s:=regexp_replace(s,'^(/mary[[:space:]]+|mary[,!:][[:space:]]+)','','i');
-
  -- Verified staff only; this path does not alter the vessel, booking or task.
  if s~*'^(notifica[cç][oõ]es|status das notifica[cç][oõ]es)$' then
   select count(*) into notice_count from proguard_private.mary_proactive_jobs j
