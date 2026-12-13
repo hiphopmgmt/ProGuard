@@ -101,5 +101,69 @@ await db.exec(`set test.actor='${b}'`);
 await assert.rejects(review(2));
 await assert.rejects(download());
 await assert.rejects(job("vision"));
+await db.exec(`create table public.memberships(user_id uuid,role text,department_id uuid,active boolean);
+insert into public.memberships values ('${a}','operator','${a}',true),('${b}','operator','${b}',true);
+set test.actor='${a}';`);
+await db.exec(read("20261213000400_mary_durable_chats"));
+async function history(
+  action,
+  id = null,
+  question = null,
+  answer = null,
+  before = null,
+) {
+  return (
+    await db.query("select public.mary_history($1,$2,$3,$4,$5) as data", [
+      action,
+      id,
+      question,
+      answer,
+      before,
+    ])
+  ).rows[0].data;
+}
+await save(a, "tasks");
+await history("append", a, "Tarefas de hoje", "Resumo");
+assert.equal(
+  await history("append", a, "Lembre que prefiro manhã", "Salvo"),
+  true,
+);
+await history("append", b, "Outro tópico", "Resposta");
+await db.exec("delete from proguard_private.mary_core_context");
+assert.deepEqual(await history("context", a), {
+  intent: "tasks",
+  period: "today",
+});
+assert.deepEqual(await history("notes", a), ["prefiro manhã"]);
+assert.deepEqual(await history("notes", b), []);
+assert.deepEqual(await history("notes", a, "MANHÃ"), ["prefiro manhã"]);
+assert.deepEqual(await history("notes", a, "outro"), []);
+assert.equal((await history("list")).length, 2);
+for (let i = 0; i < 31; i++)
+  await history("append", b, "Pergunta " + i, "Resposta");
+const page = await history("read", b);
+assert.equal(page.length, 30);
+assert.equal(page[29].question, "Pergunta 30");
+assert.equal((await history("read", b, null, null, page[0].seq)).length, 2);
+await db.exec(`set test.actor='${b}'`);
+assert.deepEqual(await history("list"), []);
+await assert.rejects(history("read", a));
+await assert.rejects(history("delete", a));
+await history("append", a, "Outro usuário", "Privado");
+await db.exec(
+  `set test.actor='${a}';update public.memberships set department_id='${b}' where user_id='${a}'`,
+);
+await assert.rejects(history("read", a));
+await db.exec(
+  `update public.memberships set department_id='${a}' where user_id='${a}'`,
+);
+await history("delete", a);
+assert.equal(await history("context", a), null);
+await assert.rejects(history("append", a, "Resposta atrasada", "Teste"));
+assert.equal((await history("list")).length, 1);
+await db.exec(`set test.actor='${b}'`);
+assert.equal((await history("read", a))[0].answer, "Privado");
+await db.exec("update public.memberships set active=false");
+await assert.rejects(history("list"));
 await db.close();
 console.log("Local migration contracts passed");
