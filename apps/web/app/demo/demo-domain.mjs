@@ -1,0 +1,52 @@
+// Isolated demonstration domain. Never import from production routes or connect to a provider.
+export const vessels=[{id:'v1',name:'Valentina',capacity:12,price:170000},{id:'v2',name:'Viva a Vida',capacity:11,price:240000},{id:'v3',name:'Pérola do Bonfim',capacity:19,price:400000},{id:'v4',name:'Jean Mermoz',capacity:75,price:400000}];
+export const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100);
+export function initialDemo(){return {clients:[{id:'c1',name:'Cliente Demo 01',contact:'Contato fictício'},{id:'c2',name:'Cliente Demo 02',contact:'Contato fictício'}],fleet:vessels.map(v=>({...v,stage:'Garagem'})),bookings:[],records:[{id:'f1',label:'Receita demonstrativa',amount:240000},{id:'f2',label:'Despesa demonstrativa',amount:-45000}],tasks:[],notices:[],chat:[{role:'mary',text:'Olá! Sou a Mary, em modo de demonstração. Posso apresentar os passeios, preços, reservas, operações náuticas e indicadores financeiros fictícios.'}],subject:null,next:3};}
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const stages=['Garagem','Descida solicitada','Preparação','Pronta','Navegando','Subida solicitada','Retornada'];
+function addNotice(s,title,detail){return {...s,notices:[{id:'n'+s.next,title,detail,read:false},...s.notices],next:s.next+1}}
+export function demoAction(state,action){
+ let s=state;
+ if(action.type==='reset')return initialDemo();
+ if(action.type==='client'){const name=action.name.trim();if(!name||name.length>80)throw Error('Informe um nome de até 80 caracteres.');return {...s,clients:[...s.clients,{id:'c'+s.next,name,contact:'Contato fictício'}],next:s.next+1};}
+ if(action.type==='book'){
+  if(!s.clients.some(c=>c.id===action.client)||!/^\d{4}-\d{2}-\d{2}$/.test(action.date)||!Number.isFinite(Date.parse(action.date))||new Date(action.date).toISOString().slice(0,10)!==action.date||!['09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00'].includes(action.slot))throw Error('Selecione cliente, data e horário válidos.');
+  const used=s.bookings.filter(b=>b.date===action.date&&b.slot===action.slot&&b.status!=='Cancelada').map(b=>b.resource);
+  const resource=[1,2,3,4,5].find(n=>!used.includes(n));if(!resource)throw Error('Os cinco jet skis estão ocupados neste horário demonstrativo.');
+  s={...s,bookings:[...s.bookings,{id:'b'+s.next,client:action.client,date:action.date,slot:action.slot,resource,status:'Aguardando aprovação',payment:'Pix no local',amount:75000}],next:s.next+1};
+  return addNotice(s,'Solicitação de reserva','Jet ski '+resource+' · aguardando aprovação humana');
+ }
+ if(action.type==='confirm'||action.type==='cancel'){
+  const b=s.bookings.find(b=>b.id===action.id);if(!b||b.status==='Cancelada'||action.type==='confirm'&&b.status!=='Aguardando aprovação')throw Error('Reserva indisponível para esta ação.');
+  return addNotice({...s,bookings:s.bookings.map(x=>x.id===b.id?{...x,status:action.type==='confirm'?'Confirmada':'Cancelada'}:x)},action.type==='confirm'?'Reserva aprovada':'Reserva cancelada','Jet ski '+b.resource+' · '+b.date+' '+b.slot);
+ }
+ if(action.type==='advance'){
+  const v=s.fleet.find(v=>v.id===action.id);if(!v)throw Error('Embarcação não encontrada.');
+  const stage=stages[stages.indexOf(v.stage)+1];if(!stage)throw Error('Ciclo demonstrativo encerrado.');
+  s={...s,fleet:s.fleet.map(x=>x.id===v.id?{...x,stage}:x)};
+  if(stage==='Descida solicitada')s={...s,tasks:[...s.tasks,{id:'t'+s.next,title:'Preparar '+v.name,done:false}],next:s.next+1};
+  return addNotice(s,stage,v.name+' · gerente e operador (destinatários simulados)');
+ }
+ if(action.type==='task'){if(!s.tasks.some(t=>t.id===action.id&&!t.done))throw Error('Tarefa indisponível.');return {...s,tasks:s.tasks.map(t=>t.id===action.id?{...t,done:true}:t)};}
+ if(action.type==='read')return {...s,notices:s.notices.map(n=>n.id===action.id?{...n,read:true}:n)};
+ if(action.type==='finance'){const label=action.label.trim();if(!label||label.length>80||!Number.isSafeInteger(action.amount)||action.amount===0||Math.abs(action.amount)>100000000)throw Error('Descrição e valor válidos são obrigatórios.');return {...s,records:[...s.records,{id:'f'+s.next,label,amount:action.amount}],next:s.next+1};}
+ if(action.type==='chat'){
+  const message=action.message.trim();if(!message||message.length>500)throw Error('Digite uma mensagem de até 500 caracteres.');
+  const q=norm(message);let subject=s.subject,answer;const v=vessels.find(v=>q.includes(norm(v.name))||v.id==='v3'&&q.includes('perola'));
+  const greeting=q.match(/^(bom dia|boa tarde|boa noite)\b/)?.[1];
+  if(/^(outro assunto|novo assunto|esquece)/.test(q)){subject=null;answer='Claro. Qual assunto você gostaria de tratar?';}
+  else if(/(faturamento|saldo|financeiro|caixa)/.test(q)){subject='finance';answer='No ambiente fictício, o saldo dos registros é '+money(s.records.reduce((a,r)=>a+r.amount,0))+'. Esse valor não é uma informação financeira real.';}
+  else if(/descida|subida/.test(q)){subject=v?.id||subject;answer='Use o módulo Embarcações para registrar a operação demonstrativa. A ação será refletida em Tarefas e Notificações.';}
+  else {
+   if(/jet[ -]?ski/.test(q))subject='jet';else if(v)subject=v.id;else if(/passeios?|lanchas?|catamara/.test(q))subject='boats';
+   const active=vessels.find(v=>v.id===subject);
+   if(subject==='jet')answer='Jet ski: '+money(75000)+'/hora, mínimo de 1 hora, habilitação de motonauta e Pix no local, sem sinal. A disponibilidade demonstrativa é consultada em Reservas.';
+   else if(active)answer=active.name+': até '+active.capacity+' pessoas, '+money(active.price)+' pelo pacote de 6 horas. Disponibilidade real não verificada.';
+   else if(subject==='boats')answer=vessels.map(v=>v.name+' — '+money(v.price)+' / 6h').join('\n')+'\nConsulte a equipe para disponibilidade real.';
+   else answer='Nesta simulação, posso apresentar tarifas de embarcações, jet ski, reservas, operações e saldo demonstrativo. Qual deles você deseja consultar?';
+  }
+  if(greeting)answer=greeting[0].toUpperCase()+greeting.slice(1)+'! '+answer;
+  return {...s,subject,chat:[...s.chat,{role:'user',text:message},{role:'mary',text:answer}]};
+ }
+ throw Error('Ação demonstrativa não reconhecida.');
+}
