@@ -637,3 +637,37 @@
     gap: 4px;
   }
 }
+.pd-viewer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: #50617a;
+  font-size: 13px;
+}
+.pd-viewer select {
+  max-width: 100%;
+  padding: 6px 12px;
+}
+.pd-launch button:not(:last-child) {
+  background: var(--deep);
+  color: white;
+  gap: 8px;
+}
+.pd-launch button svg {
+  color: #f5d79d;
+}
+.pd .pd-launch {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.pd .pd-launch button {
+  justify-content: center;
+  min-height: 44px;
+  font-size: 14px;
+}
+.pd-viewer {
+  margin-top: 12px;
+}

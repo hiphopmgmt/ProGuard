@@ -2,12 +2,16 @@ import {slotQuery} from '../../lib/mary-dialogue.mjs';
 // Isolated demonstration domain. Never import from production routes or connect to a provider.
 export const vessels=[{id:'v1',name:'Valentina',capacity:12,price:170000},{id:'v2',name:'Viva a Vida',capacity:11,price:240000},{id:'v3',name:'Pérola do Bonfim',capacity:19,price:400000},{id:'v4',name:'Jean Mermoz',capacity:75,price:400000}];
 export const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100);
-export function initialDemo(){return {clients:[{id:'c1',name:'Cliente Demo 01',contact:'Contato fictício'},{id:'c2',name:'Cliente Demo 02',contact:'Contato fictício'}],fleet:vessels.map(v=>({...v,stage:'Garagem'})),bookings:[],records:[{id:'f1',label:'Receita demonstrativa',amount:240000},{id:'f2',label:'Despesa demonstrativa',amount:-45000}],tasks:[],notices:[],chat:[{role:'mary',text:'Olá! Sou a Mary, em modo de demonstração. Posso apresentar os passeios, preços, reservas, operações náuticas e indicadores financeiros fictícios.'}],subject:null,lastSlot:null,next:3};}
+export function initialDemo(){return {clients:[{id:'c1',name:'Cliente Demo 01',contact:'Contato fictício'},{id:'c2',name:'Cliente Demo 02',contact:'Contato fictício'}],viewer:'c1',fleet:vessels.map(v=>({...v,owner:({v1:'c1',v2:'c1',v3:'c2'})[v.id]??null,stage:'Garagem'})),bookings:[],records:[{id:'f1',label:'Receita demonstrativa',amount:240000},{id:'f2',label:'Despesa demonstrativa',amount:-45000}],tasks:[],notices:[],chat:[{role:'mary',text:'Olá! Sou a Mary, em modo de demonstração. Posso apresentar os passeios, preços, reservas, operações náuticas e indicadores financeiros fictícios.'}],subject:null,lastSlot:null,next:3};}
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const stages=['Garagem','Descida solicitada','Preparação','Pronta','Navegando','Subida solicitada','Retornada'];
 function addNotice(s,title,detail){return {...s,notices:[{id:'n'+s.next,title,detail,read:false},...s.notices],next:s.next+1}}
 export function demoAction(state,action){
  let s=state;
+ if(action.type==='viewer'){
+  if(!s.clients.some(c=>c.id===action.id))throw Error('Cliente indisponível.');
+  return {...s,viewer:action.id,chat:initialDemo().chat,subject:null,lastSlot:null};
+ }
  if(action.type==='reset')return initialDemo();
  if(action.type==='client'){const name=action.name.trim();if(!name||name.length>80)throw Error('Informe um nome de até 80 caracteres.');return {...s,clients:[...s.clients,{id:'c'+s.next,name,contact:'Contato fictício'}],next:s.next+1};}
  if(action.type==='book'){
@@ -64,10 +68,17 @@ export function demoAction(state,action){
    updated.bookings.at(-1).id=id;
    return respond('Horário atualizado. Aprovação humana ainda necessária.',updated);
   }
-  if(command==='solicitar descida'){
-   const vessel=s.fleet.find(x=>norm(x.name)===norm(args[0]||''));
-   if(!vessel||args.length!==1||vessel.stage!=='Garagem')return respond('Escolha uma embarcação na garagem. Exemplo: Solicitar descida | Valentina');
-   return respond('Descida solicitada. Tarefa aberta e aviso simulado para gerente e operador.',demoAction(s,{type:'advance',id:vessel.id}));
+  const choosing=s.subject==='launch-menu';
+  if(choosing&&q==='cancelar')return respond('Tudo bem! Não registrei nenhuma descida.');
+  if(/^(?:solicitar descida|quero (?:uma )?descida|(?:pode |quero )?descer(?: (?:meu|minha|o|a) (?:jet(?: ski)?|embarcacao|barco|lancha))?)[?!.]*$/.test(command)||(choosing&&/^\d+$/.test(q))){
+   const owned=s.fleet.filter(x=>x.owner===s.viewer);
+   if(!owned.length)return respond('Não encontrei embarcações no seu cadastro. A equipe pode conferir o vínculo com você.');
+   const choice=choosing&&/^\d+$/.test(q)?owned[Number(q)-1]:null;
+   const vessel=args.length?owned.find(x=>norm(x.name)===norm(args[0])):choice||(owned.length===1?owned[0]:null);
+   if(!vessel&&owned.length>1)return respond('🚜🪝 Descida de embarcação\n\nQual das suas embarcações você quer que a equipe prepare?\n\n'+owned.map((x,i)=>(i+1)+'. '+x.name).join('\n')+'\n\nToque no nome ou responda com o número.',s,'launch-menu');
+   if(!vessel||args.length>1)return respond('Não identifiquei essa embarcação no seu cadastro.');
+   if(vessel.stage!=='Garagem')return respond(vessel.name+' · '+vessel.stage+'. Acompanhe a operação em Embarcações.');
+   return respond('Descida solicitada. Tarefa aberta e aviso simulado para gerente e operador.\n\n🛥️ '+vessel.name,demoAction(s,{type:'advance',id:vessel.id}));
   }
   if(command==='criar tarefa'){
    if(args.length!==1||!args[0]||args[0].length>200)return respond('Criar tarefa | título de até 200 caracteres');

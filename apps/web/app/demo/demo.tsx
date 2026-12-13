@@ -69,7 +69,9 @@ export default function Demo() {
   }
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [state.chat, tab]);
+    if (tab === "mary" && state.subject === "launch-menu")
+      document.querySelector(".pd-launch")?.scrollIntoView({ block: "center" });
+  }, [state.chat, tab, state.subject]);
   function run(action: DemoAction) {
     try {
       setState(demoAction(state, action));
@@ -85,6 +87,7 @@ export default function Demo() {
         finance: "Saldo atualizado na visão geral.",
         reset: "Dados restaurados.",
         chat: "",
+        viewer: "",
       };
       setFeedback(labels[action.type]);
       return true;
@@ -456,8 +459,8 @@ export default function Demo() {
                         Jet ski {b.resource}
                       </strong>
                       <small>
-                        {b.id} · {b.date.split("-").reverse().join("/")} às {b.slot} ·{" "}
-                        {money(b.amount)} · {b.payment}
+                        {b.id} · {b.date.split("-").reverse().join("/")} às{" "}
+                        {b.slot} · {money(b.amount)} · {b.payment}
                       </small>
                       <span className="pd-tag">{b.status}</span>
                     </div>
@@ -614,6 +617,22 @@ export default function Demo() {
                   </small>
                 </div>
               </div>
+              <label className="pd-viewer">
+                Simular cliente
+                <select
+                  value={state.viewer}
+                  onChange={(e) => {
+                    setMessage("");
+                    run({ type: "viewer", id: e.target.value });
+                  }}
+                >
+                  {state.clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <div
                 ref={log}
                 role="log"
@@ -632,25 +651,54 @@ export default function Demo() {
                   </div>
                 ))}
               </div>
-              <div className="pd-suggestions">
-                {[
-                  "Quais passeios vocês têm?",
-                  "Operações",
-                  "Notificações",
-                  "Valentina",
-                  "Valores?",
-                  "Jet ski",
-                  "Qual o saldo?",
-                  "Outro assunto",
-                ].map((m) => (
+              {state.subject === "launch-menu" && (
+                <div
+                  className="pd-suggestions pd-launch"
+                  role="group"
+                  aria-label="Escolha sua embarcação"
+                >
+                  {state.fleet
+                    .filter((v) => v.owner === state.viewer)
+                    .map((v, i) => (
+                      <button
+                        key={v.id}
+                        onClick={() =>
+                          run({ type: "chat", message: String(i + 1) })
+                        }
+                      >
+                        <Anchor size={16} />
+                        {v.name}
+                      </button>
+                    ))}
                   <button
-                    key={m}
-                    onClick={() => run({ type: "chat", message: m })}
+                    onClick={() => run({ type: "chat", message: "Cancelar" })}
                   >
-                    {m}
+                    Cancelar
                   </button>
-                ))}
-              </div>
+                </div>
+              )}
+              {state.subject !== "launch-menu" && (
+                <div className="pd-suggestions">
+                  {[
+                    "Quais passeios vocês têm?",
+                    "Solicitar descida",
+                    "Operações",
+                    "Notificações",
+                    "Valentina",
+                    "Valores?",
+                    "Jet ski",
+                    "Qual o saldo?",
+                    "Outro assunto",
+                  ].map((m) => (
+                    <button
+                      key={m}
+                      onClick={() => run({ type: "chat", message: m })}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              )}
               <form
                 className="pd-chat-form"
                 onSubmit={(e) => {

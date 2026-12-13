@@ -84,3 +84,27 @@ test("WhatsApp MP4 review verifies digest and container before local decoding", 
     /Invalid MP4/,
   );
 });
+
+test("Launch menu follows the selected demo customer and never the full fleet", () => {
+  let s = initialDemo();
+  const ask = (message) => {
+    s = demoAction(s, { type: "chat", message });
+    return s.chat.at(-1).text;
+  };
+  const menu = ask("Solicitar descida");
+  assert.match(menu, /Valentina.*\n2\. Viva a Vida/);
+  assert.doesNotMatch(menu, /Pérola|Jean/);
+  assert.equal(s.tasks.length, 0);
+  ask("9");
+  assert.equal(s.tasks.length, 0);
+  ask("2");
+  assert.equal(s.tasks[0].title, "Preparar Viva a Vida");
+  s = demoAction(s, { type: "viewer", id: "c2" });
+  assert.doesNotMatch(ask("Solicitar descida | Valentina"), /Valentina/);
+  assert.match(ask("Solicitar descida"), /Pérola do Bonfim/);
+  assert.equal(s.tasks.length, 2);
+  s = demoAction(s, { type: "client", name: "Sem embarcação" });
+  s = demoAction(s, { type: "viewer", id: s.clients.at(-1).id });
+  assert.match(ask("Solicitar descida"), /Não encontrei/);
+  assert.equal(s.tasks.length, 2);
+});
