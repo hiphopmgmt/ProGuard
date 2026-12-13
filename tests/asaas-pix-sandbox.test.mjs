@@ -59,3 +59,17 @@ test('wrong payment mapping, amount and method cannot create receipt evidence',a
  await assert.rejects(verifySandboxPayment({...event,provider_payment_id:'pay_other'},stored,c,()=>assert.fail('network invoked'),now));
  for(const p of [{...received,value:750.01},{...received,billingType:'CREDIT_CARD'},{...received,externalReference:'wrong'}])await assert.rejects(verifySandboxPayment(event,stored,c,reply(p),now));
 });
+
+import {approvedBalancePix} from '../apps/api/src/asaas-balance-sandbox.mjs';
+test('only the complete verified balance qualifies for an existing sandbox Pix',async()=>{
+ const row={customer_id:job.customer_id,currency:'BRL',amount_minor:50000,paid_minor:0};
+ const data={thread:'chat',authorized:true,complete:true,customer_id:job.customer_id,items:[{...row,id:'a'},{...row,id:'b',paid_minor:25000}],job:{...stored,allocations:[['b',25000],['a',50000]]}};
+ const run=(readBalance,fetcher=()=>assert.fail('unexpected request'))=>approvedBalancePix('chat',{readBalance},c,fetcher,now);
+ const provider=async url=>Response.json(url.endsWith('pixQrCode')?{payload:'000201010212fixturepayload',expirationDate:'2026-12-12 23:59:59'}:charge);
+ assert.equal((await run(()=>data,provider)).amount_minor,75000);
+ assert.equal(await run(()=>({...data,items:[]})),null);
+ for(const patch of [{authorized:false},{complete:false},{thread:'other'},{customer_id:'cus_other'},{items:[...data.items,...data.items]},{job:{...data.job,amount_minor:1}},{job:{...data.job,allocations:[['a',75000]]}}])
+ await assert.rejects(run(()=>({...data,...patch})),/review/);
+ let reads=0;
+ await assert.rejects(run(()=>reads++?{...data,items:[]}:data,provider),/changed/);
+});

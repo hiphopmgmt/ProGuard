@@ -130,6 +130,17 @@ try {
     await click("Tarefas");
     await page.getByText("Preparar Pérola do Bonfim").waitFor();
     await page.getByText("Preparar Viva a Vida").waitFor();
+    await click("Mary");
+    await page.getByLabel("Simular cliente").selectOption("lucas");
+    await click("Solicitar descida");
+    await page.getByRole("button", {name:/Pagar via Pix.*950,00/}).click();
+    await page.getByText("Total a pagar").waitFor();
+    await check("pix");
+    await click("Copiar código Pix");
+    await click("Simular confirmação do pagamento");
+    await page.getByText(/Pagamento simulado de/).waitFor();
+    await click("Financeiro");
+    await page.getByText(/2\.900,00/).waitFor();
     assert.deepEqual(errors, []);
     await page.close();
     console.log(width, "OK");

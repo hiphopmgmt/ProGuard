@@ -671,3 +671,38 @@
 .pd-viewer {
   margin-top: 12px;
 }
+.pd-pix {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid #dfcda9;
+  background: #fffcf5;
+  border-radius: 14px;
+  max-width: 470px;
+  margin: 0 auto 16px;
+}
+.pd-pix .pd-row {
+  margin: 0;
+  padding: 8px 0;
+}
+.pd-pix label {
+  font-size: 13px;
+  color: #66512d;
+  min-width: 0;
+}
+.pd-pix input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font: 13px monospace;
+  margin: 8px 0;
+  padding: 10px;
+}
+.pd-pix button {
+  justify-content: center;
+  white-space: normal;
+}
+.pd-pix small {
+  color: #20583a;
+  text-align: center;
+}

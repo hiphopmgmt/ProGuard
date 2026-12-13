@@ -25,3 +25,19 @@ Status: isolated provider adapter, not connected to the ERP runtime. CI uses syn
 
 ## Release restrictions
 The prior memory/nautical migrations remain absent from the active database. Do not bypass tooling security restrictions. Full v1.0 remains NO-GO. Catalog resources remain inactive pending verified fleet and per-service policy.
+
+### Outstanding balance preview
+
+In /demo, select Lucas in Mary's chat and request a launch or send "Pix".
+The copyable DEMO string cannot be paid. Simulating settlement changes local
+state only. Reload to reset the two illustrative balances.
+
+The isolated approvedBalancePix helper requires a trusted readBalance adapter.
+No runtime adapter or live checkout is enabled. Before integration, map all
+receivables to the verified customer and department. Check chat authorization
+and expiry on each read. Set complete only for a consistent snapshot of all
+eligible BRL receivables with reconciled payments and no conflicting checkout
+or unresolved settlement. Store approved charge allocations as pairs of
+receivable ID and remaining cents. The helper checks the snapshot again after
+provider lookup. Handle missing approval or mismatch through finance review.
+Only independent payment verification and reconciliation can clear real debt.

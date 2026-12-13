@@ -2,12 +2,28 @@ import {slotQuery} from '../../lib/mary-dialogue.mjs';
 // Isolated demonstration domain. Never import from production routes or connect to a provider.
 export const vessels=[{id:'v1',name:'Valentina',capacity:12,price:170000},{id:'v2',name:'Viva a Vida',capacity:11,price:240000},{id:'v3',name:'Pérola do Bonfim',capacity:19,price:400000},{id:'v4',name:'Jean Mermoz',capacity:75,price:400000}];
 export const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100);
-export function initialDemo(){return {clients:[{id:'c1',name:'Cliente Demo 01',contact:'Contato fictício'},{id:'c2',name:'Cliente Demo 02',contact:'Contato fictício'}],viewer:'c1',fleet:vessels.map(v=>({...v,owner:({v1:'c1',v2:'c1',v3:'c2'})[v.id]??null,stage:'Garagem'})),bookings:[],records:[{id:'f1',label:'Receita demonstrativa',amount:240000},{id:'f2',label:'Despesa demonstrativa',amount:-45000}],tasks:[],notices:[],chat:[{role:'mary',text:'Olá! Sou a Mary, em modo de demonstração. Posso apresentar os passeios, preços, reservas, operações náuticas e indicadores financeiros fictícios.'}],subject:null,lastSlot:null,next:3};}
+export function initialDemo(){return {clients:[{id:'c1',name:'Cliente Demo 01',contact:'Contato fictício'},{id:'c2',name:'Cliente Demo 02',contact:'Contato fictício'},{id:'lucas',name:'Lucas · Pix demonstrativo',contact:'Contato fictício'}],dues:[
+ {id:'01',client:'lucas',label:'Mensalidade',amount:75000,paid:0},
+ {id:'02',client:'lucas',label:'Abastecimento',amount:25000,paid:5000}
+],viewer:'c1',fleet:vessels.map(v=>({...v,owner:({v1:'c1',v2:'c1',v3:'c2',v4:'lucas'})[v.id]??null,stage:'Garagem'})),bookings:[],records:[{id:'f1',label:'Receita demonstrativa',amount:240000},{id:'f2',label:'Despesa demonstrativa',amount:-45000}],tasks:[],notices:[],chat:[{role:'mary',text:'Olá! Sou a Mary, em modo de demonstração. Posso apresentar os passeios, preços, reservas, operações náuticas e indicadores financeiros fictícios.'}],subject:null,lastSlot:null,next:3};}
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const stages=['Garagem','Descida solicitada','Preparação','Pronta','Navegando','Subida solicitada','Retornada'];
 function addNotice(s,title,detail){return {...s,notices:[{id:'n'+s.next,title,detail,read:false},...s.notices],next:s.next+1}}
+export function demoBalance(state){
+ const items=state.dues.filter(d=>d.client===state.viewer&&d.amount>d.paid).map(d=>({id:d.id,label:d.label,remaining:d.amount-d.paid}));
+ const total=items.reduce((sum,d)=>sum+d.remaining,0);
+ const code=total?'DEMO-SEM-VALOR-'+state.viewer.toUpperCase()+'-'+items.map(d=>d.id+'X'+d.remaining).join('-')+'-BRL'+total:null;
+ return {items,total,code};
+}
 export function demoAction(state,action){
  let s=state;
+ if(action.type==='simulatePix'){
+  const {code,total}=demoBalance(s);
+  if(!code||s.subject!=='pix-code'||action.code!==code)throw Error('O saldo mudou. Solicite um novo Pix.');
+  const updated=demoAction(s,{type:'finance',label:'Pix simulado · pendências',amount:total});
+  return {...updated,dues:s.dues.map(d=>d.client===s.viewer&&d.amount>d.paid?{...d,paid:d.amount}:d),subject:null,
+   chat:[...s.chat,{role:'mary',text:'✅ Pagamento simulado de '+money(total)+' confirmado. Não há mais pendências. Você já pode solicitar a descida.'}]};
+ }
  if(action.type==='viewer'){
   if(!s.clients.some(c=>c.id===action.id))throw Error('Cliente indisponível.');
   return {...s,viewer:action.id,chat:initialDemo().chat,subject:null,lastSlot:null};
@@ -39,6 +55,14 @@ export function demoAction(state,action){
   const message=action.message.trim();if(!message||message.length>500)throw Error('Digite uma mensagem de até 500 caracteres.');
   const q=norm(message);let subject=s.subject,answer;const v=vessels.find(v=>q.includes(norm(v.name))||v.id==='v3'&&q.includes('perola'));
   const respond=(reply,next=s,topic=null,slot=null)=>({...next,subject:topic,lastSlot:slot,chat:[...s.chat,{role:'user',text:message},{role:'mary',text:reply}]});
+  const {items,total}=demoBalance(s);
+  const pix=/\bpix\b/.test(q)&&!/\b(paguei|pago|pagamento feito|comprovante|confirmado|recebido)\b/.test(q)&&(/^(pix|codigo pix|pix copia e cola|pagar (via |com |no |por )?pix)[.!? ]*$/.test(q)||/\b(gerar|ger[ea]|enviar|envie|manda|mande|quero|solicitar|codigo|copia e cola|pendencias|debitos)\b/.test(q));
+  if(/\b(paguei|comprovante|ja fiz o pix)\b/.test(q))return respond('A baixa depende da confirmação do pagamento. Uma mensagem ou um comprovante não altera o saldo.',s,s.subject);
+  if(pix||/^(ver |consultar |detalhar )?(minhas )?(pendencias|debitos)[?!]*$/.test(q)){
+   if(!total)return respond('Tudo em dia! 😊 Não encontrei pendências no seu cadastro. Nenhum Pix foi gerado.');
+   if(pix)return respond('💠 Aqui está o Pix para quitar todas as suas pendências. O valor já está preenchido. Confira o total antes de copiar.',s,'pix-code');
+   return respond('📋 Suas pendências\n\n'+items.map(d=>d.label+' · '+money(d.remaining)).join('\n')+'\n\nTotal em aberto: '+money(total),s,'pix-offer');
+  }
   const query=slotQuery(message,s.lastSlot);
   const [op,...args]=message.split('|').map(x=>x.trim());
   const command=norm(op);
@@ -78,6 +102,7 @@ export function demoAction(state,action){
    if(!vessel&&owned.length>1)return respond('🚜🪝 Descida de embarcação\n\nQual das suas embarcações você quer que a equipe prepare?\n\n'+owned.map((x,i)=>(i+1)+'. '+x.name).join('\n')+'\n\nToque no nome ou responda com o número.',s,'launch-menu');
    if(!vessel||args.length>1)return respond('Não identifiquei essa embarcação no seu cadastro.');
    if(vessel.stage!=='Garagem')return respond(vessel.name+' · '+vessel.stage+'. Acompanhe a operação em Embarcações.');
+   if(total)return respond('🚜🪝 Descida de embarcação\n🛥️ '+vessel.name+'\n\nSó falta um detalhe, Lucas. Você tem '+money(total)+' em aberto. Quer receber um único Pix com o valor total para prosseguirmos?',s,'pix-offer');
    return respond('Descida solicitada. Tarefa aberta e aviso simulado para gerente e operador.\n\n🛥️ '+vessel.name,demoAction(s,{type:'advance',id:vessel.id}));
   }
   if(command==='criar tarefa'){

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
   initialDemo,
+  demoBalance,
   demoAction,
   money,
   type DemoAction,
@@ -69,11 +70,14 @@ export default function Demo() {
   }
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
+    if (tab === "mary" && state.subject?.startsWith("pix-"))
+      document.querySelector(".pd-pix")?.scrollIntoView({ block: "center" });
     if (tab === "mary" && state.subject === "launch-menu")
       document.querySelector(".pd-launch")?.scrollIntoView({ block: "center" });
   }, [state.chat, tab, state.subject]);
   function run(action: DemoAction) {
     try {
+      setCopyStatus("");
       setState(demoAction(state, action));
       setError("");
       const labels = {
@@ -88,6 +92,7 @@ export default function Demo() {
         reset: "Dados restaurados.",
         chat: "",
         viewer: "",
+        simulatePix: "",
       };
       setFeedback(labels[action.type]);
       return true;
@@ -108,6 +113,17 @@ export default function Demo() {
   const value = (f: FormData, k: string) => String(f.get(k) || "");
   const unread = state.notices.filter((n) => !n.read).length;
   const balance = state.records.reduce((a, r) => a + r.amount, 0);
+  const due = demoBalance(state);
+  const [copyStatus, setCopyStatus] = useState("");
+  async function copyPix(code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopyStatus("Código demonstrativo copiado.");
+    } catch {
+      document.querySelector<HTMLInputElement>("#pd-pix-code")?.select();
+      setCopyStatus("Código selecionado. Use Copiar no seu dispositivo.");
+    }
+  }
   const confirmed = state.bookings.filter(
     (b) => b.status === "Confirmada",
   ).length;
@@ -677,11 +693,80 @@ export default function Demo() {
                   </button>
                 </div>
               )}
+              {due.code && state.subject?.startsWith("pix-") && (
+                <section className="pd-pix">
+                  {state.subject === "pix-code" ? (
+                    <>
+                      <div className="pd-row">
+                        <strong>Pix Copia e Cola</strong>
+                        <span className="pd-tag">Simulação</span>
+                      </div>
+                      {due.items.map((i) => (
+                        <div key={i.id} className="pd-row">
+                          <span>{i.label}</span>
+                          <span>{money(i.remaining)}</span>
+                        </div>
+                      ))}
+                      <div className="pd-row">
+                        <strong>Total a pagar</strong>
+                        <strong>{money(due.total)}</strong>
+                      </div>
+                      <label>
+                        Código fictício · sem valor bancário
+                        <input
+                          id="pd-pix-code"
+                          value={due.code}
+                          readOnly
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                      </label>
+                      <button
+                        className="pd-primary"
+                        onClick={() => copyPix(due.code!)}
+                      >
+                        Copiar código Pix
+                      </button>
+                      <small role="status">{copyStatus}</small>
+                      <button
+                        onClick={() =>
+                          run({ type: "simulatePix", code: due.code! })
+                        }
+                      >
+                        Simular confirmação do pagamento
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        className="pd-primary"
+                        onClick={() =>
+                          run({ type: "chat", message: "Pagar via Pix" })
+                        }
+                      >
+                        Pagar via Pix · {money(due.total)}
+                      </button>
+                      <button
+                        onClick={() =>
+                          run({
+                            type: "chat",
+                            message: "Ver minhas pendências",
+                          })
+                        }
+                      >
+                        Ver minhas pendências
+                      </button>
+                    </>
+                  )}
+                </section>
+              )}
               {state.subject !== "launch-menu" && (
                 <div className="pd-suggestions">
                   {[
                     "Quais passeios vocês têm?",
                     "Solicitar descida",
+                    ...(due.total && !state.subject?.startsWith("pix-")
+                      ? ["Ver minhas pendências"]
+                      : []),
                     "Operações",
                     "Notificações",
                     "Valentina",
