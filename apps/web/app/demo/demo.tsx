@@ -456,7 +456,7 @@ export default function Demo() {
                         Jet ski {b.resource}
                       </strong>
                       <small>
-                        {b.date.split("-").reverse().join("/")} às {b.slot} ·{" "}
+                        {b.id} · {b.date.split("-").reverse().join("/")} às {b.slot} ·{" "}
                         {money(b.amount)} · {b.payment}
                       </small>
                       <span className="pd-tag">{b.status}</span>
@@ -635,6 +635,8 @@ export default function Demo() {
               <div className="pd-suggestions">
                 {[
                   "Quais passeios vocês têm?",
+                  "Operações",
+                  "Notificações",
                   "Valentina",
                   "Valores?",
                   "Jet ski",

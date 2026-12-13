@@ -2,6 +2,7 @@ import {createHash,timingSafeEqual} from 'node:crypto';
 import {MAX_MEDIA_BYTES,readBounded,inspectMedia} from './mary-media-policy.mjs';
 const numeric=v=>typeof v==='string'&&/^\d{1,32}$/.test(v);
 const supported={
+ 'video/mp4':['mp4','video'],
  'image/jpeg':['jpg','image'],'image/png':['png','image'],'image/webp':['webp','image'],
  'audio/ogg':['ogg','audio'],'audio/mpeg':['mp3','audio'],'audio/mp4':['m4a','audio'],'audio/wav':['wav','audio'],
  'application/pdf':['pdf','document'],'text/plain':['txt','document']
@@ -14,7 +15,7 @@ export function downloadConfig(env){
  return {account,recipient,token,version};
 }
 function metadataUrl(meta,config){
- if(!meta||meta.account!==config.account||meta.recipient!==config.recipient||!numeric(meta.media)||!['audio','image','document'].includes(meta.kind)||!numeric(config.recipient)||!/^v\d{1,2}\.0$/.test(config.version))throw Error('Account mismatch');
+ if(!meta||meta.account!==config.account||meta.recipient!==config.recipient||!numeric(meta.media)||!['audio','image','document','video'].includes(meta.kind)||!numeric(config.recipient)||!/^v\d{1,2}\.0$/.test(config.version))throw Error('Account mismatch');
  return 'https://graph.facebook.com/'+config.version+'/'+meta.media+'?phone_number_id='+config.recipient;
 }
 export function validateMediaMetadata(value,ref){
@@ -37,6 +38,10 @@ export async function retrieveWhatsAppMedia(ref,config,fetcher=fetch){
  if(!r.ok||baseMime(r.headers.get('content-type'))!==meta.mime)throw Error('Media unavailable');
  const bytes=await readBounded(r.body,MAX_MEDIA_BYTES);
  if(bytes.length!==meta.size||!timingSafeEqual(createHash('sha256').update(bytes).digest(),Buffer.from(meta.hash,'hex')))throw Error('Media integrity mismatch');
+ if(ref.kind==='video'){
+  if(bytes.length<16||String.fromCharCode(...bytes.slice(4,8))!=='ftyp'||!['isom','iso2','mp41','mp42','avc1'].includes(String.fromCharCode(...bytes.slice(8,12))))throw Error('Invalid MP4');
+  return {bytes,mime:meta.mime,name:meta.name};
+ }
  const info=inspectMedia(bytes,meta.name,meta.mime);if(info.kind!==ref.kind&&!(ref.kind==='document'&&info.kind==='text'))throw Error('Media kind mismatch');
  return {bytes,mime:meta.mime,name:meta.name};
 }

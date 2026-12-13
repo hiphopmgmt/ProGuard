@@ -1,7 +1,8 @@
+import {slotQuery} from '../../lib/mary-dialogue.mjs';
 // Isolated demonstration domain. Never import from production routes or connect to a provider.
 export const vessels=[{id:'v1',name:'Valentina',capacity:12,price:170000},{id:'v2',name:'Viva a Vida',capacity:11,price:240000},{id:'v3',name:'Pérola do Bonfim',capacity:19,price:400000},{id:'v4',name:'Jean Mermoz',capacity:75,price:400000}];
 export const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100);
-export function initialDemo(){return {clients:[{id:'c1',name:'Cliente Demo 01',contact:'Contato fictício'},{id:'c2',name:'Cliente Demo 02',contact:'Contato fictício'}],fleet:vessels.map(v=>({...v,stage:'Garagem'})),bookings:[],records:[{id:'f1',label:'Receita demonstrativa',amount:240000},{id:'f2',label:'Despesa demonstrativa',amount:-45000}],tasks:[],notices:[],chat:[{role:'mary',text:'Olá! Sou a Mary, em modo de demonstração. Posso apresentar os passeios, preços, reservas, operações náuticas e indicadores financeiros fictícios.'}],subject:null,next:3};}
+export function initialDemo(){return {clients:[{id:'c1',name:'Cliente Demo 01',contact:'Contato fictício'},{id:'c2',name:'Cliente Demo 02',contact:'Contato fictício'}],fleet:vessels.map(v=>({...v,stage:'Garagem'})),bookings:[],records:[{id:'f1',label:'Receita demonstrativa',amount:240000},{id:'f2',label:'Despesa demonstrativa',amount:-45000}],tasks:[],notices:[],chat:[{role:'mary',text:'Olá! Sou a Mary, em modo de demonstração. Posso apresentar os passeios, preços, reservas, operações náuticas e indicadores financeiros fictícios.'}],subject:null,lastSlot:null,next:3};}
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const stages=['Garagem','Descida solicitada','Preparação','Pronta','Navegando','Subida solicitada','Retornada'];
 function addNotice(s,title,detail){return {...s,notices:[{id:'n'+s.next,title,detail,read:false},...s.notices],next:s.next+1}}
@@ -33,6 +34,48 @@ export function demoAction(state,action){
  if(action.type==='chat'){
   const message=action.message.trim();if(!message||message.length>500)throw Error('Digite uma mensagem de até 500 caracteres.');
   const q=norm(message);let subject=s.subject,answer;const v=vessels.find(v=>q.includes(norm(v.name))||v.id==='v3'&&q.includes('perola'));
+  const respond=(reply,next=s,topic=null,slot=null)=>({...next,subject:topic,lastSlot:slot,chat:[...s.chat,{role:'user',text:message},{role:'mary',text:reply}]});
+  const query=slotQuery(message,s.lastSlot);
+  const [op,...args]=message.split('|').map(x=>x.trim());
+  const command=norm(op);
+  if(query){
+   if(!/^jet[ -]?ski$/.test(query.service)||query.party!==1||!/^((09|1[0-6]):00)$/.test(query.slot))return respond('A simulação cobre um jet ski por pessoa, das 09h às 16h em horas inteiras.');
+   const used=s.bookings.filter(b=>b.status!=='Cancelada'&&b.date===query.date&&b.slot===query.slot).length;
+   return respond(query.date+' às '+query.slot+' · '+(5-used)+' de 5 disponíveis por uma hora. Para solicitar, digite “Reservar | nome do cliente”.',s,'jet',query);
+  }
+  if(command==='operacoes')return respond('Cadastrar cliente | nome\nDisponibilidade de Jet ski em AAAA-MM-DD às 09:00\nE às 10h?\nReservar | nome do cliente\nReagendar | ID | AAAA-MM-DD | HH:MM\nSolicitar descida | Valentina\nCriar tarefa | título\nNotificações');
+  if(command==='cadastrar cliente'){
+   if(args.length!==1||!args[0])return respond('Cadastrar cliente | nome fictício');
+   if(s.clients.some(c=>norm(c.name)===norm(args[0])))return respond('Já existe um cliente com esse nome.');
+   return respond('Cliente cadastrado em Clientes.',demoAction(s,{type:'client',name:args[0]}));
+  }
+  if(command==='reservar'){
+   const clients=s.clients.filter(c=>norm(c.name)===norm(args[0]||''));
+   if(!s.lastSlot||clients.length!==1||args.length!==1)return respond('Consulte um horário e envie Reservar | nome exato do cliente.',s,s.subject,s.lastSlot);
+   const next=demoAction(s,{type:'book',client:clients[0].id,date:s.lastSlot.date,slot:s.lastSlot.slot});
+   return respond('Solicitação '+next.bookings.at(-1).id+' aguardando aprovação humana em Reservas. Sem cobrança.',next);
+  }
+  if(command==='reagendar'){
+   const [id,date,slot]=args;
+   const old=s.bookings.find(b=>b.id===id);
+   if(args.length!==3||old?.status!=='Aguardando aprovação')return respond('Somente solicitações pendentes. Use Reagendar | ID | AAAA-MM-DD | HH:MM.');
+   const base={...s,bookings:s.bookings.filter(b=>b.id!==id)};
+   const updated=demoAction(base,{type:'book',client:old.client,date,slot});
+   updated.bookings.at(-1).id=id;
+   return respond('Horário atualizado. Aprovação humana ainda necessária.',updated);
+  }
+  if(command==='solicitar descida'){
+   const vessel=s.fleet.find(x=>norm(x.name)===norm(args[0]||''));
+   if(!vessel||args.length!==1||vessel.stage!=='Garagem')return respond('Escolha uma embarcação na garagem. Exemplo: Solicitar descida | Valentina');
+   return respond('Descida solicitada. Tarefa aberta e aviso simulado para gerente e operador.',demoAction(s,{type:'advance',id:vessel.id}));
+  }
+  if(command==='criar tarefa'){
+   if(args.length!==1||!args[0]||args[0].length>200)return respond('Criar tarefa | título de até 200 caracteres');
+   const task={id:'t'+s.next,title:args[0],done:false};
+   return respond('Tarefa aberta.',addNotice({...s,tasks:[...s.tasks,task],next:s.next+1},'Nova tarefa',task.title+' · gerente e operador (simulação)'));
+  }
+  if(command==='notificacoes')return respond(s.notices.slice(0,5).map(n=>n.title+' · '+n.detail).join('\n')||'Nenhuma notificação.');
+  s={...s,lastSlot:null};
   const greeting=q.match(/^(bom dia|boa tarde|boa noite)\b/)?.[1];
   if(/^(outro assunto|novo assunto|esquece)/.test(q)){subject=null;answer='Claro. Qual assunto você gostaria de tratar?';}
   else if(/(faturamento|saldo|financeiro|caixa)/.test(q)){subject='finance';answer='No ambiente fictício, o saldo dos registros é '+money(s.records.reduce((a,r)=>a+r.amount,0))+'. Esse valor não é uma informação financeira real.';}

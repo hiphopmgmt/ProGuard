@@ -1,3 +1,4 @@
+import {staffDialogue} from '../../../lib/mary-staff';
 import {reliabilityCommand,reliabilityReply} from '../../../lib/notification-reliability.mjs';
 import {notificationCommand,notificationReply} from '../../../lib/notification-engine.mjs';
 import {quoteAcceptanceCommand,acceptQuote} from '../../../lib/mary-quote-acceptance.mjs';
@@ -33,6 +34,8 @@ export async function POST(request:Request){
   const {data:budget,error:budgetError}=await db.rpc('consume_mary_request');
   if(budgetError)return response('Não foi possível validar o limite de consultas.',503);
   if(budget!==true)return response('Limite de consultas atingido. Tente novamente no próximo minuto.',429);
+  const staff=await staffDialogue(message,db,auth.user.id,m.role,thread);
+  if(staff)return response(staff.reply,staff.status);
   const quoteAcceptance=quoteAcceptanceCommand(message);
   if(quoteAcceptance){
    if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
@@ -67,6 +70,11 @@ export async function POST(request:Request){
   const [command,...fields]=message.split('|').map(value=>value.trim());
   const operation=command.toLocaleLowerCase('pt-BR');
   const operationsHelp=[
+   'Cadastrar cliente | departamento | nome | telefone ou - | e-mail ou - | referência única',
+   'Disponibilidade de Jet ski em AAAA-MM-DD às 09:00 para 1 pessoa (1 hora, Fortaleza). Depois pergunte “E às 10h?”',
+   'Solicitar reagendamento | ID reserva | versão | AAAA-MM-DDTHH:MM (Fortaleza) | referência UUID',
+   'Criar tarefa | departamento | título | descrição | prazo ISO com fuso ou - | referência única',
+   'Ferramentas náuticas — solicitações, etapas e mensagens para revisão',
    'Criar despesa | departamento | valor em reais | vencimento AAAA-MM-DD | descrição | referência única',
    'Criar conta a receber | departamento | valor em reais | vencimento AAAA-MM-DD | descrição | referência única',
    'Criar cotação | ID cliente | ID serviço | ID recurso | início ISO com fuso | fim ISO com fuso | pessoas | referência única — aceite e conversão pelo ERP',

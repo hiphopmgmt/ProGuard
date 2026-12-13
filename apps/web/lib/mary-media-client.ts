@@ -1,9 +1,10 @@
 'use client';
+import {sampleVideo} from './mary-video';
 import {MAX_MEDIA_BYTES,inspectMedia,mediaOperation} from './mary-media-policy.mjs';
 import {extractNauticalReview,nauticalReviewText} from './nautical-document-review.mjs';
 import type {NauticalReview} from './nautical-document-review.mjs';
 import type {ScanResult} from '../app/ui-preview/finance-ingest';
-export const FILE_ACCEPT='.png,.jpg,.jpeg,.webp,.pdf,.xml,.txt,.wav,.mp3,.ogg,.webm,.m4a,audio/mp4';
+export const FILE_ACCEPT='.png,.jpg,.jpeg,.webp,.pdf,.xml,.txt,.wav,.mp3,.ogg,.webm,.m4a,audio/mp4,video/mp4,video/webm';
 export type MediaReview={reply:string;transcript?:string;job?:string;scan?:ScanResult;nauticalReview?:NauticalReview;reviewOnly:true};
 async function submit(form:FormData){
  const r=await fetch('/api/mary/media',{method:'POST',body:form,cache:'no-store',signal:AbortSignal.timeout(55000)});
@@ -11,6 +12,13 @@ async function submit(form:FormData){
 }
 export async function reviewMaryFile(file:File,opts:{cloud:boolean;consent:boolean;inbox?:string;progress?:(label:string,pct:number)=>void}):Promise<MediaReview>{
  if(file.size<1||file.size>MAX_MEDIA_BYTES)throw Error('Selecione um arquivo de até 3,5 MB.');
+ if(file.type.startsWith('video/')){
+  if(!opts.consent)throw Error('Autorize a análise dos quadros do vídeo selecionado.');
+  opts.progress?.('Amostrando seis quadros no dispositivo',10);
+  const frames=await sampleVideo(file);
+  const result=await reviewMaryFile(frames,{...opts,cloud:true});
+  return {...result,reply:'Amostra visual de seis quadros · sem áudio. Eventos entre quadros podem não aparecer.\n\n'+result.reply};
+ }
  const info=inspectMedia(new Uint8Array(await file.arrayBuffer()),file.name,file.type);
  const operation=mediaOperation(info,opts.cloud);const f=new FormData();f.set('operation',operation);if(opts.inbox)f.set('inbox',opts.inbox);
  if(operation==='local_scan'){
