@@ -25,3 +25,18 @@ For browser checks, copy tests/demo-browser.mjs to a temporary directory with pl
 In Mary, use Simular cliente and Solicitar descida. Demo 01 has Valentina and Viva a Vida. Demo 02 has only Pérola do Bonfim. A new CRM customer has no vessels. The simulated request advances the selected vessel, creates a task and notifies the simulated team. Switching simulated clients clears the current conversation. The full staff fleet remains available in Embarcações.
 
 The WhatsApp worker integration requires 20261213000500_mary_launch_selection.sql after the existing contextual-turn migrations. The numbered text menu uses verified, unexpired ownership in the same department. More than five boats use “mais” and “voltar”. The context stores the chosen vessel ID for review. The worker rechecks the fleet on choice and candidate generation. A menu expires after 15 minutes. No verified vessel means a staff handoff without listing any vessel. The real flow requests schedule details and preserves review, financial and delivery gates. It does not move a boat. No real message or migration was run on production. Run tests/integration/mary-launch.mjs with PGlite from the repository root for the local SQL contract.
+
+### Mary reminder preview
+
+In /demo open Mary and select “Solicitar descida” with the default customer.
+Use “Simular 5 min sem resposta” and the subsequent controls to advance
+the same conversation to 20 and 60 minutes. Without these controls the
+page uses elapsed time from the unanswered prompt. A reply replaces the
+old schedule, and the newest due message wins when a tab resumes late.
+The simulation is in memory and ends on reload or customer switch.
+
+The reusable timing and copy module is apps/web/lib/mary-reminders.mjs.
+The inbound worker remains review-only. Live delivery needs durable
+per-thread prompt IDs and deadlines, atomic deduplication per prompt and
+step, and checks for newer inbound messages, opt-out, human takeover,
+payment, expiry, closure and channel eligibility before dispatch.

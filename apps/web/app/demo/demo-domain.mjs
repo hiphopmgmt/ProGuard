@@ -1,3 +1,4 @@
+import {startReminders,dueReminder,nextReminder} from '../../lib/mary-reminders.mjs';
 import {slotQuery} from '../../lib/mary-dialogue.mjs';
 // Isolated demonstration domain. Never import from production routes or connect to a provider.
 export const vessels=[{id:'v1',name:'Valentina',capacity:12,price:170000},{id:'v2',name:'Viva a Vida',capacity:11,price:240000},{id:'v3',name:'Pérola do Bonfim',capacity:19,price:400000},{id:'v4',name:'Jean Mermoz',capacity:75,price:400000}];
@@ -15,7 +16,28 @@ export function demoBalance(state){
  const code=total?'DEMO-SEM-VALOR-'+state.viewer.toUpperCase()+'-'+items.map(d=>d.id+'X'+d.remaining).join('-')+'-BRL'+total:null;
  return {items,total,code};
 }
-export function demoAction(state,action){
+export function demoAction(state,action,now=Date.now()){
+ if(action.type==='reminder'){
+  if(!state.plan)return state;
+  const due=action.preview?nextReminder(state.plan).at:now;
+  const result=dueReminder(state.plan,due);
+  if(!result)return state;
+  const plan=result.plan&&action.preview?{...result.plan,start:result.plan.start+now-due}:result.plan;
+  return {...state,plan,chat:[...state.chat,{role:'mary',text:result.text}]};
+ }
+ const next=applyAction(state,action);
+ if(action.type==='viewer'||action.type==='simulatePix')return {...next,plan:null};
+ if(action.type!=='chat')return next;
+ const q=norm(action.message.trim());
+ const vessel=vessels.find(v=>v.id===next.subject);
+ const slot=next.lastSlot;
+ const detail=slot?slot.date+' às '+slot.slot:vessel?.name;
+ const requested=next.subject!==state.subject||(slot&&slot!==state.lastSlot)||/^(solicitar descida|quero uma descida|pix|pagar via pix|ver minhas pendencias|jet ski|quais passeios)/.test(q);
+ const plan=requested&&next.subject&&!/(paguei|comprovante|ja fiz o pix)/.test(q)
+  ?startReminders(vessel?'boats':next.subject,now,detail):null;
+ return {...next,plan};
+}
+function applyAction(state,action){
  let s=state;
  if(action.type==='simulatePix'){
   const {code,total}=demoBalance(s);
@@ -55,8 +77,10 @@ export function demoAction(state,action){
   const message=action.message.trim();if(!message||message.length>500)throw Error('Digite uma mensagem de até 500 caracteres.');
   const q=norm(message);let subject=s.subject,answer;const v=vessels.find(v=>q.includes(norm(v.name))||v.id==='v3'&&q.includes('perola'));
   const respond=(reply,next=s,topic=null,slot=null)=>({...next,subject:topic,lastSlot:slot,chat:[...s.chat,{role:'user',text:message},{role:'mary',text:reply}]});
+  if(/^(cancelar|parar|pare|nao|nao quero mais|depois|agora nao|obrigad[oa]|nao precisa|sem lembretes)[.! ,]*$/.test(q))return respond(s.subject==='launch-menu'?'Tudo bem! Não registrei nenhuma descida.':'Tudo bem! Vou parar os lembretes por aqui. Quando quiser, é só me chamar.');
+  const acceptsPix=s.subject==='pix-offer'&&/^(sim|quero|continuar)[.! ]*$/.test(q);
   const {items,total}=demoBalance(s);
-  const pix=/\bpix\b/.test(q)&&!/\b(paguei|pago|pagamento feito|comprovante|confirmado|recebido)\b/.test(q)&&(/^(pix|codigo pix|pix copia e cola|pagar (via |com |no |por )?pix)[.!? ]*$/.test(q)||/\b(gerar|ger[ea]|enviar|envie|manda|mande|quero|solicitar|codigo|copia e cola|pendencias|debitos)\b/.test(q));
+  const pix=acceptsPix||/\bpix\b/.test(q)&&!/\b(paguei|pago|pagamento feito|comprovante|confirmado|recebido)\b/.test(q)&&(/^(pix|codigo pix|pix copia e cola|pagar (via |com |no |por )?pix)[.!? ]*$/.test(q)||/\b(gerar|ger[ea]|enviar|envie|manda|mande|quero|solicitar|codigo|copia e cola|pendencias|debitos)\b/.test(q));
   if(/\b(paguei|comprovante|ja fiz o pix)\b/.test(q))return respond('A baixa depende da confirmação do pagamento. Uma mensagem ou um comprovante não altera o saldo.',s,s.subject);
   if(pix||/^(ver |consultar |detalhar )?(minhas )?(pendencias|debitos)[?!]*$/.test(q)){
    if(!total)return respond('Tudo em dia! 😊 Não encontrei pendências no seu cadastro. Nenhum Pix foi gerado.');
@@ -93,7 +117,7 @@ export function demoAction(state,action){
    return respond('Horário atualizado. Aprovação humana ainda necessária.',updated);
   }
   const choosing=s.subject==='launch-menu';
-  if(choosing&&q==='cancelar')return respond('Tudo bem! Não registrei nenhuma descida.');
+  if(choosing&&/^(sim|continuar|quero)[.! ]*$/.test(q))return respond('Claro! Escolha a embarcação na lista abaixo.',s,'launch-menu');
   if(/^(?:solicitar descida|quero (?:uma )?descida|(?:pode |quero )?descer(?: (?:meu|minha|o|a) (?:jet(?: ski)?|embarcacao|barco|lancha))?)[?!.]*$/.test(command)||(choosing&&/^\d+$/.test(q))){
    const owned=s.fleet.filter(x=>x.owner===s.viewer);
    if(!owned.length)return respond('Não encontrei embarcações no seu cadastro. A equipe pode conferir o vínculo com você.');

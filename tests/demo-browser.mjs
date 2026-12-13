@@ -121,6 +121,11 @@ try {
     await menu.waitFor();
     assert.equal(await menu.getByRole("button").count(),3);
     await check("vessel-menu");
+    for (const minute of [5,20,60]) {
+      await click("Simular " + minute + " min sem resposta");
+      assert.match(await last.innerText(), /descida/);
+    }
+    assert.equal(await page.getByText(/min sem resposta/).count(),0);
     await menu.getByText("Viva a Vida").click();
     await page.getByText(/Descida solicitada. Tarefa/).waitFor();
     await page.getByLabel("Simular cliente").selectOption("c2");

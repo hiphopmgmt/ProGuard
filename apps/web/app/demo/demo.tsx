@@ -22,6 +22,7 @@ import {
   money,
   type DemoAction,
 } from "./demo-domain.mjs";
+import { nextReminder } from "../../lib/mary-reminders.mjs";
 const sections = [
   { key: "overview", label: "Visão geral", icon: LayoutDashboard },
   { key: "crm", label: "Clientes", icon: Users },
@@ -75,6 +76,17 @@ export default function Demo() {
     if (tab === "mary" && state.subject === "launch-menu")
       document.querySelector(".pd-launch")?.scrollIntoView({ block: "center" });
   }, [state.chat, tab, state.subject]);
+  useEffect(() => {
+    const plan = state.plan;
+    if (!plan) return;
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setState(current => current.plan === plan
+        ? demoAction(current, { type: "reminder" }, now)
+        : current);
+    }, Math.max(0, nextReminder(plan).at - Date.now()) + 10);
+    return () => window.clearTimeout(timer);
+  }, [state.plan]);
   function run(action: DemoAction) {
     try {
       setCopyStatus("");
@@ -93,6 +105,7 @@ export default function Demo() {
         chat: "",
         viewer: "",
         simulatePix: "",
+        reminder: "",
       };
       setFeedback(labels[action.type]);
       return true;
@@ -667,6 +680,13 @@ export default function Demo() {
                   </div>
                 ))}
               </div>
+              {state.plan && (
+                <div className="pd-suggestions">
+                  <button onClick={() => run({ type: "reminder", preview: true })}>
+                    Simular {nextReminder(state.plan).minute} min sem resposta
+                  </button>
+                </div>
+              )}
               {state.subject === "launch-menu" && (
                 <div
                   className="pd-suggestions pd-launch"
