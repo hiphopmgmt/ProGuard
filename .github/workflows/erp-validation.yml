@@ -1,7 +1,7 @@
 name: ERP validation
 on:
   push:
-    branches: [develop]
+    branches: [develop, codex/proguard-functional-demo]
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
