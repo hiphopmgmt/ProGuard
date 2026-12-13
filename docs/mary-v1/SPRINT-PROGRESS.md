@@ -33,3 +33,7 @@ and next action. Keep external acceptance separate from implementation.
 | M03 | Open | Prepare actor and department access matrix |
 | M04 | Partial | Rehearse migration replay and restore on disposable DB |
 | M05–M25 | Open | Follow dependencies and evidence requirements in MEGA-SPRINT.md |
+
+### Execution · first checkpoint
+
+M01 source inventory and traceability recorded in [SPRINT-SCOPE.md](SPRINT-SCOPE.md). Original archives remain absent. M02 baseline f5d2829 passed combined 283 tests, two clean builds, two type checks and four Chromium sizes including blocked egress and explicit reset. Next verify authenticated staff paths against a throwaway database. The M01–M25 table above describes the entry state.

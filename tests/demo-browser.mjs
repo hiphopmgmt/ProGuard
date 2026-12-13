@@ -6,12 +6,23 @@ try {
     const page = await browser.newPage({
       viewport: { width, height: 850 },
       locale: "pt-BR",
+      serviceWorkers: "block",
     });
     page.setDefaultTimeout(3500);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    page.on("request", (r) => {
-      if (!r.url().startsWith("http://127.0.0.1:3000/")) errors.push(r.url());
+    await page.route("**/*", (route) => {
+      const request = route.request();
+      const { origin, pathname } = new URL(request.url());
+      if (request.method() === "GET" && origin === "http://127.0.0.1:3000" &&
+          (pathname === "/demo" || pathname === "/manifest.webmanifest" ||
+           pathname.startsWith("/_next/static/"))) return route.continue();
+      errors.push("Unexpected request to " + origin + pathname);
+      return route.abort();
+    });
+    await page.routeWebSocket("**/*", socket => {
+      errors.push("Unexpected websocket");
+      return socket.close();
     });
     const button = (name) =>
       page.getByRole("button", { name, exact: true }).first();
@@ -146,6 +157,13 @@ try {
     await page.getByText(/Pagamento simulado de/).waitFor();
     await click("Financeiro");
     await page.getByText(/2\.900,00/).waitFor();
+    page.once("dialog", dialog => dialog.accept());
+    await click("Reiniciar dados demonstrativos");
+    await page.getByText(/1\.950,00/).waitFor();
+    await page.getByText(/Nenhuma atividade/).waitFor();
+    await click("Falar com Mary");
+    assert.equal(await page.getByLabel("Simular cliente").inputValue(), "c1");
+    assert.equal(await page.locator(".pd-bubble").count(), 1);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(width, "OK");
