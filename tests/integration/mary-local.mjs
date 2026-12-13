@@ -46,7 +46,7 @@ const load = async (id) =>
   (await db.query("select proguard_private.read_mary_context($1) as ctx", [id]))
     .rows[0].ctx?.intent;
 await save(a, "tasks");
-await db.exec(read("20261213000100_mary_chat_scope"));
+await db.exec(read("20261213221225_mary_chat_scope"));
 await save(b, "bookings");
 assert.equal(await load(a), "tasks");
 assert.equal(await load(b), "bookings");
@@ -77,8 +77,8 @@ create table proguard_private.audit_events(actor_id uuid,entity_id uuid,entity_t
 create table proguard_private.mary_media_jobs(id uuid default gen_random_uuid(),actor_id uuid,inbox_id uuid,operation text,digest text,byte_count integer);
 create function proguard_private.consume_mary_request() returns boolean language sql as $$select true$$;
 create function proguard_private.reserve_mary_model_call(integer) returns boolean language sql as $$select true$$;`);
-await db.exec(read("20261213000200_mary_video_review"));
-await db.exec(read("20261213000300_mary_reschedule_review"));
+await db.exec(read("20261213221228_mary_video_review"));
+await db.exec(read("20261213221230_mary_reschedule_review"));
 const review = (version) =>
   db.query(
     "select public.mary_reschedule_review($1,$2,now()+interval '3 days',$3) as id",
@@ -104,7 +104,7 @@ await assert.rejects(job("vision"));
 await db.exec(`create table public.memberships(user_id uuid,role text,department_id uuid,active boolean);
 insert into public.memberships values ('${a}','operator','${a}',true),('${b}','operator','${b}',true);
 set test.actor='${a}';`);
-await db.exec(read("20261213000400_mary_durable_chats"));
+await db.exec(read("20261213221233_mary_durable_chats"));
 async function history(
   action,
   id = null,
