@@ -4,3 +4,18 @@ Branch: codex/proguard-functional-demo. Base candidate 50295e187cc792ac21ef195f8
 
 ## Codex task
 Read AGENTS.md, docs/ERP-FIRST.md and this document. Continue from this branch. Preserve the full ERP and all candidate work; do not merge into develop or change production. Polish /demo into a presentation-ready experience using existing Geist/navy/gold identity. Exercise complete journeys: CRM -> booking with 5 one-hour jet skis -> explicit human approval -> no upfront charge; fleet launch -> task -> simulated multi-recipient notice -> return; finance record -> dashboard -> local Mary query; Mary contextual price follow-up/reset. Improve mobile/desktop, empty/error/loading states, accessibility, keyboard navigation, visual polish, navigation and screenshot verification. Add tests for all interactions; run pnpm test, web/API build and browser smoke test if supported. Document exactly what is real vs simulated. Do not expose or use production credentials, send real WhatsApp or charge payments. Keep demo isolated and clearly labeled; no auth bypass outside the exact demo route. Keep all production functionality on its own branch. Do not trigger external paid API calls or deployment without authorization; preview only within existing approved quotas, and report if blocked. Commit changes, provide exact commit SHA and verified preview URL if available. No unsupported claims of completion.
+
+## Demo acceptance and reproduction
+
+The UI runs the local reducer in apps/web/app/demo. Only the reference tariffs come from the candidate's commercial rules. Names, balances, hours, availability, vessel stages, tasks and notices are illustrative. Use fictitious inputs. Reload or confirm Reiniciar to discard the session. No database, authentication, payment, delivery, live AI or real inventory is involved. Production proxy and ERP routes are unchanged.
+
+| Journey | Observable outcome | Coverage |
+| --- | --- | --- |
+| Clientes → Reservar | The selected customer carries over. Five one-hour requests occupy five units per slot. A sixth fails. Cancel releases capacity. Aprovar is a manual local action, with no ledger entry or charge. | functional-demo.test.mjs and demo-browser.mjs |
+| Embarcações → Tarefas → Notificações | Launch creates a separate task. Each stage produces one shared simulated notice naming manager and operator. Read status is local. Return ends the cycle. | Both suites |
+| Financeiro → Visão geral → Mary | Income and expense change the session balance. Mary reads the current value on request. | Both suites |
+| Mary → Valores? → Outro assunto | Keyword rules retain vessel or jet ski context. Changing topic clears the subject while preserving chat history. | Both suites |
+
+Run pnpm test, node --test apps/web/tests/*.test.mjs and the API and web builds per the validation workflow. Keep MARY_OPENAI_BUILD_PROBE=false and use no provider credentials. After the web build, run python3 apps/web/scripts/preview-demo.py on an isolated host with private port 3000. It serves /demo, the web manifest and static build assets only. No Next or API process is required.
+
+For browser checks, copy tests/demo-browser.mjs to a temporary directory with playwright 1.66.0 installed. From there run CHROMIUM=/usr/bin/chromium node demo-browser.mjs. The script targets loopback, asserts the journeys at 1440, 390, 768 and 320 CSS pixels, checks for page errors and off-origin requests, and writes overview, booking, fleet and Mary PNGs per width. This covers Chromium only. Original Discovery and starter attachments were unavailable for a separate reconciliation.
