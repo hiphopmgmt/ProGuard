@@ -4,7 +4,7 @@ import {MAX_MEDIA_BYTES,inspectMedia,mediaOperation} from './mary-media-policy.m
 import {extractNauticalReview,nauticalReviewText} from './nautical-document-review.mjs';
 import type {NauticalReview} from './nautical-document-review.mjs';
 import type {ScanResult} from '../app/ui-preview/finance-ingest';
-export const FILE_ACCEPT='.png,.jpg,.jpeg,.webp,.pdf,.xml,.txt,.wav,.mp3,.ogg,.webm,.m4a,audio/mp4,video/mp4,video/webm';
+export const FILE_ACCEPT='.png,.jpg,.jpeg,.webp,.pdf,.xml,.txt,.wav,.mp3,.ogg,.opus,.webm,.m4a,audio/mp4,video/mp4,video/webm';
 export type MediaReview={reply:string;transcript?:string;job?:string;scan?:ScanResult;nauticalReview?:NauticalReview;reviewOnly:true};
 async function submit(form:FormData){
  const r=await fetch('/api/mary/media',{method:'POST',body:form,cache:'no-store',signal:AbortSignal.timeout(55000)});
@@ -39,7 +39,7 @@ export async function reviewMaryFile(file:File,opts:{cloud:boolean;consent:boole
   ].join('\n');
   return {reply:['Leitura local · '+scan.method,summary,text?'Texto extraído (até 12.000 caracteres):\n'+text:'Não foi possível obter texto.', 'Revise a fonte original. Não comprova autenticidade ou liquidação. Nenhuma operação executada.'].filter(Boolean).join('\n\n'),scan,job:meta.job,reviewOnly:true};
  }
- if(['vision','transcription'].includes(operation)&&!opts.consent)throw Error('Autorize explicitamente o processamento externo antes de continuar.');
+ if(['vision','transcription'].includes(operation)&&!opts.consent)throw Error('Autorize explicitamente o processamento antes de continuar.');
  f.set('file',file);if(opts.consent)f.set('consent','true');
  opts.progress?.(operation==='transcription'?'Transcrevendo áudio':operation==='vision'?'Analisando imagem':'Lendo texto',30);
  const r=await submit(f);const data=await r.json();if(typeof data.reply!=='string'||data.reviewOnly!==true)throw Error('Resultado inválido.');

@@ -17,7 +17,7 @@ async function request(config,path,body,fetcher,json=false){
 const jsonBody=async r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readBounded(r.body,100000)));
 export async function transcribe(bytes,info,config,consent,fetcher=fetch){
  if(!providerReady(config,'transcription',consent)||info.kind!=='audio')throw Error('Transcription disabled');
- const form=new FormData();form.append('file',new Blob([bytes],{type:info.mime}),'audio.'+info.extension);form.append('model',config.transcriptionModel);form.append('response_format','json');
+ const form=new FormData();form.append('file',new Blob([bytes],{type:info.mime}),'audio.'+info.extension);form.append('model',config.transcriptionModel);form.append('response_format','json');form.append('language','pt');
  const res=await request(config,'audio/transcriptions',form,fetcher);return cleanOutput((await jsonBody(res)).text,12000);
 }
 export async function analyzeImage(bytes,info,config,consent,fetcher=fetch){

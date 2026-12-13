@@ -1,3 +1,4 @@
+import {localReady,transcribeLocal} from './mary-local-stt.mjs';
 import {createHash} from 'node:crypto';
 const maxBytes=8*1024*1024;
 const fail=code=>{throw Object.assign(new Error('Audio processing failed'),{code});};
@@ -13,10 +14,13 @@ const validId=s=>typeof s==='string'&&/^[0-9]{1,32}$/.test(s);
 const uuid=s=>typeof s==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
 export function audioConfigurationIssues(env){
  const issues=[];
- for(const k of ['META_WA_ACCESS_TOKEN','MARY_OPENAI_API_KEY'])if(typeof env[k]!=='string'||!env[k].trim())issues.push(k+' missing');
+ const local=env.MARY_TRANSCRIPTION_BACKEND==='local';
+ if(local&&!localReady(env))issues.push('Local transcription unavailable');
+ if(env.MARY_TRANSCRIPTION_BACKEND!==undefined&&!['local','openai'].includes(env.MARY_TRANSCRIPTION_BACKEND))issues.push('Invalid transcription backend');
+ for(const k of local?['META_WA_ACCESS_TOKEN']:['META_WA_ACCESS_TOKEN','MARY_OPENAI_API_KEY'])if(typeof env[k]!=='string'||!env[k].trim())issues.push(k+' missing');
  if(!/^v\d{1,2}\.0$/.test(env.META_GRAPH_VERSION||''))issues.push('META_GRAPH_VERSION invalid');
  if(!validId(env.META_WA_RECIPIENT_ID))issues.push('META_WA_RECIPIENT_ID invalid');
- if(env.MARY_TRANSCRIPTION_MODEL!==undefined&&!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(env.MARY_TRANSCRIPTION_MODEL))issues.push('MARY_TRANSCRIPTION_MODEL invalid');
+ if(!local&&env.MARY_TRANSCRIPTION_MODEL!==undefined&&!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(env.MARY_TRANSCRIPTION_MODEL))issues.push('MARY_TRANSCRIPTION_MODEL invalid');
  return issues;
 }
 function format(bytes,mime){
@@ -28,7 +32,7 @@ function format(bytes,mime){
  fail('format');
 }
 export async function transcribeWhatsApp(mediaId,env,fetcher=fetch){
- const token=env.META_WA_ACCESS_TOKEN,key=env.MARY_OPENAI_API_KEY,version=env.META_GRAPH_VERSION,phone=env.META_WA_RECIPIENT_ID,model=env.MARY_TRANSCRIPTION_MODEL||'gpt-transcribe';
+ const token=env.META_WA_ACCESS_TOKEN,key=env.MARY_OPENAI_API_KEY,version=env.META_GRAPH_VERSION,phone=env.META_WA_RECIPIENT_ID,model=env.MARY_TRANSCRIPTION_MODEL||'gpt-4o-mini-transcribe';
  if(audioConfigurationIssues(env).length||!validId(mediaId))fail('config');
  const auth={Authorization:'Bearer '+token.trim()};
  const meta=await json(await fetcher('https://graph.facebook.com/'+version+'/'+mediaId+'?phone_number_id='+phone,{headers:auth,redirect:'error',signal:AbortSignal.timeout(8000)}),'metadata');
@@ -41,7 +45,13 @@ export async function transcribeWhatsApp(mediaId,env,fetcher=fetch){
  if(typeof meta.sha256!=='string')fail('metadata');
  const digest=createHash('sha256').update(bytes).digest();if(meta.sha256!==digest.toString('hex')&&meta.sha256!==digest.toString('base64'))fail('download');
  const info=format(bytes,meta.mime_type);
- const body=new FormData();body.append('file',new Blob([bytes],{type:info.mime}),'voice.'+info.ext);body.append('model',model);body.append('response_format','json');
+ if(env.MARY_TRANSCRIPTION_BACKEND==='local'){
+  let transcript;
+  try{transcript=await transcribeLocal(bytes,info.mime,env)}catch(error){fail(error.code==='empty'?'empty':'transcription')}
+  if(transcript.length>4000)fail('transcription');
+  return transcript;
+ }
+ const body=new FormData();body.append('file',new Blob([bytes],{type:info.mime}),'voice.'+info.ext);body.append('model',model);body.append('response_format','json');body.append('language','pt');
  const transcription=await json(await fetcher('https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+key.trim()},body,redirect:'error',signal:AbortSignal.timeout(30000)}),'transcription');
  const value=typeof transcription.text==='string'?transcription.text.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim():'';
  if(!value||value.length>4000)fail('empty');
@@ -50,8 +60,9 @@ export async function transcribeWhatsApp(mediaId,env,fetcher=fetch){
 export async function runAudioInbox(db,env,fetcher=fetch){
  if(env.MARY_WHATSAPP_AUDIO_ENABLED!=='true')return {submitted:0,failed:0,disabled:true};
  if(audioConfigurationIssues(env).length)return {submitted:0,failed:0,unavailable:true,reason:'config'};
- const {data,error}=await db.rpc('mary_audio_claim',{p_limit:2});
- if(error||!Array.isArray(data)||data.length>2||data.some(j=>!j||!uuid(j.inbox_id)||!uuid(j.lease)||!validId(j.media_id))||new Set(data.map(j=>j.inbox_id)).size!==data.length)throw Error('Audio queue claim failed');
+ const limit=env.MARY_TRANSCRIPTION_BACKEND==='local'?1:2;
+ const {data,error}=await db.rpc('mary_audio_claim',{p_limit:limit});
+ if(error||!Array.isArray(data)||data.length>limit||data.some(j=>!j||!uuid(j.inbox_id)||!uuid(j.lease)||!validId(j.media_id))||new Set(data.map(j=>j.inbox_id)).size!==data.length)throw Error('Audio queue claim failed');
  const outcomes=await Promise.all(data.map(async job=>{
   let text=null,code=null;
   try{text=await transcribeWhatsApp(job.media_id,env,fetcher);}catch(e){code=['metadata','download','format','transcription','empty','timeout','blocked','config'].includes(e?.code)?e.code:e?.name==='TimeoutError'?'timeout':'download';}

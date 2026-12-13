@@ -29,6 +29,7 @@ const specs={
  txt:['text/plain','text',b=>{try{decodeText(b);return true}catch{return false}}],
  wav:['audio/wav','audio',b=>ascii(b,0,4)==='RIFF'&&ascii(b,8,4)==='WAVE'],
  mp3:['audio/mpeg','audio',b=>ascii(b,0,3)==='ID3'||(b[0]===255&&(b[1]&224)===224)],
+ opus:['audio/ogg','audio',b=>ascii(b,0,4)==='OggS'],
  ogg:['audio/ogg','audio',b=>ascii(b,0,4)==='OggS'],
  webm:['audio/webm','audio',b=>eq(b,0,[26,69,223,163])],
  m4a:['audio/mp4','audio',b=>ascii(b,4,4)==='ftyp'],
@@ -45,7 +46,7 @@ export function inspectMedia(bytes,name,declaredType=''){
  const ext=name.toLowerCase().split('.').pop();const spec=Object.hasOwn(specs,ext)?specs[ext]:null;
  if(!spec||!spec[2](bytes))throw Error('Formato ou assinatura de arquivo inválida.');
  const [mime,kind]=spec;const declared=declaredType.toLowerCase().split(';')[0].trim();
- const aliases=mime==='audio/wav'?['audio/x-wav','audio/wave']:mime==='audio/mp4'?['audio/x-m4a','audio/m4a']:mime==='application/xml'?['text/xml']:mime==='audio/mpeg'?['audio/mp3']:[];
+ const aliases=mime==='audio/ogg'?['application/ogg','audio/opus']:mime==='audio/wav'?['audio/x-wav','audio/wave']:mime==='audio/mp4'?['audio/x-m4a','audio/m4a']:mime==='application/xml'?['text/xml']:mime==='audio/mpeg'?['audio/mp3']:[];
  // Video containers are accepted only when explicitly provided as audio, not as video.
  if(declared&&declared!=='application/octet-stream'&&declared!==mime&&!aliases.includes(declared))throw Error('Tipo de arquivo incompatível.');
  if((ext==='mp4'||ext==='webm')&&!declared.startsWith('audio/'))throw Error('Selecione um arquivo de áudio, não vídeo.');

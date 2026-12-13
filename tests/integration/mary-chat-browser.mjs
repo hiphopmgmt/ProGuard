@@ -20,14 +20,28 @@ createRoot(document.getElementById('root')).render(<ChatConversation conversatio
 });
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+const browser = await chromium.launch({
+  args: [
+    "--use-fake-device-for-media-stream",
+    "--use-fake-ui-for-media-stream",
+  ],
+  executablePath: process.env.CHROMIUM,
+});
 try {
   const p = await browser.newPage();
   p.setDefaultTimeout(3000);
   const calls = [];
+  let mediaCalls = 0;
+  const transcript = "reserva ".repeat(300) + "fim";
   const histories = new Map();
   const order = [];
   await p.route("**/*", (r) => {
+    if (r.request().url() === "http://localhost/api/mary/media") {
+      mediaCalls++;
+      return r.fulfill({
+        json: { reviewOnly: true, reply: transcript, transcript },
+      });
+    }
     if (r.request().url() === "http://localhost/api/mary/history") {
       const { thread, action } = r.request().postDataJSON();
       if (action === "list")
@@ -50,14 +64,12 @@ try {
       if (!histories.has(thread)) histories.set(thread, []);
       if (order.includes(thread)) order.splice(order.indexOf(thread), 1);
       order.unshift(thread);
-      histories
-        .get(thread)
-        .push({
-          seq: calls.length,
-          question: message,
-          answer: "Resposta " + calls.length,
-          created_at: new Date().toISOString(),
-        });
+      histories.get(thread).push({
+        seq: calls.length,
+        question: message,
+        answer: "Resposta " + calls.length,
+        created_at: new Date().toISOString(),
+      });
       return r.fulfill({
         json: { saved: true, reply: "Resposta " + calls.length },
       });
@@ -101,6 +113,54 @@ try {
   await p.addScriptTag({ content: bundle.outputFiles[0].text });
   await p.getByText("Resposta 4", { exact: true }).waitFor();
   assert.equal(await p.locator("select option").count(), 1);
+  const upload = p.locator('input[type=file][accept*=".wav"]');
+  const wav = execFileSync("ffmpeg", [
+    "-v",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "sine=frequency=440:duration=1",
+    "-f",
+    "wav",
+    "pipe:1",
+  ]);
+  await upload.setInputFiles({
+    name: "teste.wav",
+    mimeType: "audio/wav",
+    buffer: wav,
+  });
+  const transcribe = p.getByLabel("Transcrever áudio", { exact: true });
+  await transcribe.click();
+  await p
+    .getByText("Autorize o processamento deste arquivo antes de enviar.")
+    .waitFor();
+  assert.equal(mediaCalls, 0);
+  await p.getByRole("checkbox", { name: /Autorizo transcrever/ }).check();
+  await transcribe.click();
+  await p.getByText("Revisar parte 2 de 2").click();
+  assert.equal(mediaCalls, 1);
+  assert.equal(calls.length, 4);
+  assert.match(
+    await p.getByLabel("Mensagem", { exact: true }).inputValue(),
+    /fim$/,
+  );
+  await p.getByLabel("Mensagem", { exact: true }).fill("");
+  await p.getByLabel("Adicionar arquivos").click();
+  await p.getByText("Gravar mensagem de áudio").click();
+  const stop = p.getByLabel("Parar gravação de áudio");
+  await stop.waitFor();
+  await p.waitForTimeout(900);
+  await stop.click();
+  await transcribe.waitFor();
+  const consent = p.getByRole("checkbox", { name: /Autorizo transcrever/ });
+  assert.equal(await consent.isChecked(), false);
+  await consent.check();
+  await transcribe.click();
+  await p.waitForFunction(() => document.querySelectorAll("audio").length >= 2);
+  await p.getByText("Revisar parte 1 de 2").nth(1).waitFor();
+  assert.equal(mediaCalls, 2);
+  assert.equal(calls.length, 4);
   const dir = mkdtempSync(tmpdir() + "/mary-");
   const path = dir + "/sample.webm";
   execFileSync("ffmpeg", [
@@ -128,7 +188,9 @@ try {
     return [decoded.width, decoded.height, img.type];
   }, fixture.toString("base64"));
   assert.deepEqual(result, [1536, 896, "image/jpeg"]);
-  console.log("Staff chat isolation and frame sampling OK");
+  console.log(
+    "Staff chat isolation, audio review, microphone and frame sampling OK",
+  );
 } finally {
   await browser.close();
 }
