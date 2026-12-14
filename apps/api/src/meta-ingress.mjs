@@ -1,4 +1,5 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
+import {mediaEnvelope} from './mary-media-evidence.mjs';
 import {envelopeMetadata} from './mary-policy.mjs';
 const hash=v=>createHash('sha256').update(v).digest();
 export function validChallenge(mode,token,challenge,expected){
@@ -6,7 +7,7 @@ export function validChallenge(mode,token,challenge,expected){
 }
 const identifier=(s,max)=>{if(typeof s!=='string'||!s||s.length>max||/[\x00-\x1f]/.test(s))throw Error('Invalid provider id');return s;};
 const messageText=v=>typeof v==='string'?Array.from(v).slice(0,4000).join(''):null;
-export function parseMetaBatch(raw,signature,secret,channel,account,recipient){
+export function parseMetaBatch(raw,signature,secret,channel,account,recipient,includeMedia=false){
  const metadata=envelopeMetadata(raw,signature,secret,account);
  if(metadata.channel!==channel||typeof recipient!=='string'||!recipient)throw Error('Unexpected channel');
  const payload=JSON.parse(raw.toString('utf8'));const events=[];
@@ -17,7 +18,8 @@ export function parseMetaBatch(raw,signature,secret,channel,account,recipient){
    for(const m of value.messages||[]){
     const kind=['text','image','audio','video','document','interactive'].includes(m.type)?m.type:'other';
     const media=['image','audio','video','document'].includes(kind)?m[kind]?.id:null;
-    events.push({event_id:identifier(m.id,255),sender_ref:identifier(m.from,128),kind,text:kind==='text'?messageText(m.text?.body):null,media_ref:media==null?null:identifier(media,255)});
+    const review=includeMedia===true?mediaEnvelope(m):null;
+    events.push({...(review?{review}:{}),event_id:identifier(m.id,255),sender_ref:identifier(m.from,128),kind,text:kind==='text'?messageText(m.text?.body):null,media_ref:media==null?null:identifier(media,255)});
    }
   }
  }else if(channel==='instagram'){

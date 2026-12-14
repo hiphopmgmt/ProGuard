@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {audioConfigurationIssues,transcribeWhatsApp,runAudioInbox} from '../apps/api/src/mary-whatsapp-audio.mjs';
 import {runtimePlan} from '../apps/api/src/runtime-policy.mjs';
 
-const env={MARY_WHATSAPP_AUDIO_ENABLED:'true',META_WA_ACCESS_TOKEN:'fixture-meta',MARY_OPENAI_API_KEY:'fixture-openai',META_GRAPH_VERSION:'v23.0',META_WA_RECIPIENT_ID:'12345',MARY_TRANSCRIPTION_MODEL:'test-stt'};
+const env={MARY_WHATSAPP_AUDIO_ENABLED:'true',MARY_WHATSAPP_AUDIO_EXTERNAL_APPROVED:'true',MARY_TRANSCRIPTION_BACKEND:'openai',META_WA_ACCESS_TOKEN:'fixture-meta',MARY_OPENAI_API_KEY:'fixture-openai',META_GRAPH_VERSION:'v23.0',META_WA_RECIPIENT_ID:'12345',MARY_TRANSCRIPTION_MODEL:'test-stt'};
 const bytes=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(20,1)]);
 const meta={id:'123',url:'https://lookaside.fbsbx.com/media/fixture',file_size:bytes.length,mime_type:'audio/ogg',sha256:createHash('sha256').update(bytes).digest('hex'),messaging_product:'whatsapp'};
 const a={inbox_id:'7d4d4272-a44d-48b3-a465-ef66080bf71b',lease:'d16c1a38-cf0d-4b30-9fb5-1d5a6b3a6c7d',media_id:'123'};

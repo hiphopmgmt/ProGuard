@@ -18,11 +18,12 @@ export class MetaIngressController{
  }
  @Post(':channel') @HttpCode(200) async receive(@Param('channel') channel:string,@Headers('x-hub-signature-256') signature:string,@Req() req:{rawBody?:Buffer}){
   const c=config(channel);if(!req.rawBody)throw new BadRequestException('Raw body required');
-  let batch;try{batch=parseCommunication(req.rawBody,signature,c.secret,channel,c.account,c.recipient)}catch{throw new ForbiddenException('Invalid webhook');}
+  const media=channel==='whatsapp'&&process.env.MARY_WHATSAPP_MEDIA_ENABLED==='true'&&process.env.MARY_MULTIMODAL_PRIVACY_APPROVED==='true';
+  let batch;try{batch=parseCommunication(req.rawBody,signature,c.secret,channel,c.account,c.recipient,media)}catch{throw new ForbiddenException('Invalid webhook');}
   if(!batch.events.length&&!batch.receipts.length)return {received:true};
   // Dedicated server-side key; never used by staff request path or sent to browsers.
   const db=createClient(c.url,c.key,{auth:{persistSession:false,autoRefreshToken:false}});
-  const {error}=await db.rpc('receive_meta_communication',{p_channel:channel,p_account:c.account,p_recipient:c.recipient,p_hash:batch.bodySha256,p_events:batch.events,p_receipts:batch.receipts});
+  const {error}=await db.rpc(media&&batch.events.some(e=>e.review)?'receive_mary_review_media':'receive_meta_communication',{p_channel:channel,p_account:c.account,p_recipient:c.recipient,p_hash:batch.bodySha256,p_events:batch.events,p_receipts:batch.receipts});
   if(error)throw new ServiceUnavailableException('Ingress persistence failed');
   return {received:true};
  }

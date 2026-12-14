@@ -29,7 +29,17 @@ export async function centerAction(input:CenterRequest):Promise<CenterResult>{
    }
    if(input.thread && data.detail?.id!==input.thread)
      return {data:null,problem:'A conversa não está disponível nesta página ou no seu departamento.'};
-   return {data:data as Snapshot,problem};
+   const snapshot=data as Snapshot;
+   const thread=snapshot.detail?.id;
+   if(!thread)return {data:snapshot,problem};
+   const [launch,media]=await Promise.all([
+     db.rpc('mary_launch_notes',{p_thread:thread}),
+     db.rpc('mary_media_read',{p_thread:thread}),
+   ]);
+   return {data:snapshot,problem,
+     launchNote:!launch.error&&typeof launch.data?.reply==='string'?launch.data.reply:undefined,
+     mediaReviews:!media.error&&Array.isArray(media.data)
+       ?media.data.filter(r=>typeof r?.summary==='string'&&typeof r.clarification==='string'):undefined};
  }catch{
    return {data:null,problem:'Não foi possível confirmar a comunicação com o ERP. Atualize a central para consultar o estado atual.'};
  }

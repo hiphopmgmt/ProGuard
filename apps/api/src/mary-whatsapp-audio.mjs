@@ -16,7 +16,8 @@ export function audioConfigurationIssues(env){
  const issues=[];
  const local=env.MARY_TRANSCRIPTION_BACKEND==='local';
  if(local&&!localReady(env))issues.push('Local transcription unavailable');
- if(env.MARY_TRANSCRIPTION_BACKEND!==undefined&&!['local','openai'].includes(env.MARY_TRANSCRIPTION_BACKEND))issues.push('Invalid transcription backend');
+ if(!['local','openai'].includes(env.MARY_TRANSCRIPTION_BACKEND))issues.push('Invalid transcription backend');
+ if(!local&&env.MARY_WHATSAPP_AUDIO_EXTERNAL_APPROVED!=='true')issues.push('External transcription approval missing');
  for(const k of local?['META_WA_ACCESS_TOKEN']:['META_WA_ACCESS_TOKEN','MARY_OPENAI_API_KEY'])if(typeof env[k]!=='string'||!env[k].trim())issues.push(k+' missing');
  if(!/^v\d{1,2}\.0$/.test(env.META_GRAPH_VERSION||''))issues.push('META_GRAPH_VERSION invalid');
  if(!validId(env.META_WA_RECIPIENT_ID))issues.push('META_WA_RECIPIENT_ID invalid');

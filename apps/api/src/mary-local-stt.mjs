@@ -1,8 +1,5 @@
 // Server-only, explicitly selected CPU backend. No shell or remote fallback. FFmpeg uses a transient seek cache for MP4.
-import { execFile } from "node:child_process";
-import { accessSync, constants, statSync } from "node:fs";
-import { isAbsolute } from "node:path";
-
+import { hostFile, pipe, mediaError } from "./mary-media-native.mjs";
 const demuxers = new Map([
   ["audio/ogg", "ogg"],
   ["audio/webm", "matroska"],
@@ -14,39 +11,8 @@ const bytesPerSecond = 32000;
 const maximum = 120 * bytesPerSecond;
 let busy = false;
 export function localReady(env) {
-  if (env.MARY_TRANSCRIPTION_BACKEND !== "local") return false;
-  try {
-    for (const [path, permission] of [
-      [env.MARY_FFMPEG_BIN, constants.X_OK],
-      [env.MARY_WHISPER_BIN, constants.X_OK],
-      [env.MARY_WHISPER_MODEL, constants.R_OK],
-    ]) {
-      if (!path || !isAbsolute(path) || !statSync(path).isFile()) return false;
-      accessSync(path, permission);
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-function pipe(binary, args, input, timeout, maxBuffer) {
-  return new Promise((resolve, reject) => {
-    const child = execFile(
-      binary,
-      args,
-      {
-        timeout,
-        maxBuffer,
-        encoding: "buffer",
-        killSignal: "SIGKILL",
-        env: { LANG: "C", OMP_NUM_THREADS: "2" },
-      },
-      (error, out) =>
-        error ? reject(Error("Audio processing failed")) : resolve(out),
-    );
-    child.stdin.on("error", () => child.kill("SIGKILL"));
-    child.stdin.end(input);
-  });
+  return env.MARY_TRANSCRIPTION_BACKEND === "local" && hostFile(env.MARY_FFMPEG_BIN)
+    && hostFile(env.MARY_WHISPER_BIN) && hostFile(env.MARY_WHISPER_MODEL, false);
 }
 function wave(pcm) {
   const header = Buffer.alloc(44);
@@ -64,7 +30,29 @@ function wave(pcm) {
   header.writeUInt32LE(pcm.length, 40);
   return Buffer.concat([header, pcm]);
 }
+// Parse the pinned whisper.cpp --print-confidence output without writing JSON sidecars.
+// Mark an uncertain phrase for review if a word token has probability below 0.33.
+export function reviewTranscript(output) {
+  const tokens = [...output.matchAll(/\x1b\[([247])m(.*?)\x1b\[0m/gu)];
+  const lowConfidence = !tokens.length || tokens.some(([, style, value])=>style==="7" && /[\p{L}\p{N}]/u.test(value));
+  const text = output
+    .replace(/\x1b\[\d+m/g, "")
+    .replace(/^\s*\[\d+:\d\d:\d\d\.\d{3} --> \d+:\d\d:\d\d\.\d{3}\]\s*/gm, " ")
+    .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g," ")
+    .replace(/\s+/g," ").trim();
+  if (!text || text.length>12000 || !/[\p{L}\d]/u.test(text) || /^\[.*\]$/.test(text)) throw mediaError("empty");
+  return { text, lowConfidence };
+}
+
 export async function transcribeLocal(bytes, mime, env) {
+  const {text, lowConfidence}=await transcribeForReview(bytes,mime,env);
+  if(lowConfidence) throw mediaError("unclear");
+  return text;
+}
+
+export async function transcribeForReview(bytes, mime, env, locale="pt-BR", maxSeconds=120) {
+  if(!["pt-BR","en","es"].includes(locale) || ![60,120].includes(maxSeconds))throw mediaError("config");
+
   const demux = demuxers.get(mime);
   if (
     !localReady(env) ||
@@ -97,7 +85,7 @@ export async function transcribeLocal(bytes, mime, env) {
         "-map",
         "0:a:0",
         "-t",
-        "121",
+        String(maxSeconds+1),
         "-ac",
         "1",
         "-ar",
@@ -110,7 +98,7 @@ export async function transcribeLocal(bytes, mime, env) {
       8000,
       maximum + bytesPerSecond + 1024,
     );
-    if (pcm.length > maximum)
+    if (pcm.length > maxSeconds * bytesPerSecond)
       throw Object.assign(Error("Audio too long"), { code: "duration" });
     let active = 0;
     for (let i = 0; i + 1 < pcm.length; i += 2)
@@ -123,7 +111,8 @@ export async function transcribeLocal(bytes, mime, env) {
         "-m",
         env.MARY_WHISPER_MODEL,
         "-l",
-        "pt",
+        locale === "pt-BR" ? "pt" : locale,
+        "--print-confidence",
         "-t",
         "2",
         "-np",
@@ -138,21 +127,7 @@ export async function transcribeLocal(bytes, mime, env) {
       35000,
       65536,
     );
-    const text = out
-      .toString("utf8")
-      // Keep timestamp decoding active so repeated segments aren't collapsed.
-      .replace(/^\s*\[\d+:\d\d:\d\d\.\d{3} --> \d+:\d\d:\d\d\.\d{3}\]\s*/gm, " ")
-      .replace(/[\u0000-\u001f\u007f]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (
-      !text ||
-      text.length > 12000 ||
-      !/[\p{L}\d]/u.test(text) ||
-      /^\[.*\]$/.test(text)
-    )
-      throw Object.assign(Error("Empty transcript"), { code: "empty" });
-    return text;
+    return reviewTranscript(out.toString('utf8'));
   } finally {
     busy = false;
   }

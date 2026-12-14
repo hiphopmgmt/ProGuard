@@ -37,7 +37,11 @@ and next action. Keep external acceptance separate from implementation.
 | M07 | Local accepted | Validate identity and consent with an approved channel before activation |
 | M08 | Local accepted | Exercise the staff workflow with approved users during staging acceptance |
 | M09 | Local accepted | Wire scheduled dispatch and test provider operations in Sprint 03 |
-| M10–M25 | Open | Carry forward existing work without treating it as accepted |
+| M10 | Local accepted | Verify the signed webhook, delivery receipts and recovery with an authorized test account |
+| M11 | Local accepted | Extend the verified launch intake to reviewed operations during Sprint 04 |
+| M12 | Local accepted | Verify deployment of local decoders and the media notice before a controlled channel test |
+| M13 | Local accepted | Verify provider timing and add financial reminders after Pix integration |
+| M14–M25 | Open | Carry forward existing work without treating it as accepted |
 
 ### Execution · first checkpoint
 
@@ -92,3 +96,22 @@ Migrations 20261214040000 and 20261214040100 supply the database contracts
 needed by the center. Durable scheduling and provider dispatch remain part
 of Sprint 03. Synthetic fixtures did not issue a provider request, payment
 or remote migration.
+
+### Sprint 03 acceptance · 2026-12-14
+
+| Item | Local evidence |
+|---|---|
+| M10 | Signed Meta intake, account-scoped deduplication, delivery receipts and transport failures were exercised using synthetic events, PostgreSQL and HTTP doubles. An ambiguous send preserves its recorded attempt and requires review. |
+| M11 | The real inbound processor consumed a launch request, date, initial time, fuel preference and corrected time. The staff inbox shows the single evolving draft. Explicit cancellation removed the draft without creating an operation. |
+| M12 | Existing local audio transcription and the new consent-bound review queue cover local image OCR, video frames and speech, PDF extraction and minimized location/contact metadata. Native decoders ran against synthetic PNG, PDF and MP4 fixtures. Review text remains staff evidence. Opt-in media capture requires the WhatsApp personalization notice version mary-media-review-v1, with consent dated before the message. The worker prunes expired rows and revocation removes current review details. |
+| M13 | PostgreSQL schedules 5, 20 and 60 minutes from a verified delivered prompt. Tests covered restart, concurrent claims, reply cancellation, takeover, short launch expiry and skipped missed intervals. The worker rechecks eligibility before reserving a single attempt. Reminders start with approved launch and tour questions and require the separate MARY_REMINDER_DELIVERY_ENABLED flag. Financial prompts wait for the Sprint 04 charge lifecycle. |
+
+Replay with PG_BIN set to a local PostgreSQL 17 installation. Run
+tests/integration/sprint-03.mjs, tests/integration/launch-fragments.sql and
+tests/integration/mary-center.sql using the disposable harness documented in
+data-rehearsal.md. The local snapshot replayed 96 migrations. The web and API
+builds and the authenticated ERP browser regression passed. The Meta provider,
+deployed workers and scheduled timing in production still require an approved
+test account and external acceptance. A reply cannot retract an attempt the
+provider already received. Once an attempt is reserved, an interrupted worker
+holds a lost result for reconciliation instead of sending again.

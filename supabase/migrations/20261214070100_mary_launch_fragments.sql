@@ -1,5 +1,16 @@
 -- Maintain one short-lived staff suggestion. Never authorize a purchase or move a vessel.
 begin;
+create or replace function proguard_private.mary_operational_intent(p_text text) returns text language sql immutable set search_path='' as $$
+select case
+ when coalesce(p_text,'')~'\m(abastecer|abastecimento|abastecem|abastece|reabastecer|reabastecimento|posto de combustivel|posto nautico)\M' or coalesce(p_text,'')~'\m(gasolina|combustivel|diesel)\M' and coalesce(p_text,'')~'\m(minha|meu|nossa|nosso|vendem|venda|comprar|fornecem|colocar)\M' then 'fuel'
+ when coalesce(p_text,'')~'\m(habilitacao|habilitar|carteira nautica|tirar arrais|tirar motonauta|curso de arrais|curso de motonauta)\M' and coalesce(p_text,'')!~'\m(precisa|preciso|exige|obrigatorio|necessario|sem)\M.{0,50}\m(habilitacao|carteira)\M' then 'licensing'
+ when coalesce(p_text,'')~'\m(descer|desce|descida|colocar na agua|botar na agua|lancar na agua)\M' then 'launch'
+ when coalesce(p_text,'')~'\m(subir|subida|retirar da agua|tirar da agua|recolher)\M' then 'ascent'
+ when coalesce(p_text,'')~'\m(manutencao|revisao|consertar|reparo|lavagem|limpeza|giro motor|zeladoria|motor quebrou)\M' then 'maintenance'
+ when coalesce(p_text,'')~'\m(minha lancha|meu barco|minha embarcacao|meu jetski|meu jet ski|minha moto aquatica|meu catamara)\M' and coalesce(p_text,'')!~'\m(alugar|locar|locacao|aluguel|passeio|vender|comprar|garagem|guarderia|guardar)\M' then 'owner_support'
+ else null end
+$$;
+
 create table proguard_private.mary_launch_notes (
  thread_id uuid primary key references proguard_private.mary_threads(id),
  link_id uuid not null references proguard_private.mary_customer_links(id),
@@ -26,6 +37,9 @@ declare
  l uuid; q text; parts text[]; hh time; fresh boolean; base_day date;
 begin
  perform pg_advisory_xact_lock(hashtextextended('mary-conversation:'||new.thread_id::text,0));
+ if exists(select 1 from proguard_private.mary_inbound_drafts d where d.inbox_id=new.inbox_id) then
+  return new;
+ end if;
  select * into t from proguard_private.mary_threads where id=new.thread_id;
  select * into i from proguard_private.channel_inbox where id=new.inbox_id
   and (channel,provider_account_id,provider_recipient_id,sender_ref,department_id)=
@@ -49,14 +63,13 @@ begin
   n.thread_id:=t.id; n.inbox_id:=i.id; n.vessel_id:=c.launch_vessel; n.link_id:=l;
   n.fleet_hash:=c.launch_fingerprint; n.service_date:=c.service_date;
   n.departure_time:=null; n.return_time:=null; n.fuel:=null; n.revision:=0;
-  -- This reader is deployed independently from the later launch review migration.
-  -- Draft capture requires the verified link and deadline added by that migration.
-  if (to_jsonb(c)->>'launch_link_id')::uuid is distinct from l
-   or coalesce((to_jsonb(c)->>'launch_expires_at')::timestamptz,'-infinity')<=clock_timestamp() then
+  if to_jsonb(c)?'launch_link_id' and ((to_jsonb(c)->>'launch_link_id')::uuid is distinct from l
+   or coalesce((to_jsonb(c)->>'launch_expires_at')::timestamptz,'-infinity')<=clock_timestamp()) then
    delete from proguard_private.mary_launch_notes where thread_id=t.id;
    return new;
   end if;
-  n.expires_at:=(to_jsonb(c)->>'launch_expires_at')::timestamptz;
+  -- Before the operational launch migration this is only an intake note.
+  n.expires_at:=coalesce((to_jsonb(c)->>'launch_expires_at')::timestamptz,i.provider_event_at+interval '15 minutes');
  end if;
  if n.fleet_hash is null or n.fleet_hash is distinct from md5(proguard_private.mary_owned_fleet(t.id)::text)
     or not proguard_private.mary_vessel_access(t.id,n.vessel_id,'launch') then
@@ -83,10 +96,17 @@ begin
  insert into proguard_private.mary_launch_notes select n.*
  on conflict(thread_id) do update set (inbox_id,vessel_id,link_id,fleet_hash,service_date,departure_time,return_time,fuel,revision,event_at,expires_at)=
  (excluded.inbox_id,excluded.vessel_id,excluded.link_id,excluded.fleet_hash,excluded.service_date,excluded.departure_time,excluded.return_time,excluded.fuel,excluded.revision,excluded.event_at,excluded.expires_at);
+ if not fresh then
+  -- Recognized fragments are part of this review, not an unknown request.
+  -- The structured note stays visible to staff without an automatic reply.
+  new.intent:='customer_support';
+  new.reason:='launch_fragment_review';
+  new.draft:=null;
+ end if;
  return new;
 end; $$;
 revoke all on function proguard_private.merge_mary_launch_notes() from public,anon,authenticated,service_role;
-create trigger mary_merge_launch_notes after insert on proguard_private.mary_inbound_drafts
+create trigger mary_assemble_launch_notes before insert on proguard_private.mary_inbound_drafts
  for each row execute function proguard_private.merge_mary_launch_notes();
 
 create function proguard_private.mary_launch_notes(p_thread uuid) returns jsonb

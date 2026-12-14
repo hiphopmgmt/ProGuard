@@ -1,8 +1,8 @@
 import {parseMetaBatch} from './meta-ingress.mjs';
 const id=(v,max=255)=>typeof v==='string'&&v.length>0&&v.length<=max&&!/[\x00-\x1f]/.test(v);
 const timestamp=(v,millis=false)=>{if((typeof v!=='string'&&typeof v!=='number')||!/^\d{1,15}$/.test(String(v)))return null;const n=Number(v)*(millis?1:1000);return Number.isSafeInteger(n)&&n>=946684800000&&n<=Date.now()?new Date(n).toISOString():null;};
-export function parseCommunication(raw,signature,secret,channel,account,recipient){
- const batch=parseMetaBatch(raw,signature,secret,channel,account,recipient);
+export function parseCommunication(raw,signature,secret,channel,account,recipient,includeMedia=false){
+ const batch=parseMetaBatch(raw,signature,secret,channel,account,recipient,includeMedia);
  const payload=JSON.parse(raw.toString('utf8'));const times=new Map(),receipts=[];
  const recordTime=(id,at)=>{if(times.has(id)&&times.get(id)!==at)throw Error('Conflicting inbound timestamp');times.set(id,at);};
  const receipt=(provider,sender,status,at)=>{if(id(provider)&&id(sender,128)&&['sent','delivered','read','failed'].includes(status)&&at)receipts.push({provider_id:provider,sender_ref:sender,status,provider_at:at});};

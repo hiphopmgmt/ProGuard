@@ -99,6 +99,14 @@ export function MaryInbox({initial}:{initial:CenterResult}) {
           <button disabled={busy}>{verbs.resume}</button>
         </form>}
         <Link href={'/erp/inbox/outbound/'+detail.id}>Histórico de envios e revisão</Link>
+        {state.launchNote&&<><h3>Rascunho da descida</h3><p>{state.launchNote}</p></>}
+        {!!state.mediaReviews?.length&&<section>
+          <h3>Mídias para revisão</h3>
+          <ul>{state.mediaReviews.map((review,index)=><li key={index}>
+            <p style={{whiteSpace:'pre-wrap'}}>{review.summary}</p>
+            <p>{review.clarification}</p>
+          </li>)}</ul>
+        </section>}
         <h3>Preferências registradas</h3>
         {detail.preferences.length===0&&<p>Nenhuma preferência disponível.</p>}
         <ul>{detail.preferences.map(pref=><li key={pref.field}>{pref.field} · {pref.value}</li>)}</ul>

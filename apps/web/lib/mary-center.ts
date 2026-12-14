@@ -52,7 +52,11 @@ export type Snapshot = {
 };
 export type Decision = {verb:Verb;request:string;version:string;input:Record<string,unknown>};
 export type CenterRequest = {thread:string|null;page:number;decision?:Decision};
-export type CenterResult = {data:Snapshot|null;problem?:string};
+export type CenterResult = {
+ data:Snapshot|null;problem?:string;
+ launchNote?:string;
+ mediaReviews?:{summary:string;clarification:string}[];
+};
 export type CenterAction = (request:CenterRequest)=>Promise<CenterResult>;
 
 export function validCenterRequest(x:CenterRequest):boolean {
