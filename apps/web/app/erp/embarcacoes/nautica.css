@@ -109,3 +109,20 @@
  .nt-sheet .nt-primary,.nt-sheet .nt-secondary{min-height:44px}.nt-sheet .nt-close{min-height:44px;min-width:44px}
 }
 @media(prefers-reduced-motion:reduce){.nt-workspace *,.nt-sheet *{scroll-behavior:auto!important;transition:none!important}}
+.nt-segment button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.nt-sheet-pin{display:flex;flex-direction:column;overflow:hidden;height:min(860px,calc(100dvh - 40px))}
+.nt-sheet-pin>.nt-modal-body{flex:1;min-height:0;overflow:hidden}
+.nt-sheet-pin .nt-create-form{flex:1;min-height:0;overflow:hidden}
+.nt-sheet-pin .nt-sheet-scroll{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+.nt-sheet-pin .nt-sheet-footer{position:static;flex:none}
+.nt-dept-list{border:1px solid #e1e6eb;border-radius:10px;margin:0;padding:12px;display:grid;gap:8px}
+.nt-dept-list legend{padding:0 4px;font-size:12px;font-weight:650;color:#475569}
+.nt-dept-list p{margin:0;font-size:12px;line-height:1.45;color:#64748b;font-weight:400}
+.nt-fuel input[type=range]{width:100%;height:28px;margin:0;accent-color:#17354f;padding:0}
+.nt-fuel span{font-size:12px;font-weight:650;color:#17354f}
+.nt-file-row span{display:inline-flex;align-items:center;gap:6px}
+.nt-file-row input{font-weight:400}
+@media(max-width:760px){
+ .nt-sheet-pin{height:calc(100dvh - max(12px,env(safe-area-inset-top)));max-height:calc(100dvh - max(12px,env(safe-area-inset-top)));overflow:hidden}
+ .nt-sheet input[type=range]{min-height:28px!important;height:28px}
+}
