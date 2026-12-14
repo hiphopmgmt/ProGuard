@@ -21,7 +21,11 @@ const time=(key:string,label:string,optional=false)=>f(key,label,'timestamp',{op
 const int=(key:string,label:string,min:number,max:number)=>f(key,label,'integer',{min,max});
 const money=(key:string,label:string,optional=false,min=0)=>f(key,label,'money',{min,max:1000000000000,optional});
 const choice=(key:string,label:string,choices:string[])=>f(key,label,'enum',{choices});
+const outreachFields=[id('p_opportunity','ID oportunidade'),int('p_version','versão',1,2147483647),id('p_thread','ID conversa verificada')];
 const actions:Record<string,Action>={
+ 'atualizar contato do cliente':{rpc:'mary_update_customer_contact',roles:crm,description:'Contato atualizado no cadastro do cliente.',fields:[id('p_customer','ID cliente'),txt('p_version','versão exibida em buscar cliente',40,19),txt('p_name','nome',150,2),txt('p_email','e-mail ou -',254,1,true),txt('p_phone','telefone ou -',30,1,true)]},
+ 'solicitar retorno comercial':{rpc:'request_mary_followup',roles:manager,fixed:{p_kind:'mary.commercial.followup'},description:'Retorno registrado para validação de envio. A entrega ainda não foi confirmada.',fields:outreachFields},
+ 'solicitar reativacao comercial':{rpc:'request_mary_followup',roles:manager,fixed:{p_kind:'mary.commercial.reactivation'},description:'Reativação registrada para validação de envio. A entrega ainda não foi confirmada.',fields:outreachFields},
  'criar tarefa':{rpc:'create_mary_staff_task',roles:crm,description:'Tarefa aberta, sem duplicação pela referência.',fields:[dept,txt('p_title','título',200),txt('p_description','descrição',4000),time('p_due','prazo ISO com fuso (ou -)',true)]},
  'criar ordem de servico':{rpc:'create_work_order',roles:crm,description:'Ordem de serviço aberta.',fields:[dept,txt('p_title','título',160,2),txt('p_description','descrição',3000,2),choice('p_priority','prioridade',['low','normal','high','critical']),time('p_due','prazo ISO com fuso (ou -)',true),id('p_customer','ID cliente (ou -)',true),id('p_asset','ID patrimônio (ou -)',true)]},
  'registrar contato':{rpc:'log_crm_activity',roles:crm,description:'Atividade de contato registrada; não envia mensagem.',fixed:{p_kind:'contact'},fields:[id('p_customer','ID cliente'),choice('p_channel','canal',['whatsapp','instagram','email','phone','in_person','other']),time('p_at','data/hora ISO com fuso'),txt('p_note','nota do contato',500,2)]},
@@ -217,11 +221,11 @@ export async function runMaryToolkit(message:string,db:DB,actor:string,role:Role
   }
   if(Object.hasOwn(searches,op)){
    if(fields.length!==1||fields[0].length<2||fields[0].length>160)return {reply:op+' | nome exato',status:400};
-   const s=searches[op];let query=db.from(s.table).select('id,name,department_id').eq(s.column,fields[0]).limit(10);
+   const s=searches[op];let query=db.from(s.table).select(op==='buscar cliente'?'id,name,department_id,updated_at':'id,name,department_id').eq(s.column,fields[0]).limit(10);
    if(s.extra)query=query.is(s.extra,null);
    const r=await query;if(r.error)throw Error('Search unavailable');
-   const rows=Array.isArray(r.data)?r.data:[];
-   return {reply:rows.length?rows.map(x=>String(x.name)+' — ID '+String(x.id)+' · departamento '+String(x.department_id)).join('\n')+'\n\nFonte: ERP. Até 10 correspondências exatas no seu escopo.':'Nenhuma correspondência exata no seu escopo.'};
+   const rows=Array.isArray(r.data)?r.data as {id:string;name:string;department_id:string;updated_at?:string}[]:[];
+   return {reply:rows.length?rows.map(x=>String(x.name)+' — ID '+String(x.id)+' · departamento '+String(x.department_id)+(x.updated_at?' · versão '+x.updated_at:'')).join('\n')+'\n\nFonte: ERP. Até 10 correspondências exatas no seu escopo.':'Nenhuma correspondência exata no seu escopo.'};
   }
   if(op==='listar servicos'){
    if(fields.length)return {reply:'Use listar serviços sem parâmetros.',status:400};

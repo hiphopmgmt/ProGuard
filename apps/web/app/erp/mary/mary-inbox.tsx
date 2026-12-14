@@ -3,13 +3,16 @@ import Link from 'next/link';
 import {useState, type FormEvent} from 'react';
 import {centerAction} from './actions';
 import {
-  channel, ownerLabel, person, subject, teamLabel, verbs, when, globalActions,
+  channel, ownerLabel, person, subject, teamLabel, verbs, when, globalActions, tones, previewReply, categories, hour, minute,
   type CenterResult, type Decision, type Verb,
 } from '../../../lib/mary-center';
 
 export function MaryInbox({initial}:{initial:CenterResult}) {
   const [state,setState]=useState(initial);
   const [busy,setBusy]=useState(false);
+  const [rehearsal,setRehearsal]=useState("");
+  const [preview,setPreview]=useState<ReturnType<typeof previewReply>>();
+  const [voiceMessage,setVoiceMessage]=useState('');
   const [retry,setRetry]=useState<Decision>();
   const snapshot=state.data;
   const detail=snapshot?.detail;
@@ -48,6 +51,48 @@ export function MaryInbox({initial}:{initial:CenterResult}) {
       {snapshot.role==='admin'&&<form onSubmit={event=>decide(event,snapshot.settings.paused?'unpause':'pause')}>
         <button disabled={busy}>{snapshot.settings.paused?'Retirar pausa geral':'Pausar automações'}</button>
       </form>}
+      {snapshot.role==='admin'&&<section className="panel">
+        <h2>Automações e tom</h2>
+        <form onSubmit={event=>decide(event,snapshot.settings.reminders?'reminders_off':'reminders_on')}>
+          <button disabled={busy}>{snapshot.settings.reminders?'Pausar lembretes':'Permitir lembretes'}</button>
+        </form>
+        <form onSubmit={event=>decide(event,'tone',{tone:new FormData(event.currentTarget).get('tone')})}>
+          <label>Tom da Mary <select name="tone" key={snapshot.settings.version} defaultValue={snapshot.settings.tone}>
+            {Object.entries(tones).map(([tone,label])=><option key={tone} value={tone}>{label}</option>)}
+          </select></label>
+          <button disabled={busy}>Salvar tom</button>
+        </form>
+      </section>}
+      <details className="panel">
+        <summary>Simulador de respostas</summary>
+        <form onSubmit={event=>{
+          event.preventDefault();
+          if(rehearsal.trim())setPreview(previewReply(rehearsal,snapshot.settings.tone));
+        }}>
+          <label>Mensagem fictícia <input value={rehearsal} onChange={event=>setRehearsal(event.target.value)} maxLength={500} required/></label>
+          <button>Simular</button>
+        </form>
+        {preview&&<div aria-live="polite"><p>{preview.reply}</p>
+          <button onClick={()=>{
+            const local=window.speechSynthesis?.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith(preview.locale.split('-')[0].toLowerCase()));
+            if(!local){setVoiceMessage('Nenhuma voz local está disponível para este idioma.');return;}
+            const utterance=new SpeechSynthesisUtterance(preview.reply);
+            utterance.voice=local;
+            utterance.lang=local.lang;
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(utterance);
+            setVoiceMessage('');
+          }}>Ouvir simulação</button>
+          {voiceMessage&&<p role="status">{voiceMessage}</p>}
+          <ol>{preview.reminders.map((reply,index)=><li key={reply}>{[5,20,60][index]} min · {reply}</li>)}</ol>
+        </div>}
+      </details>
+      <details className="panel">
+        <summary>Conhecimento e auditoria</summary>
+        <Link href="/erp/conhecimento">Abrir base de conhecimento</Link>
+        <ul>{snapshot.knowledge.map(item=><li key={item.id}>{item.title} · {item.status}</li>)}</ul>
+        <ol>{snapshot.trail.map((entry,index)=><li key={index}>{verbs[entry.verb]} · {when(entry.at)}</li>)}</ol>
+      </details>
       {snapshot.health&&<section className="panel">
         <h2>Saúde dos envios</h2>
         <p>{snapshot.health.queued} na fila · {snapshot.health.overdue} agendamentos atrasados · {snapshot.health.uncertain} sem confirmação</p>
@@ -99,6 +144,30 @@ export function MaryInbox({initial}:{initial:CenterResult}) {
           <button disabled={busy}>{verbs.resume}</button>
         </form>}
         <Link href={'/erp/inbox/outbound/'+detail.id}>Histórico de envios e revisão</Link>
+        {detail.subscription&&snapshot.role!=='operator'&&<details>
+          <summary>Preferências de avisos</summary>
+          {detail.subscription.configured&&detail.subscription.verified&&detail.subscription.consented&&selected?.customer&&
+          <form onSubmit={event=>{
+            const form=new FormData(event.currentTarget);
+            decide(event,'subscription',{customer:selected.customer,categories:form.getAll('category'),
+              expires:new Date(String(form.get('untilDate'))+'T23:59:59-03:00').toISOString(),
+              from:minute(String(form.get('from'))),until:minute(String(form.get('until'))),evidence:form.get('evidence')});
+          }}>
+            <fieldset><legend>Avisos permitidos pelo cliente</legend>
+             {Object.entries(categories).filter(([id])=>id!=='commercial'||detail.subscription?.marketing)
+              .map(([id,label])=><label key={id}><input type="checkbox" name="category" value={id}
+                defaultChecked={detail.subscription?.categories.some(c=>c===id)}/>{label}</label>)}
+            </fieldset>
+            <label>Início (Fortaleza) <input type="time" name="from" required defaultValue={hour(detail.subscription.open_minute??480)}/></label>
+            <label>Fim (Fortaleza) <input type="time" name="until" required defaultValue={hour(Math.min(1439,detail.subscription.close_minute??1080))}/></label>
+            <label>Validade do consentimento <input type="date" name="untilDate" required/></label>
+            <label>Referência do consentimento <input name="evidence" minLength={3} maxLength={160} required/></label>
+            <button disabled={busy}>Salvar avisos</button>
+          </form>}
+          {detail.subscription.categories.length>0&&<form onSubmit={event=>decide(event,'subscription',{categories:[]})}>
+            <button disabled={busy}>Interromper avisos desta conversa</button>
+          </form>}
+        </details>}
         {state.launchNote&&<><h3>Rascunho da descida</h3><p>{state.launchNote}</p></>}
         {!!state.mediaReviews?.length&&<section>
           <h3>Mídias para revisão</h3>
@@ -109,7 +178,20 @@ export function MaryInbox({initial}:{initial:CenterResult}) {
         </section>}
         <h3>Preferências registradas</h3>
         {detail.preferences.length===0&&<p>Nenhuma preferência disponível.</p>}
-        <ul>{detail.preferences.map(pref=><li key={pref.field}>{pref.field} · {pref.value}</li>)}</ul>
+        <ul>{detail.preferences.map(pref=><li key={pref.field}>
+          {pref.field} · {pref.value}
+          {selected?.customer&&<form onSubmit={event=>{
+            const form=new FormData(event.currentTarget);
+            decide(event,'memory',{customer:selected.customer,field:pref.field,previous:pref.confirmed_at,
+              value:form.get('remove')==='on'?null:form.get('value'),evidence:form.get('evidence'),days:Number(form.get('days'))});
+          }}>
+            <label>Preferência <input name="value" key={pref.confirmed_at} defaultValue={pref.value} maxLength={240} required/></label>
+            <label>Validade em dias <input name="days" type="number" min={1} max={365} defaultValue={30} required/></label>
+            <label>Referência <input name="evidence" minLength={3} maxLength={160} required/></label>
+            <label><input name="remove" type="checkbox"/> Remover preferência</label>
+            <button disabled={busy}>Registrar revisão</button>
+          </form>}
+        </li>)}</ul>
         <h3>Mensagens recentes</h3>
         {!detail.messages.length&&<p>Nenhuma mensagem disponível.</p>}
         <ol>{detail.messages.map(message=><li key={message.id}>

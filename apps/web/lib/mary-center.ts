@@ -1,4 +1,5 @@
 import { startReminders } from './mary-reminders.mjs';
+import { customerLocale, clarification } from './mary-language.mjs';
 
 export const roles = {admin:'Administração',manager:'Gestão',operator:'Operação'};
 export const tones = {warm:'Acolhedora', direct:'Objetiva', formal:'Formal'};
@@ -115,6 +116,8 @@ export const scenarios = [
 export function previewReply(question:string,tone:Tone) {
  const q=normalized(question);
  const handoff=/atendente|reclama|insatisfeit|socorro|urgente|emergencia|acidente|gerente|humano/.test(q);
+ const locale=customerLocale(question);
+ if(locale!=='pt-BR')return {handoff,reply:clarification(locale,handoff?'handoff':'general'),reminders:[],locale};
  const topic=/descer|descida|subida/.test(q)?'launch-menu':/pix|pendenc/.test(q)?'pix-offer':
     /jet[ -]?ski/.test(q)?'jet':/passeio|lancha|barco/.test(q)?'boats':'';
  const start=tone==='warm'?'Olá! 😊 Sou a Mary, assistente virtual. ':tone==='formal'?
@@ -123,5 +126,5 @@ export function previewReply(question:string,tone:Tone) {
   topic==='launch-menu'?'Posso conferir o seu cadastro? Preciso identificar a embarcação antes de solicitar a descida.':
   topic==='pix-offer'?'Para consultar o pagamento, preciso verificar sua identidade e os valores no financeiro.':
   topic?'Qual dia e horário você prefere para o passeio?':'Como posso ajudar?';
- return {handoff,reply:handoff?body:start+body,reminders:handoff?[]:startReminders(topic,0)?.messages??[]};
+ return {handoff,reply:handoff?body:start+body,reminders:handoff?[]:startReminders(topic,0)?.messages??[],locale};
 }

@@ -45,7 +45,12 @@ and next action. Keep external acceptance separate from implementation.
 | M15 | Local accepted | Publish real terms, tariffs, resources and approved staffing before use |
 | M16 | Local accepted | Approve the customer disclosure scope and authenticate approved receivable bindings |
 | M17 | Local accepted | Provision isolated Asaas Sandbox and verify approved webhook and payments |
-| M18–M25 | Open | Carry forward existing work without treating it as accepted |
+| M18 | Partial | Complete customer-facing delay, due date and document/maintenance updates |
+| M19 | Local accepted | Verify controlled access and browser voice availability during staging |
+| M20 | Partial | Complete approved extras, CRM conversion metrics and versioned knowledge rollback |
+| M21 | Partial | Verify management totals against an independent ledger and complete export authorization acceptance |
+| M22 | Local accepted | Authorize and validate a separate Instagram test account |
+| M23–M25 | Open | Follow dependencies and full release requirements |
 
 ### Execution · first checkpoint
 
@@ -135,3 +140,25 @@ concurrency tests on PostgreSQL 17 using data-rehearsal.md. The staged snapshot
 replayed 104 migrations, both app builds passed, and the local Supabase security
 advisor reported no warnings. No production credentials, payments, external
 messages or hosted schema changes were used. The next planned slice starts at M18.
+
+### Sprint 05 checkpoint · 2026-12-14
+
+The queue now reads committed nautical, booking completion, Pix settlement and
+approved commercial events. It revalidates the current revision, verified
+identity, consent, local sending window and budget. The worker requires
+MARY_COMMITTED_UPDATES_ENABLED=true independently from reminder delivery.
+No send is enabled by the migration. Commercial tests covered no-consent
+denial, one reviewed follow-up, separate Instagram identity, claim and delivery
+finalization with a synthetic provider ID, and cancellation after revocation.
+Nautical tests covered a current return event and suppression of stale readiness.
+
+The staff center adds tone, subscriptions, preference corrections, knowledge,
+audit and a simulator with local-device voice and pt-BR/en/es fallback. The
+browser simulator was exercised at 320, 390, 768 and 1440 px. The ERP also adds
+a scoped contact update with a version check and one receipt under retry.
+
+The 106-migration disposable replay passed the new commercial, nautical and
+Mary Center suites. The 296 Node tests and both builds passed. Legacy
+notification acceptance still requires verified staff and consent fixtures
+for the historical operator flow. The remaining M18, M20 and M21 requirements
+stay open. No remote migration, real message or external cost was incurred.

@@ -1,8 +1,8 @@
 import {createClient} from '@supabase/supabase-js';
 import {fileURLToPath} from 'node:url';import {resolve} from 'node:path';
 import {sendConfig,deliverOne,sendMeta} from './meta-communication.mjs';
-export async function deliverReminder(db,config,fetcher=fetch){
- const claimed=await db.rpc('claim_mary_reminder',{p_account:config.account,p_recipient:config.recipient});
+export async function deliverReminder(db,config,fetcher=fetch,updates=false){
+ const claimed=await db.rpc(updates?'claim_mary_update':'claim_mary_reminder',{p_account:config.account,p_recipient:config.recipient});
  if(claimed.error)throw Error('Reminder claim failed');
  if(!claimed.data)return {status:'empty'};
  const job=claimed.data;
@@ -23,6 +23,11 @@ export async function runOutbound(env=process.env,clientFactory=createClient,fet
   const reminder=await deliverReminder(db,config,fetcher);
   if(reminder.status!=='empty'){attempted++;outcomes[reminder.status]=1;}
   if(reminder.status!=='empty'&&reminder.status!=='accepted')return {status:'completed',attempted,outcomes};
+ }
+ if(channel==='whatsapp'&&attempted<batch&&env.MARY_COMMITTED_UPDATES_ENABLED==='true'){
+  const update=await deliverReminder(db,config,fetcher,true);
+  if(update.status!=='empty'){attempted++;outcomes[update.status]=(outcomes[update.status]||0)+1;}
+  if(update.status!=='empty'&&update.status!=='accepted')return {status:'completed',attempted,outcomes};
  }
  for(let i=attempted;i<batch;i++){const r=await deliverOne(db,config,fetcher);if(r.status==='empty')break;attempted++;outcomes[r.status]=(outcomes[r.status]||0)+1;if(r.status!=='accepted')break;}
  return {status:'completed',attempted,outcomes};

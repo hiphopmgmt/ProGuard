@@ -209,6 +209,17 @@ await withDatabase(
       from public.departments where name='Marina';`);
     await page.goto(origin + "/erp/mary?thread=" + thread);
     await page.getByRole("heading",{name:"Central Mary"}).waitFor({timeout:6000});
+    if(process.env.TEST_SPRINT05==="1"){
+      await page.getByText("Simulador de respostas",{exact:true}).click();
+      await page.getByLabel("Mensagem fictícia").fill("Quero reservar um jet ski");
+      await page.getByRole("button",{name:"Simular",exact:true}).click();
+      await page.getByText(/Qual dia e horário você prefere/).waitFor({timeout:6000});
+      await page.getByText(/^60 min/).waitFor({timeout:6000});
+      for(const width of [320,390,768,1440]){
+        await page.setViewportSize({width,height:850});
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Mary Center overflow "+width);
+      }
+    }
     await page.getByRole("button",{name:"Assumir conversa"}).click();
     await page.getByRole("button",{name:"Devolver à Mary"}).waitFor({timeout:6000});
     await page.getByRole("button",{name:"Devolver à Mary"}).click();
