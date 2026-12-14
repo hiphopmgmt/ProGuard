@@ -47,7 +47,7 @@ and next action. Keep external acceptance separate from implementation.
 | M17 | Local accepted | Provision isolated Asaas Sandbox and verify approved webhook and payments |
 | M18 | Partial | Complete customer-facing delay, due date and document/maintenance updates |
 | M19 | Local accepted | Verify controlled access and browser voice availability during staging |
-| M20 | Partial | Complete approved extras, CRM conversion metrics and versioned knowledge rollback |
+| M20 | Partial | Complete approved complementary offers. Scoped conversion and draft restoration are implemented |
 | M21 | Partial | Verify management totals against an independent ledger and complete export authorization acceptance |
 | M22 | Local accepted | Authorize and validate a separate Instagram test account |
 | M23–M25 | Open | Follow dependencies and full release requirements |
@@ -162,3 +162,19 @@ Mary Center suites. The 296 Node tests and both builds passed. Legacy
 notification acceptance still requires verified staff and consent fixtures
 for the historical operator flow. The remaining M18, M20 and M21 requirements
 stay open. No remote migration, real message or external cost was incurred.
+
+
+### Sprint 05 continuation · 2026-12-14
+
+The sales workspace reports conversion by department and opportunity creation
+window. Its rate uses closed opportunities as the denominator. Staff can
+restore a retired knowledge version as a draft with independent review before
+publication. The database acceptance suite verifies department scope, legacy
+opportunities, restore idempotency and self-review denial. The WhatsApp suite
+covers combined tours and hours and verified staff launch intake.
+
+The Cursor handoff and pinned dependency lockfile are in the branch. Both apps
+build from a clean frozen install. All 108 migrations replay in a disposable
+PostgreSQL 17 instance. The live WhatsApp database ledger had 87 matching
+versions. The 21 unapplied versions require an isolated remote rehearsal before
+any approved rollout. Sprint 05 remains open on M18, M20 and M21.

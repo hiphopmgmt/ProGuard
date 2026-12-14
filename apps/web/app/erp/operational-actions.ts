@@ -19,6 +19,15 @@ export async function createHold(f:FormData){let ok=false;try{const {db}=await c
 export async function releaseHold(f:FormData){let ok=false;try{const {db}=await context(crm);const version=Number(val(f,'version'));if(!Number.isSafeInteger(version)||version<1)throw Error('Invalid version');const r=await db.rpc('release_booking_hold',{p_id:id(f,'id'),p_version:version});ok=!r.error&&!!r.data;}catch{}finish('/erp/reservas',ok);}
 export async function createKnowledge(f:FormData){let ok=false;try{const {db}=await context(crm);const r=await db.from('mary_knowledge').insert({department_id:id(f,'department_id'),title:txt(f,'title',160),answer:txt(f,'answer',4000),source_reference:txt(f,'source_reference',500),audience:choice(f,'audience',['internal','external_review'])}).select('id').single();ok=!r.error&&!!r.data;}catch{}finish('/erp/conhecimento',ok);}
 export async function reviewKnowledge(f:FormData){let ok=false;try{const {db}=await context(['admin','manager']);const r=await db.rpc('review_mary_knowledge',{p_id:id(f,'id'),p_decision:choice(f,'decision',['published','retired'])});ok=!r.error&&!!r.data;}catch{}finish('/erp/conhecimento',ok);}
+export async function restoreKnowledge(form:FormData){
+ let ok=false;
+ try {
+  const {db}=await context(['admin','manager']);
+  const result=await db.rpc('mary_restore_knowledge',{p_source:id(form,'id'),p_key:id(form,'key')});
+  ok=!result.error&&typeof result.data==='string';
+ } catch {}
+ finish('/erp/conhecimento',ok);
+}
 export async function escalateInbound(f:FormData){let ok=false;try{const {db}=await context(crm);const r=await db.rpc('escalate_channel_message',{p_id:id(f,'id')});ok=!r.error&&!!r.data;}catch{}finish('/erp/inbox',ok);}
 export async function decideReview(f:FormData){let ok=false;try{const {db}=await context(['admin','manager','finance']);const r=await db.from('mary_review_requests').update({status:choice(f,'decision',['approved','rejected'])}).eq('id',id(f,'id')).select('id').single();ok=!r.error&&!!r.data;}catch{}finish('/erp/inbox',ok);}
 

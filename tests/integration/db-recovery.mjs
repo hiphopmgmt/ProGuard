@@ -31,7 +31,16 @@ await withDatabase(
         /^\\(?:un)?restrict [a-zA-Z0-9]+$/gm,
         "",
       );
-      return createHash("sha256").update(dump).digest("hex");
+      // PostgreSQL flattens nested AND groups when restoring these two CHECKs.
+      const normalized = dump.replace(
+        /^(    CONSTRAINT mary_delivery_subscriptions_(?:categories_check|check) CHECK )[^\n]+$/gm,
+        (line) => line
+          .replace("((((cardinality(categories) >= 1) AND (cardinality(categories) <= 7)) AND ",
+                   "(((cardinality(categories) >= 1) AND (cardinality(categories) <= 7) AND ")
+          .replace("((((close_minute >= 1) AND (close_minute <= 1440)) AND ",
+                   "(((close_minute >= 1) AND (close_minute <= 1440) AND "),
+      );
+      return createHash("sha256").update(normalized).digest("hex");
     };
     sql(`
    insert into public.customers(name,department_id)

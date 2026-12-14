@@ -21,7 +21,8 @@ begin
  foreach msg in array array['Mary gostaria de solicitar uma descida','Me fale sobre os passeios que vcs oferecerem e sobre o horário de funcionamento'] loop
   ib:=gen_random_uuid();
   insert into proguard_private.channel_inbox(id,channel,provider_event_id,body_sha256,provider_account_id,provider_recipient_id,department_id,sender_ref,message_kind,message_text,provider_event_at)
-  values(ib,'whatsapp',ib::text,repeat('a',64),'1172289471849809','1418409091364984',d,'fixture-staff','text',msg,now()-interval '1 second');
+  values(ib,'whatsapp',ib::text,repeat('a',64),'1172289471849809','1418409091364984',d,'fixture-staff','text',msg,
+   now()-case when msg like '%descida' then interval '2 seconds' else interval '1 second' end);
   perform public.process_mary_inbound(10);
   select answer into ans from proguard_private.mary_public_candidate(ib);
   if msg like '%descida' then

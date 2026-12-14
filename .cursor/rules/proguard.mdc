@@ -1,0 +1,11 @@
+---
+description: ProGuard ERP and Mary AI project entry point
+alwaysApply: true
+---
+
+Read AGENTS.md and docs/mary-v1/CURSOR-HANDOFF.md before changing code.
+Use docs/mary-v1/SPRINT-PROGRESS.md to choose the next unfinished item.
+Preserve ERP workflows, approved business decisions and migration ordering.
+Use disposable PostgreSQL and synthetic tests for implementation.
+Keep live messages, charges and deployments disabled unless explicitly authorized.
+Record implementation, test evidence and external acceptance separately.
