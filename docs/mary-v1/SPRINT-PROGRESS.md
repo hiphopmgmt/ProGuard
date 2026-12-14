@@ -33,7 +33,11 @@ and next action. Keep external acceptance separate from implementation.
 | M03 | Local accepted | Recheck identity and access contracts as each new command lands |
 | M04 | Local accepted | Rehearse forward replay and recovery for subsequent migrations |
 | M05 | Local accepted | Obtain approved resource identities, live capacity, staffing and service terms before activation |
-| M06–M25 | Open | Carry forward the earlier work in progress without treating it as accepted |
+| M06 | Local accepted | Extend the audited command contract to new operational flows |
+| M07 | Local accepted | Validate identity and consent with an approved channel before activation |
+| M08 | Local accepted | Exercise the staff workflow with approved users during staging acceptance |
+| M09 | Local accepted | Wire scheduled dispatch and test provider operations in Sprint 03 |
+| M10–M25 | Open | Carry forward existing work without treating it as accepted |
 
 ### Execution · first checkpoint
 
@@ -67,3 +71,24 @@ observations require current operational confirmation. The proposed ten-minute
 launch expiry is an example pending business approval. The catalog readiness
 and on-site payment implementation belongs to the later booking sprint.
 No migrations were applied remotely in the Sprint 01 acceptance pass.
+
+### Sprint 02 acceptance · 2026-12-14
+
+Sprint 02 is closed locally. Nine of 25 board items have local acceptance.
+The next sprint starts at M10. Hosted verification and production activation
+remain separate acceptance steps.
+
+| Item | Local evidence |
+|---|---|
+| M06 | Existing staff ERP commands now emit a redacted outbox event in the same transaction as the write and audit. A restart followed by an identical retry returned the original receipt, with one version advance and one outbox record. A stale version was rejected. |
+| M07 | Verified, active, opted-in thread identity gates long-term preferences. PostgreSQL preserved a 31-day-old synthetic preference across restart and a second verified conversation. The suite tested correction, consent withdrawal, shared identity exclusion and erasure of preference values. ERP records retain their separate privacy workflow. |
+| M08 | Staff can open the Central Mary from Inbox, assume or transfer conversations, resolve cases and resume. Managers and administrators can review scoped health data. SQL tested escalations, replay and privileged controls. A browser with synthetic Auth used real Next, PostgREST and PostgreSQL to run operator take and resume. |
+| M09 | The central panel reports redacted delivery counts, delay, reserved cost and uncertain outcomes. The database rejected zero budget and overspend, cancelled queued automatic replies on pause, and preserved uncertain transport results. Existing transport tests cover timeouts, rate limits and no blind retry. |
+
+Clean staged snapshot replayed 94 migrations, passed 285 Node tests, API and
+web builds, the Mary Center and Sprint 02 SQL suites, and the browser test.
+Supabase security advisors reported no warnings on the disposable schema.
+Migrations 20261214040000 and 20261214040100 supply the database contracts
+needed by the center. Durable scheduling and provider dispatch remain part
+of Sprint 03. Synthetic fixtures did not issue a provider request, payment
+or remote migration.

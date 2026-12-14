@@ -203,7 +203,18 @@ await withDatabase(
           },
           [path, payload],
         );
-      const [status, note] = await post("/api/mary", {
+  if (process.env.TEST_MARY_CENTER === "1") {
+    sql(`insert into proguard_private.mary_threads(id,department_id,channel,account_ref,recipient_ref,sender_ref)
+      select '${thread}',id,'whatsapp','center-fixture','center-recipient','center-sender'
+      from public.departments where name='Marina';`);
+    await page.goto(origin + "/erp/mary?thread=" + thread);
+    await page.getByRole("heading",{name:"Central Mary"}).waitFor({timeout:6000});
+    await page.getByRole("button",{name:"Assumir conversa"}).click();
+    await page.getByRole("button",{name:"Devolver à Mary"}).waitFor({timeout:6000});
+    await page.getByRole("button",{name:"Devolver à Mary"}).click();
+    await page.getByRole("button",{name:"Assumir conversa"}).waitFor({timeout:6000});
+  }
+  const [status, note] = await post("/api/mary", {
         message: "Lembre que o teste usa dados fictícios",
         thread,
       });

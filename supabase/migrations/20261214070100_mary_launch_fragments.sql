@@ -49,11 +49,14 @@ begin
   n.thread_id:=t.id; n.inbox_id:=i.id; n.vessel_id:=c.launch_vessel; n.link_id:=l;
   n.fleet_hash:=c.launch_fingerprint; n.service_date:=c.service_date;
   n.departure_time:=null; n.return_time:=null; n.fuel:=null; n.revision:=0;
-  if c.launch_link_id is distinct from l or c.launch_expires_at is null or c.launch_expires_at<=clock_timestamp() then
+  -- This reader is deployed independently from the later launch review migration.
+  -- Draft capture requires the verified link and deadline added by that migration.
+  if (to_jsonb(c)->>'launch_link_id')::uuid is distinct from l
+   or coalesce((to_jsonb(c)->>'launch_expires_at')::timestamptz,'-infinity')<=clock_timestamp() then
    delete from proguard_private.mary_launch_notes where thread_id=t.id;
    return new;
   end if;
-  n.expires_at:=c.launch_expires_at;
+  n.expires_at:=(to_jsonb(c)->>'launch_expires_at')::timestamptz;
  end if;
  if n.fleet_hash is null or n.fleet_hash is distinct from md5(proguard_private.mary_owned_fleet(t.id)::text)
     or not proguard_private.mary_vessel_access(t.id,n.vessel_id,'launch') then
