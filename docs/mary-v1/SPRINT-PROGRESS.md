@@ -45,10 +45,10 @@ and next action. Keep external acceptance separate from implementation.
 | M15 | Local accepted | Publish real terms, tariffs, resources and approved staffing before use |
 | M16 | Local accepted | Approve the customer disclosure scope and authenticate approved receivable bindings |
 | M17 | Local accepted | Provision isolated Asaas Sandbox and verify approved webhook and payments |
-| M18 | Partial | Complete customer-facing delay, due date and document/maintenance updates |
+| M18 | Local accepted | Verify provider timing for delay, due date, document and maintenance notices in a controlled channel |
 | M19 | Local accepted | Verify controlled access and browser voice availability during staging |
-| M20 | Partial | Complete approved complementary offers. Scoped conversion and draft restoration are implemented |
-| M21 | Partial | Verify management totals against an independent ledger and complete export authorization acceptance |
+| M20 | Local accepted | Verify catalog prices, stock and consent with approved commercial data before exposure |
+| M21 | Local accepted | Repeat the ledger reconciliation on an approved staging copy. Bulk export stays closed |
 | M22 | Local accepted | Authorize and validate a separate Instagram test account |
 | M23–M25 | Open | Follow dependencies and full release requirements |
 
@@ -178,3 +178,36 @@ build from a clean frozen install. All 108 migrations replay in a disposable
 PostgreSQL 17 instance. The live WhatsApp database ledger had 87 matching
 versions. The 21 unapplied versions require an isolated remote rehearsal before
 any approved rollout. Sprint 05 remains open on M18, M20 and M21.
+
+### Sprint 05 close · 2026-12-14
+
+M18, M20 and M21 are locally accepted. Migration 20261214223000 adds reviewed
+subject bindings for documents and maintenance. A notice is queued only when
+one current WhatsApp subscription matches the verified customer. Zero or
+several recipients raise an error and write no outbox row. Customer text does
+not include document references or amounts. Due dates also require the existing
+live disclosure flag.
+
+The disposable suite covered an on-time departure refusal, a delay that became
+stale after the cycle version changed, consent revocation (`consent`), expiry
+of the verified link (`identity`), and staff takeover (`handoff`). Document
+notice with two subscribed threads was refused. Maintenance and due-date
+notices were queued only after independent review.
+
+Approved complementary offers keep the published rate. Exposure rechecks that
+the price row is still current, stock is at least one when an item is linked,
+and marketing consent is granted. A changed rate, empty stock, revoked consent,
+self-approval and a second request for the same quote were refused. Replay of
+the same request key returned the original exposure. No discount field exists.
+
+Management reconciliation for Marina returned 6000 from 10000 revenue and 4000
+direct cost. Eventos returned 2000. An administrator across both departments
+returned 8000, matching `staff_finance_classifications`. Marina finance could
+not read Eventos, and an operator could not read totals. `mary_request_management_export`
+returns `bulk_export_not_authorized` for finance and operator and writes a
+denial audit row. It does not return obligation lines.
+
+`tests/integration/sprint-05-close.sql` passed on PostgreSQL 17.12 together
+with `sprint-05-sales.sql` and `commercial-followup.sql`. The candidate replay
+is 109 migrations. None of them were applied to the WhatsApp database. The
+next board items are M23, M24 and M25. Production activation remains blocked.
