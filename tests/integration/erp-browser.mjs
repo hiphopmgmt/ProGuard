@@ -214,6 +214,15 @@ await withDatabase(
     await page.getByRole("button",{name:"Devolver à Mary"}).click();
     await page.getByRole("button",{name:"Assumir conversa"}).waitFor({timeout:6000});
   }
+  if (process.env.TEST_SPRINT04 === "1") {
+    await page.goto(origin + "/erp/embarcacoes/solicitacoes");
+    await page.getByRole("heading",{name:"Revisar descidas"}).waitFor({timeout:6000});
+    await page.getByText("Nenhuma solicitação disponível.").waitFor({timeout:6000});
+    await page.goto(origin + "/erp/financeiro/pix");
+    await page.getByText("Sem acesso ao financeiro.").waitFor({timeout:6000});
+    await page.goto(origin + "/erp/reservas/politicas-mary");
+    await page.getByText("Sem acesso à gestão de políticas.").waitFor({timeout:6000});
+  }
   const [status, note] = await post("/api/mary", {
         message: "Lembre que o teste usa dados fictícios",
         thread,

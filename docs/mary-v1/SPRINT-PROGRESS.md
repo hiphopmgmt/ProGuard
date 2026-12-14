@@ -41,7 +41,11 @@ and next action. Keep external acceptance separate from implementation.
 | M11 | Local accepted | Extend the verified launch intake to reviewed operations during Sprint 04 |
 | M12 | Local accepted | Verify deployment of local decoders and the media notice before a controlled channel test |
 | M13 | Local accepted | Verify provider timing and add financial reminders after Pix integration |
-| M14–M25 | Open | Carry forward existing work without treating it as accepted |
+| M14 | Local accepted | Confirm fleet, launch window and physical operating evidence in staging |
+| M15 | Local accepted | Publish real terms, tariffs, resources and approved staffing before use |
+| M16 | Local accepted | Approve the customer disclosure scope and authenticate approved receivable bindings |
+| M17 | Local accepted | Provision isolated Asaas Sandbox and verify approved webhook and payments |
+| M18–M25 | Open | Carry forward existing work without treating it as accepted |
 
 ### Execution · first checkpoint
 
@@ -115,3 +119,19 @@ deployed workers and scheduled timing in production still require an approved
 test account and external acceptance. A reply cannot retract an attempt the
 provider already received. Once an attempt is reserved, an interrupted worker
 holds a lost result for reconciliation instead of sending again.
+
+### Sprint 04 acceptance · 2026-12-14
+
+| Item | Evidence |
+|---|---|
+| M14 | Verified owner or delegate selection, finance clearance and a current review precede a staff launch request. PostgreSQL exercised replay, cross-owner denial, one task, preparation, fuel completion, readiness guard, departure, lifting and return. |
+| M15 | Published terms and staffed capacity gate proposals. PostgreSQL exercised a concurrent collision, hold, MFA manager confirmation with Pix on site, same-terms atomic reschedule and a draft receivable after logged service completion. Accepted bookings with advance payment retain the verified-payment confirmation path. Changes requiring financial review keep the existing reservation intact and create a review task. |
+| M16 | Financial scope is bound to verified customer and department. The disposable ledger test checks unassigned debt, independent assignment review, partial payment, disclosure and a dispute blocking clearance. |
+| M17 | The Pix workspace handles individual and consolidated requests, independent approval and reconciliation. Mocked Asaas tested code retrieval with matching allocations and exact BRL amounts. Synthetic ledger tests exercised pending receipts and independent verification. Only the no-login sandbox role may call the fixed-mode transport entry point. No runtime provider login, account mapping, or external callback was provisioned. |
+
+Routes include /erp/embarcacoes/solicitacoes, /erp/reservas/politicas-mary,
+/erp/reservas/comercial and /erp/financeiro/pix. Replay the Sprint 04 SQL and
+concurrency tests on PostgreSQL 17 using data-rehearsal.md. The staged snapshot
+replayed 104 migrations, both app builds passed, and the local Supabase security
+advisor reported no warnings. No production credentials, payments, external
+messages or hosted schema changes were used. The next planned slice starts at M18.

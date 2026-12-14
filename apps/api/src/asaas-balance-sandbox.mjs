@@ -50,7 +50,15 @@ function snapshot(thread, data) {
     job.mode !== "sandbox" ||
     job.customer_id !== data.customer_id ||
     job.amount_minor !== total ||
-    !Array.isArray(job.allocations)
+    !Array.isArray(job.allocations) ||
+    !job.allocations.every(
+      (line) =>
+        Array.isArray(line) &&
+        line.length === 2 &&
+        typeof line[0] === "string" &&
+        Number.isSafeInteger(line[1]) &&
+        line[1] > 0,
+    )
   )
     reject();
   const order = ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0);
@@ -64,6 +72,7 @@ function snapshot(thread, data) {
       job.id,
       job.provider_payment_id,
       job.due_date,
+      job.hold_until,
       allocation,
     ]),
   };
@@ -74,12 +83,34 @@ export async function approvedBalancePix(
   store,
   config,
   fetcher = fetch,
-  now = Date.now(),
+  now = Date.now,
 ) {
   const read = async () => snapshot(thread, await store.readBalance(thread));
   const initial = await read();
   if (!initial) return null;
-  const code = await sandboxPixCode(initial.job, config, fetcher, now);
+  const clock = typeof now === "function" ? now : () => now;
+  const start = clock();
+  const hold =
+    initial.job.hold_until == null
+      ? Infinity
+      : Date.parse(initial.job.hold_until);
+  if (!Number.isFinite(start) || !(hold > start))
+    throw Error("Expired allocation");
+  const code = await sandboxPixCode(initial.job, config, fetcher, start);
   if ((await read())?.key !== initial.key) throw Error("Balance changed");
-  return { ...code, amount_minor: initial.total };
+  const checked = clock();
+  // Provider acceptance may outlast the booking hold. Never imply that a
+  // late payment preserves the resource or automatically confirms a booking.
+  const usableUntil = Math.min(
+    Date.parse(code.expires_at),
+    hold,
+    Date.parse(initial.job.due_date + "T00:00:00-03:00") + 86400000,
+  );
+  if (!Number.isFinite(checked) || checked < start || !(usableUntil > checked))
+    throw Error("Expired Pix request");
+  return {
+    ...code,
+    use_before: new Date(usableUntil).toISOString(),
+    amount_minor: initial.total,
+  };
 }
