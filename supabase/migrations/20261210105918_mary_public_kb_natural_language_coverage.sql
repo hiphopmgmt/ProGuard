@@ -1,0 +1,10 @@
+
+update proguard_private.mary_public_kb set pattern=pattern||'|\m(onde (voces|vcs|vc|voc[eê]) (ficam|fica|estao|esta)|onde (e|fica) isso|como chego|mand[ae] (a )?localizacao)\M',updated_at=clock_timestamp() where topic='localizacao';
+update proguard_private.mary_public_kb set pattern=pattern||'|\m(que horas|funciona quando|aberto hoje|abre quando)\M',updated_at=clock_timestamp() where topic='horarios';
+update proguard_private.mary_public_kb set pattern=pattern||'|\m(o que (vcs|voces) tem|o que (vcs|voces) fazem|como funciona ai|me fala da marina|me fale da marina)\M',updated_at=clock_timestamp() where topic='servicos';
+insert into proguard_private.mary_public_kb(topic,pattern,answer,source_reference,priority) values
+('capacidade','\m(quantas? pessoas|capacidade|cabem|comporta|lotacao|para [0-9]{1,3} pessoas|[0-9]{1,3} convidados)\M','As capacidades divulgadas são: Valentina até 12 pessoas, Viva a Vida até 11, Pérola do Bonfim até 19 e Jean Mermoz até 75. Para recomendar uma embarcação, me informe o número de pessoas e a data do passeio; precisamos confirmar as condições e disponibilidade.','https://marinaproguard.com.br/#passeios | fichas institucionais existentes na KB',55),
+('restaurante_horario','\m(restaurante|late ?28)\M.*\m(horarios?|abre|fecha|funcionamento|aberto)\M|\m(horarios?|abre|fecha|funcionamento|aberto)\M.*\m(restaurante|late ?28)\M','O site do Laté 28 divulga funcionamento de quarta a sexta das 11h30 às 17h30, mas apresenta horários divergentes para sábado e indica que as datas podem mudar. Para confirmar o atendimento no fim de semana ou em feriados, consulte a equipe.','https://marinaproguard.com.br/ | horário publicado com divergência no sábado',88),
+('reserva_geral','\m(como (faco|posso) (uma )?reservar|como (faco|posso) (uma )?reserva|como reservar|como agendar)\M','Para consultar uma reserva, me diga qual experiência deseja, a data, horário e número de pessoas. Vou encaminhar a solicitação para a equipe confirmar disponibilidade e condições.','Fluxo de reservas do ERP',50)
+on conflict(topic) do nothing;
+

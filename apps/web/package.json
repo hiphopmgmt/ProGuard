@@ -6,7 +6,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "prebuild": "node scripts/finance-assets.mjs",
+    "prebuild": "node scripts/finance-assets.mjs && node scripts/mary-openai-smoke.mjs",
     "predev": "node scripts/finance-assets.mjs"
   },
   "dependencies": {

@@ -8,6 +8,8 @@ import {financialCommand,reportRange,financialReportReply} from '../../../lib/ma
 import {managementCommand,managementReply} from '../../../lib/mary-management-result.mjs';
 import {opsCommand,opsReply} from '../../../lib/ops-alerts.mjs';
 import {executeMaryErp} from '../../../lib/mary-erp.mjs';
+import {toolkitRecognizes,runMaryToolkit,planMaryOperationalCommand} from '../../../lib/mary-erp-toolkit';
+import {nauticalRecognizes,runMaryNautical} from '../../../lib/mary-nautica';
 import type {CoreDecision} from '../../../lib/mary-core.mjs';
 export const dynamic='force-dynamic';
 const response=(reply:string,status=200)=>NextResponse.json({reply,version:CORE_VERSION},{status,headers:{'Cache-Control':'no-store'}});
@@ -26,6 +28,16 @@ export async function POST(request:Request){
   const {data:budget,error:budgetError}=await db.rpc('consume_mary_request');
   if(budgetError)return response('Não foi possível validar o limite de consultas.',503);
   if(budget!==true)return response('Limite de consultas atingido. Tente novamente no próximo minuto.',429);
+  if(nauticalRecognizes(message)){
+   if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
+   const result=await runMaryNautical(message,db,auth.user.id,m.role);
+   return response(result.reply,result.status??200);
+  }
+  if(toolkitRecognizes(message)){
+   if(thread){const cleared=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(cleared.error||cleared.data!==true)return response('Não foi possível validar o contexto.',503);}
+   const result=await runMaryToolkit(message,db,auth.user.id,m.role as Parameters<typeof runMaryToolkit>[3]);
+   return response(result.reply,result.status??200);
+  }
   const [command,...fields]=message.split('|').map(value=>value.trim());
   const operation=command.toLocaleLowerCase('pt-BR');
   const operationsHelp=[
@@ -49,17 +61,21 @@ export async function POST(request:Request){
    if(closing){
     if(!day(fields[1])||!day(fields[2])||fields[2]<fields[1])return response('Confira as datas do período.');
     const until=new Date(Date.parse(fields[2])+86400000).toISOString().slice(0,10);
-    const result=await db.rpc('create_finance_close',{p_dept:dept,p_from:fields[1],p_to:until,p_note:fields[3]});
-    return result.error||!result.data?response('Fechamento indisponível. Confira se o período terminou e se existe revisão pendente.',409):response('Fechamento registrado para consulta em Financeiro > Fechamentos. ID '+result.data);
+    const args={p_dept:dept,p_from:fields[1],p_to:until,p_note:fields[3]};
+    const hash=createHash('sha256').update(JSON.stringify([auth.user.id,'finance_close',args])).digest('hex');
+    const key=hash.slice(0,8)+'-'+hash.slice(8,12)+'-4'+hash.slice(13,16)+'-8'+hash.slice(17,20)+'-'+hash.slice(20,32);
+    const result=await db.rpc('mary_request_action',{p_operation:'finance_close',p_args:args,p_key:key});
+    return result.error||!result.data?response('Não foi possível solicitar autorização para o fechamento.',409):response('Solicitação registrada para aprovação do Super Admin. Nenhum fechamento executado. ID '+result.data+' · /erp/autorizacoes-mary');
    }
    const amount=fields[1].replace(/^R\$\s*/,'');
    if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(amount)||!day(fields[2])||fields[3].length>500||fields[4].length>100)return response('Confira valor em reais, vencimento, descrição e referência.');
    const cents=Math.round(Number(amount.replace(/\./g,'').replace(',','.'))*100);
    if(!Number.isSafeInteger(cents)||cents<1||cents>1e12)return response('Valor fora do intervalo permitido.');
    const draft={department_id:dept,direction:operation==='criar despesa'?'payable':'receivable',amount_minor:cents,due_date:fields[2],description:fields[3],mary_request_key:fields[4]};
-   const result=await db.from('finance_drafts').insert(draft).select('id').single();
-   if(result.error?.code==='23505')return response('Referência já utilizada. Confira o lançamento em Financeiro antes de repetir.',409);
-   return result.error||!result.data?response('Não foi possível registrar o rascunho financeiro.',403):response('Rascunho financeiro registrado. ID '+result.data.id);
+   const hash=createHash('sha256').update(JSON.stringify([auth.user.id,operation,fields[4]])).digest('hex');
+   const key=hash.slice(0,8)+'-'+hash.slice(8,12)+'-4'+hash.slice(13,16)+'-8'+hash.slice(17,20)+'-'+hash.slice(20,32);
+   const result=await db.rpc('mary_request_action',{p_operation:'finance_draft',p_args:draft,p_key:key});
+   return result.error||!result.data?response('Não foi possível solicitar autorização; confira a referência, os dados e as permissões.',409):response('Solicitação registrada. Nenhum lançamento financeiro executado. Super Admin deve aprovar em /erp/autorizacoes-mary. ID '+result.data);
   }
   if(operation==='criar pré-reserva'){
    if(!['admin','manager','operator'].includes(m.role))return response('Seu perfil não possui acesso às reservas.',403);
@@ -73,6 +89,17 @@ export async function POST(request:Request){
    return result.error||!result.data?.code?response('Não foi possível obter a pré-reserva. Confira a agenda no ERP.',409):response('Pré-reserva '+result.data.code+' · '+result.data.status+'. Validade: '+result.data.hold_expires_at);
   }
   const erp=await executeMaryErp(db,m.role,message);if(erp)return response(erp.reply,erp.status);
+  // Only authorized typed tools are executable; natural language never selects sensitive operations.
+  if(!message.includes('|')){
+   try{
+    const natural=await planMaryOperationalCommand(message,m.role as Parameters<typeof runMaryToolkit>[3],auth.user.id,thread,async()=>{const limit=Number(process.env.MARY_MODEL_DAILY_LIMIT||50);if(!Number.isSafeInteger(limit)||limit<1||limit>100)return false;const r=await db.rpc('reserve_mary_model_call',{p_limit:limit});return !r.error&&r.data===true;});
+    if(natural&&toolkitRecognizes(natural)){
+     if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
+     const result=await runMaryToolkit(natural,db,auth.user.id,m.role as Parameters<typeof runMaryToolkit>[3]);
+     return response(result.reply,result.status??200);
+    }
+   }catch{/* Fail closed to established local query paths. */}
+  }
   let context:CoreDecision|null=null;
   if(thread&&followupPeriod(message)){const {data,error}=await db.rpc('read_mary_context',{p_thread:thread});if(error)return response('Não foi possível recuperar o contexto. Informe a consulta completa.',503);if(data){try{context=validateDecision(data,m.role)}catch{context=null}}}
   // Clear previous context on every new attempt so failed or unrelated requests cannot silently reuse it.
@@ -108,5 +135,5 @@ export async function POST(request:Request){
   const output=await executeCore(plan,m.role,message,async(name,args)=>{const {data,error}=await db.rpc(name,args);if(error||!Array.isArray(data))throw Error('ERP query failed');return data;});
   if(thread&&output.remember){const saved=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:plan.intent,p_period:plan.period});if(saved.error||saved.data!==true)return response(output.reply+'\n\nContexto não salvo. Informe a consulta completa na próxima mensagem.');}
   return response(output.reply);
- }catch{return response('Não foi possível consultar o ERP. Nenhuma operação foi executada.',503);}
+ }catch{return response('Não foi possível confirmar a consulta ou operação. Confira o ERP antes de repetir qualquer alteração.',503);}
 }

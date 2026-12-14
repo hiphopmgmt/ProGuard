@@ -21,7 +21,7 @@ export function runtimePlan(env){
  if(bool(env,'META_INGRESS_ENABLED'))need('META_INGRESS_SUPABASE_KEY');
  if(bool(env,'META_OUTBOUND_ENABLED')){if(!bool(env,'META_OUTBOUND_APPROVED'))problems.push('Outbound approval missing');need('META_OUTBOUND_SUPABASE_KEY');if(!/^v\d{1,2}\.0$/.test(env.META_GRAPH_VERSION||''))problems.push('META_GRAPH_VERSION missing or invalid');}
  if(bool(env,'MARY_AUTO_FAQ_ENABLED')){if(!bool(env,'MARY_INBOUND_WORKER_ENABLED')||!bool(env,'META_OUTBOUND_ENABLED')||!bool(env,'META_OUTBOUND_APPROVED'))problems.push('Auto FAQ requires inbound worker and approved outbound');}
- const seconds=Number(env.RUNTIME_INTERVAL_SECONDS||60);if(!Number.isSafeInteger(seconds)||seconds<30||seconds>300)problems.push('RUNTIME_INTERVAL_SECONDS must be 30–300');
+ const seconds=Number(env.RUNTIME_INTERVAL_SECONDS||60);if(!Number.isSafeInteger(seconds)||seconds<5||seconds>300)problems.push('RUNTIME_INTERVAL_SECONDS must be 5–300');
  return {ok:problems.length===0,problems,channels,intervalMs:seconds*1000,ops:bool(env,'OPS_ENABLED'),inbound:bool(env,'MARY_INBOUND_WORKER_ENABLED'),autoFAQ:bool(env,'MARY_AUTO_FAQ_ENABLED'),outbound:bool(env,'META_OUTBOUND_ENABLED')&&bool(env,'META_OUTBOUND_APPROVED')};
 }
 export async function runCycle(plan,steps){
