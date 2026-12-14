@@ -50,7 +50,9 @@ and next action. Keep external acceptance separate from implementation.
 | M20 | Local accepted | Verify catalog prices, stock and consent with approved commercial data before exposure |
 | M21 | Local accepted | Repeat the ledger reconciliation on an approved staging copy. Bulk export stays closed |
 | M22 | Local accepted | Authorize and validate a separate Instagram test account |
-| M23–M25 | Open | Follow dependencies and full release requirements |
+| M23 | Local accepted | Connect an approved dated marine source before any live advice |
+| M24 | Local partial | Load and accessibility remain open. Cases A–F stay on their existing suites |
+| M25 | Local decision no_go | Independent acceptance and the twelve external gates remain open |
 
 ### Execution · first checkpoint
 
@@ -209,5 +211,40 @@ denial audit row. It does not return obligation lines.
 
 `tests/integration/sprint-05-close.sql` passed on PostgreSQL 17.12 together
 with `sprint-05-sales.sql` and `commercial-followup.sql`. The candidate replay
-is 109 migrations. None of them were applied to the WhatsApp database. The
-next board items are M23, M24 and M25. Production activation remains blocked.
+is 109 migrations. None of them were applied to the WhatsApp database.
+
+### Sprint 06 local slice · 2026-12-14
+
+M23 is locally accepted on synthetic readings. Migration 20261214233000 stores
+weather, wind, tide and alerts with a source and a validity window of at most
+six hours. An operator cannot publish a reading. The recorder cannot review
+their own row. Customer text is one of two fixed sentences. It never includes
+the staff summary and it never tells the customer to depart. A fresh alert, or
+any missing or expired kind, returns the refusal sentence. A stale wind
+reading suppressed advice that had already been allowed.
+
+Demand forecasts stay disabled below four Monday weeks. With four weeks the
+holdout is the newest week and the baseline is the rounded mean of the earlier
+weeks. In the fixture that mean was 10. The snapshot stays pending until a
+different person in the same department approves it. A later week makes the
+approved snapshot stale and clears the advice. The recommendation text says
+it is not a crew or price decision. `promotion` is false on every forecast
+response. Another department cannot review or read the Marina result.
+
+M24 evidence is partial. Case G is `tests/integration/sprint-06.sql`: roles,
+an Instagram thread in another department, stale marine data, no leak and no
+automatic promotion. Cases A–F remain covered by the suites already named in
+the handoff (`launch-fragments`, sprint 03 and 04, `finance-ledger`,
+`sprint-04-race`, `sprint-05-close`). This run did not execute a load test or
+an accessibility audit. Those stay open. An empty marine table returns the
+refusal sentence. `db-recovery.mjs` passed: rollback, restart and restore,
+87 baseline migrations and 110 candidate migrations.
+
+M25 records the release function `mary_release_decision`. For any signed-in
+staff member it returns `decision=no_go`, `promotion=false` and
+`reason=external_acceptance_open`. There is no parameter that flips it.
+Anonymous callers receive null. Independent human acceptance was not obtained.
+The twelve-gate audit of 2026-12-11 is not a fresh recount. Live Meta, Asaas
+and Instagram accounts, approved fleet and tariffs, disclosure sign-off, real
+handoffs, and applying the 23 unapplied migrations to proguard-dev stay for
+a later sprint. Production activation remains blocked.
