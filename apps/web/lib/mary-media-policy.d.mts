@@ -10,3 +10,4 @@ export function readBounded(stream:ReadableStream<Uint8Array>|null,max:number):P
 export function validDate(v:unknown):boolean;
 export function validateVision(v:unknown):VisionResult;
 export function visionText(v:unknown):string;
+export function inspectVideo(bytes:Uint8Array,mime:string):{kind:'video';mime:string;extension:'mp4'|'webm'};
