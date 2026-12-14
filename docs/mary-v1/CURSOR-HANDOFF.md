@@ -34,6 +34,10 @@ node --test tests/*.test.mjs packages/booking/*.test.mjs apps/web/tests/*.test.m
 MARY_OPENAI_BUILD_PROBE=false pnpm --filter @proguard/web build
 pnpm --filter @proguard/api build
 node tests/integration/db-run.mjs tests/integration/db-identity.sql tests/integration/mary-center.sql tests/integration/launch-fragments.sql tests/integration/mary-whatsapp-two-requests.sql tests/integration/sprint-04.sql tests/integration/sprint-04-fleet.sql tests/integration/finance-ledger.sql tests/integration/commercial-followup.sql tests/integration/sprint-05-sales.sql tests/integration/sprint-05-close.sql tests/integration/sprint-06.sql
+node tests/integration/sprint-02.mjs
+node tests/integration/sprint-03.mjs
+node tests/integration/sprint-04-race.mjs
+node tests/integration/sprint-06-concurrency.mjs
 node tests/integration/db-recovery.mjs
 ```
 
@@ -61,11 +65,15 @@ Sprint 05 is locally closed. M18 notices, M20 complementary offers and M21
 ledger reconciliation are in migration 20261214223000 and
 tests/integration/sprint-05-close.sql.
 
-Sprint 06 local slice is in migration 20261214233000 and
-tests/integration/sprint-06.sql. M23 marine freshness and the demand
-baseline are locally accepted on synthetic data. M24 case G passed in that
-suite. Load and accessibility were not run. M25 returns `no_go` with
-`promotion` false. There is no switch that promotes the release.
+Sprint 06 local slice is in migration 20261214233000,
+tests/integration/sprint-06.sql and tests/integration/sprint-06-concurrency.mjs.
+M23 marine freshness and the demand baseline are locally accepted on
+synthetic data. M24 case G and the SQL, sprint 02, sprint 03 and race suites
+above passed on the 110-migration candidate. The concurrency file checks one
+winning marine row and one forecast snapshot. It is not a production load
+test. Accessibility was not run. M25 returns `no_go` with `promotion` false.
+There is no switch that promotes the release. `sprint-01-catalog.sql` still
+expects the older missing-inventory result and fails before this migration.
 
 What remains is outside this repository: approved fleet and tariffs,
 disclosure sign-off, Meta, Asaas and Instagram test accounts, real handoffs,

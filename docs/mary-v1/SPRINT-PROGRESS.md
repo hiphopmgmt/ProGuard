@@ -51,7 +51,7 @@ and next action. Keep external acceptance separate from implementation.
 | M21 | Local accepted | Repeat the ledger reconciliation on an approved staging copy. Bulk export stays closed |
 | M22 | Local accepted | Authorize and validate a separate Instagram test account |
 | M23 | Local accepted | Connect an approved dated marine source before any live advice |
-| M24 | Local partial | Load and accessibility remain open. Cases A–F stay on their existing suites |
+| M24 | Local partial | Production load and accessibility remain open. SQL and race suites were re-run on this branch |
 | M25 | Local decision no_go | Independent acceptance and the twelve external gates remain open |
 
 ### Execution · first checkpoint
@@ -231,14 +231,23 @@ approved snapshot stale and clears the advice. The recommendation text says
 it is not a crew or price decision. `promotion` is false on every forecast
 response. Another department cannot review or read the Marina result.
 
-M24 evidence is partial. Case G is `tests/integration/sprint-06.sql`: roles,
-an Instagram thread in another department, stale marine data, no leak and no
-automatic promotion. Cases A–F remain covered by the suites already named in
-the handoff (`launch-fragments`, sprint 03 and 04, `finance-ledger`,
-`sprint-04-race`, `sprint-05-close`). This run did not execute a load test or
-an accessibility audit. Those stay open. An empty marine table returns the
-refusal sentence. `db-recovery.mjs` passed: rollback, restart and restore,
-87 baseline migrations and 110 candidate migrations.
+M24 evidence is partial and was re-executed on the 110-migration candidate.
+Case G is `tests/integration/sprint-06.sql`: roles, an Instagram thread in
+another department, stale marine data, no leak and no automatic promotion.
+The same replay passed `db-identity`, `mary-center`, `launch-fragments`,
+`mary-whatsapp-two-requests`, `sprint-04`, `sprint-04-fleet`,
+`finance-ledger`, `commercial-followup`, `sprint-05-sales` and
+`sprint-05-close`. `sprint-02.mjs`, `sprint-03.mjs` and `sprint-04-race.mjs`
+passed. `sprint-06-concurrency.mjs` sent two marine inserts for the same
+observation and two forecast builds: one marine row and one snapshot
+remained, and promotion stayed false. That is a local race check, not a
+production load test and not a latency target. An accessibility audit was
+not run. An empty marine table returns the refusal sentence.
+`db-recovery.mjs` passed: rollback, restart and restore, 87 baseline
+migrations and 110 candidate migrations. `sprint-01-catalog.sql` still fails
+on the Sprint 05 boundary as well: after a policy with no operating terms
+the calculator returns `manual_review` / `operating_terms_missing`, which is
+the contract in migration 20261214020300. That file was not rewritten here.
 
 M25 records the release function `mary_release_decision`. For any signed-in
 staff member it returns `decision=no_go`, `promotion=false` and
