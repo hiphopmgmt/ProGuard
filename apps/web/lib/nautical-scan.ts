@@ -1,5 +1,5 @@
 import {readVesselDocument} from './nautical-document.mjs';
-export type VesselRead={name:string;registration:string;vessel_type:string;manufacturer:string;model:string;build_year:string;owner_name:string};
+export type VesselRead={name:string;registration:string;vessel_type:string;manufacturer:string;model:string;build_year:string;capacity:string;hull_number:string;regulatory_regime:string;owner_name:string;owner_phone:string;owner_email:string};
 export async function scanVesselDocument(file:File,progress:(label:string)=>void):Promise<VesselRead>{
  if(file.size===0||file.size>10*1024*1024)throw Error('Use um documento de até 10 MB.');
  const bytes=await file.arrayBuffer();
