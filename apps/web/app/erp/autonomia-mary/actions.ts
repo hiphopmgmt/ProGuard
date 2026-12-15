@@ -13,3 +13,13 @@ export async function enrollMaryContact(f:FormData){
  }
  revalidatePath('/erp/autonomia-mary');redirect('/erp/autonomia-mary?'+(ok?'saved=1':'error=1'));
 }
+export async function registerAdminWhatsapp(f:FormData){
+ const {db,membership}=await access();
+ const staff=String(f.get('staff')||''),phone=String(f.get('phone')||'').replace(/\D/g,''),evidence=String(f.get('evidence')||'').trim();
+ let ok=false;
+ if(membership?.role==='admin'&&uid(staff)&&f.get('confirmed')==='yes'&&/^[0-9]{10,15}$/.test(phone)&&evidence.length>=3&&evidence.length<=400){
+  const r=await db.rpc('admin_register_mary_admin_phone',{p_user:staff,p_phone:phone,p_evidence:evidence,p_active:f.get('active')==='yes'});
+  ok=!r.error&&r.data===true;
+ }
+ revalidatePath('/erp/autonomia-mary');redirect('/erp/autonomia-mary?'+(ok?'saved=1':'error=1'));
+}
