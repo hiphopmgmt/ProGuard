@@ -1,5 +1,6 @@
 'use server';
 import {technicalFields} from '../../../lib/nautical-technical-fields';
+import {berthIntent,inspectBytes,jetSki,validBerth,validDocument} from '../../../lib/nautical-sheet.mjs';
 import {access} from '../../../lib/access';
 import {revalidatePath} from 'next/cache';
 const uuid=(s:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
@@ -25,15 +26,22 @@ export async function nauticalForm(f:FormData):Promise<NauticalResult>{
    revalidatePath('/erp/inbox');return {ok:true,message:'Mensagem enfileirada para envio ao WhatsApp do proprietário. Acompanhe a confirmação de entrega no Inbox.'};
   }else{
    const data:Record<string,unknown>=operation==='register'?{department_id:val(f,'department_id'),owner_id:val(f,'owner_id')}:operation==='link_finance'?{vessel_id:vessel}:{vessel_id:vessel,version:version(f)};
+   let profile:Record<string,string|null>={};
    if(operation==='register'||operation==='edit'){
     if(f.has('name'))data.name=val(f,'name');if(f.has('registration'))data.registration=val(f,'registration');
     if(f.has('owner_id'))data.owner_id=val(f,'owner_id');
     for(const k of ['capacity','fuel_liters','fuel_percent','engine_interval_days','fuel_warning_percent'])if(f.has(k))data[k]=number(f,k);
     if(f.has('trailer'))data.trailer=val(f,'trailer');if(f.has('notes'))data.notes=val(f,'notes');
-    const profile:Record<string,string|null>={};for(const field of technicalFields){const k='tech:'+field.key;if(f.has(k))profile[field.key]=val(f,k)||null;}
+    profile={};for(const field of technicalFields){const k='tech:'+field.key;if(f.has(k))profile[field.key]=val(f,k)||null;}
     const maxYear=new Date().getFullYear()+2;
     for(const field of technicalFields)if(field.kind==='year'&&profile[field.key]&&(!/^\d{4}$/.test(profile[field.key]!)||Number(profile[field.key])<1800||Number(profile[field.key])>maxYear))throw Error('Ano inválido. Use um ano entre 1800 e '+maxYear+'.');
     if(Object.keys(profile).length)data.technical_profile=profile;
+    if(operation==='register'){
+     if(!profile.insurance_company||!profile.insurance_policy)throw Error('Informe a seguradora e a apólice. O seguro da embarcação é obrigatório.');
+     if(jetSki(String(profile.vessel_type||''))&&!profile.garage_plan)throw Error('Escolha o plano de garagem do jet ski: avulso (R$ 600,00) ou anual (R$ 420,00 por mês).');
+    }
+    const berth=berthIntent(profile.berth_block||'',profile.storage_slot||'');
+    if(berth&&!berth.ok)throw Error('Confira o bloco e a vaga. A vaga começa com a letra do bloco, como A1 ou B10.');
     const departments=f.getAll('department_ids').map(item=>String(item));
     if(departments.length){if(departments.length>8||departments.some(item=>!uuid(item)))throw Error('Departamentos inválidos.');data.department_ids=[...new Set(departments)];}
    }
@@ -49,28 +57,44 @@ export async function nauticalForm(f:FormData):Promise<NauticalResult>{
    if(r.error||!r.data?.id){const msg=r.error?.code==='23505'?'Registro ou referência já existente.':r.error?.code==='23514'?'Confira a etapa, a versão, a capacidade e os dados obrigatórios.':r.error?.code==='42501'?'Acesso ou vínculo não autorizado.':r.error?.code==='22023'?'Confira os departamentos e os dados informados.':'Não foi possível confirmar o registro.';return {ok:false,message:msg};}
    revalidatePath('/erp/embarcacoes');
    const saved=r.data as {id?:string;version?:number};
-   return {ok:true,message:operation==='register'?'Embarcação cadastrada.':operation==='advance'?'Movimentação registrada.':operation==='engine_turn'?'Giro Motor registrado.':'Registro atualizado.',id:typeof saved.id==='string'?saved.id:undefined,version:typeof saved.version==='number'?saved.version:undefined};
+   const savedId=typeof saved.id==='string'?saved.id:undefined;
+   let message=operation==='register'?'Embarcação cadastrada.':operation==='advance'?'Movimentação registrada.':operation==='engine_turn'?'Giro Motor registrado.':'Registro atualizado.';
+   const assigned=berthIntent(profile.berth_block||'',profile.storage_slot||'');
+   if(savedId&&(operation==='register'||operation==='edit')&&assigned?.ok&&assigned.code){
+    const slip=await db.rpc('nautical_slip_assign',{p_vessel:savedId,p_block:assigned.block,p_code:assigned.code});
+    if(slip.error){revalidatePath('/erp/garagem');message+=(slip.error.code==='23505'?' A vaga já está ocupada.':' A vaga não foi reservada.');}
+    else revalidatePath('/erp/garagem');
+   }
+   return {ok:true,message,id:savedId,version:typeof saved.version==='number'?saved.version:undefined};
   }
  }catch(e){return {ok:false,message:e instanceof Error?e.message:'Não foi possível confirmar a operação.'};}
 }
 
 // Same authenticated CRM write path, with a stable client-generated ID for safe retries.
-export async function nauticalCreateOwner(input:{id:string;department_id:string;name:string;phone:string;email:string}):Promise<{ok:boolean;message:string;owner?:{id:string;name:string;department_id:string}}>{
+export async function nauticalCreateOwner(input:{id:string;department_id:string;name:string;phone:string;email:string;document:string;address:string;first_payment:boolean;pay_method:'boleto'|'pix';pay_day:number}):Promise<{ok:boolean;message:string;owner?:{id:string;name:string;department_id:string}}>{
  try{
  const {db,membership}=await access();if(!membership||!['admin','manager','operator'].includes(membership.role))throw Error('Acesso restrito.');
- const id=input.id,department_id=input.department_id,name=input.name.trim(),phone=input.phone.trim(),email=input.email.trim();
+ const id=input.id,department_id=input.department_id,name=input.name.trim(),phone=input.phone.trim(),email=input.email.trim(),address=input.address.trim();
+ const document=input.document.replace(/\D/g,'');
  if(!uuid(id)||!uuid(department_id)||name.length<2||name.length>150||phone.length>30||email.length>254||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Confira os dados do proprietário.');
+ if(!validDocument(document))throw Error('Informe um CPF ou CNPJ válido.');
+ if(address.length<5||address.length>300)throw Error('Informe o endereço do proprietário.');
+ if(input.pay_method!=='boleto'&&input.pay_method!=='pix')throw Error('Escolha boleto ou Pix.');
+ if(!Number.isInteger(input.pay_day)||input.pay_day<1||input.pay_day>28)throw Error('O dia de pagamento fica entre 1 e 28.');
  if(phone&&(phone.replace(/\D/g,'').length<7||!/^[+]?[0-9 ()-]{7,30}$/.test(phone)))throw Error('Confira o telefone. Use números, espaços, parênteses ou hífen, com pelo menos 7 dígitos.');
  const scope=await db.rpc('nautical_board');if(scope.error||!Array.isArray(scope.data?.departments)||!scope.data.departments.some((d:{id:string})=>d.id===department_id))throw Error('Departamento não autorizado.');
  const previous=await db.from('customers').select('id,name,department_id,phone,email').eq('id',id).is('archived_at',null).maybeSingle();
  if(previous.error)throw Error('Não foi possível validar o cadastro.');
+ const owner={id,name,department_id};
  if(previous.data){
   if(previous.data.name!==name||previous.data.department_id!==department_id||(previous.data.phone??'')!==phone||(previous.data.email??'')!==email)throw Error('Referência já utilizada com outros dados.');
-  return {ok:true,message:'Proprietário cadastrado no CRM.',owner:{id,name,department_id}};
+ }else{
+  const result=await db.from('customers').insert({id,department_id,name,phone:phone||null,email:email||null}).select('id,name,department_id').single();
+  if(result.error||!result.data)throw Error(result.error?.code==='23514'?'Confira o telefone e o e-mail. O telefone precisa ter pelo menos 7 dígitos.':result.error?.code==='42501'?'Sem permissão para cadastrar proprietário neste departamento.':'Não foi possível cadastrar o proprietário. Confira as permissões e dados.');
  }
- const result=await db.from('customers').insert({id,department_id,name,phone:phone||null,email:email||null}).select('id,name,department_id').single();
- if(result.error||!result.data)throw Error(result.error?.code==='23514'?'Confira o telefone e o e-mail. O telefone precisa ter pelo menos 7 dígitos.':result.error?.code==='42501'?'Sem permissão para cadastrar proprietário neste departamento.':'Não foi possível cadastrar o proprietário. Confira as permissões e dados.');
- revalidatePath('/erp/crm');revalidatePath('/erp/embarcacoes');return {ok:true,message:'Proprietário cadastrado no CRM.',owner:result.data};
+ const bill=await db.rpc('nautical_owner_billing_put',{p_customer:id,p_document:document,p_address:address,p_first:input.first_payment===true,p_method:input.pay_method,p_day:input.pay_day});
+ if(bill.error)return {ok:false,message:'O proprietário entrou no CRM, mas a cobrança não foi salva. Salve novamente com os mesmos dados.',owner};
+ revalidatePath('/erp/crm');revalidatePath('/erp/embarcacoes');return {ok:true,message:'Proprietário cadastrado no CRM.',owner};
  }catch(e){return {ok:false,message:e instanceof Error?e.message:'Cadastro não confirmado.'};}
 }
 export async function nauticalStoreFile(input:{vessel_id:string;kind:'document'|'photo';name:string;mime:string;base64:string}):Promise<{ok:boolean;message:string}>{
@@ -78,8 +102,42 @@ export async function nauticalStoreFile(input:{vessel_id:string;kind:'document'|
   const {db,membership}=await access();if(!membership||!['admin','manager','operator'].includes(membership.role))return {ok:false,message:'Acesso restrito.'};
   const name=input.name.replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,120);
   if(!uuid(input.vessel_id)||(input.kind!=='document'&&input.kind!=='photo')||!['image/jpeg','image/png','application/pdf'].includes(input.mime)||name.length<1||typeof input.base64!=='string'||input.base64.length<16||input.base64.length>900000)return {ok:false,message:'Arquivo inválido.'};
+  const scan=inspectBytes(Buffer.from(input.base64,'base64'));
+  if(!scan.ok)return {ok:false,message:scan.message};
   const r=await db.rpc('nautical_file_put',{p_vessel:input.vessel_id,p_kind:input.kind,p_name:name,p_mime:input.mime,p_base64:input.base64});
   if(r.error||!r.data)return {ok:false,message:r.error?.code==='23514'?'Esta embarcação já tem o máximo de 6 arquivos.':r.error?.code==='42501'?'Sem permissão para anexar neste departamento.':'Não foi possível anexar o arquivo.'};
   revalidatePath('/erp/embarcacoes');return {ok:true,message:'Arquivo anexado.'};
  }catch(e){return {ok:false,message:e instanceof Error?e.message:'Não foi possível anexar o arquivo.'};}
+}
+export async function nauticalRequestFuel(input:{department_id:string;vessel_name:string}):Promise<{ok:boolean;message:string}>{
+ try{
+  const {db,membership}=await access();if(!membership||!['admin','manager','operator'].includes(membership.role))return {ok:false,message:'Acesso restrito.'};
+  const name=input.vessel_name.trim().slice(0,120)||'embarcação';
+  if(!uuid(input.department_id))return {ok:false,message:'Escolha o departamento principal.'};
+  const scope=await db.rpc('nautical_board');
+  if(scope.error||!Array.isArray(scope.data?.departments)||!scope.data.departments.some((d:{id:string})=>d.id===input.department_id))return {ok:false,message:'Departamento não autorizado.'};
+  const created=await db.from('operational_tasks').insert({department_id:input.department_id,title:`Abastecer ${name}`.slice(0,200),description:'Solicitação de abastecimento registrada no cadastro da embarcação.'}).select('id').single();
+  if(created.error)return {ok:false,message:'Não foi possível abrir a solicitação de abastecimento.'};
+  revalidatePath('/erp/tarefas');return {ok:true,message:'Abastecimento solicitado para a equipe.'};
+ }catch(e){return {ok:false,message:e instanceof Error?e.message:'Não foi possível solicitar o abastecimento.'};}
+}
+export async function nauticalAddBlock(code:string):Promise<{ok:boolean;message:string;code?:string}>{
+ try{
+  const {db,membership}=await access();if(!membership||!['admin','manager','operator'].includes(membership.role))return {ok:false,message:'Acesso restrito.'};
+  const name=code.trim().replace(/\s+/g,' ');
+  if(name.length<1||name.length>40)return {ok:false,message:'Dê um nome de até 40 caracteres para o bloco.'};
+  const created=await db.rpc('nautical_berth_add_block',{p_code:name});
+  if(created.error||typeof created.data!=='string')return {ok:false,message:created.error?.code==='42501'?'Sem acesso à garagem náutica.':created.error?.code==='22023'?'Use letras ou números no nome do bloco.':'Não foi possível criar o bloco.'};
+  revalidatePath('/erp/garagem');revalidatePath('/erp/embarcacoes');return {ok:true,message:'Bloco '+created.data+' disponível na garagem.',code:created.data};
+ }catch(e){return {ok:false,message:e instanceof Error?e.message:'Não foi possível criar o bloco.'};}
+}
+export async function nauticalAddSlip(block:string,code:string):Promise<{ok:boolean;message:string;code?:string}>{
+ try{
+  const {db,membership}=await access();if(!membership||!['admin','manager','operator'].includes(membership.role))return {ok:false,message:'Acesso restrito.'};
+  const berth=validBerth(block,code);
+  if(!berth.ok||!berth.block||!berth.code)return {ok:false,message:/^[A-Z]$/.test(berth.block)?'A vaga do bloco '+berth.block+' começa com essa letra, como '+berth.block+'1.':'Informe o bloco e o código da vaga.'};
+  const created=await db.rpc('nautical_slip_add',{p_block:berth.block,p_code:berth.code});
+  if(created.error||typeof created.data!=='string')return {ok:false,message:created.error?.code==='23505'?'Essa vaga já existe.':created.error?.code==='42501'?'Sem acesso à garagem náutica.':'Não foi possível criar a vaga.'};
+  revalidatePath('/erp/garagem');revalidatePath('/erp/embarcacoes');return {ok:true,message:'Vaga '+created.data+' criada.',code:created.data};
+ }catch(e){return {ok:false,message:e instanceof Error?e.message:'Não foi possível criar a vaga.'};}
 }

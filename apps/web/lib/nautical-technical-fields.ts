@@ -954,6 +954,13 @@ export const technicalFields:TechnicalField[]=[
   "section": "Equipamentos e salvatagem"
  },
  {
+  "key": "lifejackets_expiry",
+  "label": "Validade dos coletes",
+  "kind": "date",
+  "options": [],
+  "section": "Equipamentos e salvatagem"
+ },
+ {
   "key": "lifebuoys",
   "label": "Boias circulares — quantidade",
   "kind": "integer",
@@ -1091,6 +1098,27 @@ export const technicalFields:TechnicalField[]=[
   "label": "Vaga / box / posição na garagem",
   "kind": "text",
   "options": [],
+  "section": "Guarda, manutenção e operação interna"
+ },
+ {
+  "key": "berth_block",
+  "label": "Bloco na marina",
+  "kind": "text",
+  "options": [],
+  "section": "Guarda, manutenção e operação interna"
+ },
+ {
+  "key": "garage_plan",
+  "label": "Plano de garagem (jet ski)",
+  "kind": "select",
+  "options": ["Avulso — R$ 600,00 por mês", "Anual — R$ 420,00 por mês"],
+  "section": "Guarda, manutenção e operação interna"
+ },
+ {
+  "key": "fuel_request",
+  "label": "Abastecimento solicitado",
+  "kind": "select",
+  "options": ["Não", "Solicitado"],
   "section": "Guarda, manutenção e operação interna"
  },
  {
