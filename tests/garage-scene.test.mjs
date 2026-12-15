@@ -31,7 +31,15 @@ test('unknown paint stays neutral and known Portuguese shades resolve', () => {
   assert.ok(luminance(paintOf('vinho').hull) < 0.25);
   assert.ok(luminance(paintOf('azul claro').hull) > luminance(paintOf('azul escuro').hull));
   assert.equal(paintOf('#112233').hull, '#112233');
+  assert.equal(paintOf('#112233').accent, null);
   assert.equal(paintOf('furta-cor').neutral, true);
+  const split = paintOf('Branco e azul');
+  assert.ok(luminance(split.hull) > 0.9);
+  assert.equal(split.accent, paintOf('azul').hull);
+  const reversed = paintOf('Azul e branco');
+  assert.equal(reversed.hull, paintOf('azul').hull);
+  assert.equal(reversed.accent, paintOf('branco').hull);
+  assert.equal(paintOf('Azul marinho').accent, null);
 });
 
 test('classifies jet ski, boat and catamaran', () => {
@@ -80,7 +88,9 @@ test('meshes are local, detailed and culled', () => {
   assert.ok(jet.length > 2.8 && jet.length < 4.2);
   assert.ok(boat.length > jet.length + 2);
   assert.ok(cat.beam > boat.beam + 0.4);
-  assert.ok(jet.materials.includes('seat') && jet.materials.includes('hull'));
+  assert.ok(jet.materials.includes('seat') && jet.materials.includes('hull') && jet.materials.includes('hood'));
+  assert.ok(jet.beam > 0.9 && jet.beam < 1.7);
+  assert.ok(jet.height > 0.7 && jet.height < 1.6);
   assert.ok(boat.materials.includes('glass') && boat.materials.includes('upholstery') && boat.materials.includes('wood'));
   assert.ok(cat.materials.includes('glass'));
   for (const kind of ['jetski', 'boat', 'catamaran', 'unknown']) {
@@ -150,6 +160,13 @@ test('projection stays finite, frames every bay and keeps codes', () => {
   assert.equal(empty.kind, 'empty');
   const navy = composeScene([slot('A1', 'A', {occupied: true, vessel_type: 'Jet ski', hull_color: 'azul marinho'})], false, 800, 600);
   const plain = composeScene([slot('A1', 'A', {occupied: true, vessel_type: 'Jet ski', hull_color: 'não informado'})], false, 800, 600);
+  const yellow = composeScene([slot('A1', 'A', {occupied: true, vessel_type: 'Jet ski', hull_color: 'amarelo'})], false, 800, 600);
+  const painted = yellow.solids.filter((path) => luminance(path.fill) > 0.45).length;
+  const dark = yellow.solids.filter((path) => luminance(path.fill) < 0.22).length;
+  assert.ok(painted > dark);
+  const twoTone = composeScene([slot('A1', 'A', {occupied: true, vessel_type: 'Jet ski', hull_color: 'Branco e azul'})], false, 800, 600);
+  assert.ok(twoTone.solids.some((path) => luminance(path.fill) > 0.75));
+  assert.ok(twoTone.solids.some((path) => luminance(path.fill) < 0.35 && luminance(path.fill) > 0.05));
   const navyFills = new Set(navy.solids.map((path) => path.fill));
   const plainFills = new Set(plain.solids.map((path) => path.fill));
   assert.ok([...navyFills].some((fill) => !plainFills.has(fill)));
