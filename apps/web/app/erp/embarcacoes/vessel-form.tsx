@@ -1,6 +1,8 @@
 'use client';
 import {useState} from 'react';
+import {Fuel} from 'lucide-react';
 import {vesselTypes,manufacturers,models} from '../../../lib/nautical-document.mjs';
+import {FUEL_STOPS,fuelStop,inspectBytes} from '../../../lib/nautical-sheet.mjs';
 import {nauticalForm,nauticalStoreFile} from './actions';
 export {vesselTypes,manufacturers,models};
 const thisYear=()=>new Date().getFullYear();
@@ -20,12 +22,17 @@ export function CatalogInput({label,name,options,initial}:{label:string;name:str
  const [value,setValue]=useState(initial);
  return <CatalogField label={label} name={name} options={options} value={value} onChange={setValue}/>;
 }
-export function FuelSlider({initial,onValue}:{initial?:number|null;onValue?:(value:string)=>void}){
+export function FuelSlider({initial,onValue,onRequest}:{initial?:number|null;onValue?:(value:string)=>void;onRequest?:()=>Promise<boolean>|boolean}){
  const known=initial!=null;
  const [touched,setTouched]=useState(known);
- const [value,setValue]=useState(known?initial:0);
- return <label className="nt-fuel">Nível de gasolina<input type="range" min={0} max={100} step={1} value={value} aria-valuemin={0} aria-valuemax={100} aria-valuenow={touched?value:undefined} aria-valuetext={touched?value+'%':'Não informado'} onChange={e=>{const next=Number(e.target.value);setTouched(true);setValue(next);onValue?.(String(next));}}/><span>{touched?value+'%':'Não informado'}</span><input type="hidden" name="fuel_percent" value={touched?String(value):''}/></label>;
+ const [value,setValue]=useState(known?snap(initial):0);
+ const [asked,setAsked]=useState(false);
+ const [asking,setAsking]=useState(false);
+ const current=fuelStop(value);
+ const choose=(next:number)=>{const snapped=snap(next);setTouched(true);setValue(snapped);onValue?.(String(snapped));};
+ return <div className="nt-fuel"><div className="nt-fuel-head"><span>Nível de gasolina</span><button type="button" className="nt-secondary" disabled={asking||asked} onClick={async()=>{setAsking(true);try{const ok=onRequest?await onRequest():true;if(ok!==false)setAsked(true);}finally{setAsking(false);}}}><Fuel size={15} aria-hidden/>{asked?'Abastecimento solicitado':'Solicitar abastecimento'}</button></div><input type="range" min={0} max={100} step={25} value={value} aria-valuemin={0} aria-valuemax={100} aria-valuenow={touched?value:undefined} aria-valuetext={touched?current.label+' ('+current.mark+')':'Não informado'} onChange={e=>choose(Number(e.target.value))}/><div className="nt-fuel-marks">{FUEL_STOPS.map(stop=><button type="button" key={stop.value} onClick={()=>choose(stop.value)}><span>{stop.mark}</span><small>{stop.label}</small></button>)}</div><span>{touched?current.label+' · '+current.mark:'Não informado'}</span><input type="hidden" name="fuel_percent" value={touched?String(value):''}/>{asked&&<input type="hidden" name="tech:fuel_request" value="Solicitado"/>}</div>;
 }
+function snap(value:number){return fuelStop(value).value;}
 export function DepartmentChecks({departments,selected,onChange,disabled}:{departments:{id:string;name:string}[];selected:string[];onChange:(ids:string[])=>void;disabled?:boolean}){
  const primary=selected[0]??'';
  const toggle=(id:string,on:boolean)=>{
@@ -33,7 +40,7 @@ export function DepartmentChecks({departments,selected,onChange,disabled}:{depar
   const next=on?[...selected,id]:selected.filter(item=>item!==id);
   onChange(next.length?next:selected);
  };
- return <fieldset className="nt-dept-list" disabled={disabled}><legend>Departamentos</legend><p>O primeiro marcado é o departamento principal e recebe o proprietário no CRM.</p>{departments.map(d=><label className="nt-check" key={d.id}><input type="checkbox" checked={selected.includes(d.id)} onChange={e=>toggle(d.id,e.target.checked)}/>{d.name}{d.id===primary?' · principal':''}</label>)}<input type="hidden" name="department_id" value={primary}/>{selected.map(id=><input key={id} type="hidden" name="department_ids" value={id}/>)}</fieldset>;
+ return <fieldset className="nt-dept-list" disabled={disabled}><legend>Departamentos</legend><p>O primeiro marcado é o departamento principal e recebe o proprietário no CRM.</p><div className="nt-dept-options">{departments.map(d=><label className="nt-dept-option" key={d.id}><input type="checkbox" checked={selected.includes(d.id)} onChange={e=>toggle(d.id,e.target.checked)}/><span>{d.name}{d.id===primary&&<small> · principal</small>}</span></label>)}</div><input type="hidden" name="department_id" value={primary}/>{selected.map(id=><input key={id} type="hidden" name="department_ids" value={id}/>)}</fieldset>;
 }
 export async function compressImage(file:File,maxEdge:number,maxBytes:number){
  const img=await createImageBitmap(file);
@@ -55,37 +62,49 @@ async function storePrepared(vessel:string,kind:'document'|'photo',name:string,m
  if(bytes.length>620000)return {ok:false,message:'O arquivo passou de 620 KB e não foi anexado.'};
  return nauticalStoreFile({vessel_id:vessel,kind,name:safeName(name),mime,base64:encode(bytes)});
 }
-export async function uploadVesselFiles(vessel:string,version:number,photos:File[],documents:File[]){
+async function accepted(file:File){const scan=inspectBytes(new Uint8Array(await file.arrayBuffer()));return scan.ok?scan:{ok:false as const,message:scan.message};}
+export async function uploadVesselFiles(vessel:string,version:number,photos:File[],documents:File[],onProgress?:(key:string,percent:number)=>void){
  const problems:string[]=[];
  const images=photos.filter(file=>file.size>0);
  const docs=documents.filter(file=>file.size>0);
+ const fileKey=(file:File)=>file.name+':'+file.size;
  if(images.length+docs.length>7)problems.push('Envie no máximo 6 fotos e documentos além da foto principal.');
  if(images[0]){
   try{
+   onProgress?.(fileKey(images[0]),12);
+   const scan=await accepted(images[0]);
+   if(!scan.ok)problems.push(scan.message);
+   else{
+   onProgress?.(fileKey(images[0]),45);
    const jpeg=await compressImage(images[0],960,350000);
    const form=new FormData();form.set('operation','photo');form.set('vessel_id',vessel);form.set('version',String(version));form.set('key',crypto.randomUUID());form.set('photo',jpeg);
-   const saved=await nauticalForm(form);if(!saved.ok)problems.push(saved.message);
+   const saved=await nauticalForm(form);if(!saved.ok)problems.push(saved.message);else onProgress?.(fileKey(images[0]),100);
+   }
   }catch{problems.push('A foto principal não foi salva.');}
  }
  let stored=0;
  for(const file of images.slice(1,6)){
   if(stored>=6)break;
-  try{const jpeg=await compressImage(file,1600,620000);const saved=await storePrepared(vessel,'photo',file.name.replace(/\.\w+$/,'')+'.jpg','image/jpeg',new Uint8Array(await jpeg.arrayBuffer()));if(!saved.ok)problems.push(saved.message);else stored++;}
+  try{onProgress?.(fileKey(file),12);const scan=await accepted(file);if(!scan.ok){problems.push(scan.message);continue;}onProgress?.(fileKey(file),45);const jpeg=await compressImage(file,1600,620000);const saved=await storePrepared(vessel,'photo',file.name.replace(/\.\w+$/,'')+'.jpg','image/jpeg',new Uint8Array(await jpeg.arrayBuffer()));if(!saved.ok)problems.push(saved.message);else{stored++;onProgress?.(fileKey(file),100);}}
   catch{problems.push('Uma foto extra não foi anexada.');}
  }
  for(const file of docs.slice(0,6)){
   if(stored>=6){problems.push('Esta embarcação já tem o máximo de 6 arquivos.');break;}
   const pdf=file.type==='application/pdf'||file.name.toLowerCase().endsWith('.pdf');
   try{
+   onProgress?.(fileKey(file),12);
    if(pdf){
     if(file.size>620000){problems.push('O PDF passou de 620 KB e não foi anexado.');continue;}
     const bytes=new Uint8Array(await file.arrayBuffer());
-    if(bytes.length<5||String.fromCharCode(...bytes.slice(0,5))!=='%PDF-'){problems.push('O arquivo não é um PDF válido.');continue;}
-    const saved=await storePrepared(vessel,'document',file.name,'application/pdf',bytes);if(!saved.ok)problems.push(saved.message);else stored++;
+    const scan=inspectBytes(bytes);if(!scan.ok){problems.push(scan.message);continue;}
+    onProgress?.(fileKey(file),70);
+    const saved=await storePrepared(vessel,'document',file.name,'application/pdf',bytes);if(!saved.ok)problems.push(saved.message);else{stored++;onProgress?.(fileKey(file),100);}
    }else{
+    const scan=await accepted(file);if(!scan.ok){problems.push(scan.message);continue;}
+    onProgress?.(fileKey(file),45);
     const jpeg=await compressImage(file,1600,620000);
     const saved=await storePrepared(vessel,'document',file.name.replace(/\.\w+$/,'')+'.jpg','image/jpeg',new Uint8Array(await jpeg.arrayBuffer()));
-    if(!saved.ok)problems.push(saved.message);else stored++;
+    if(!saved.ok)problems.push(saved.message);else{stored++;onProgress?.(fileKey(file),100);}
    }
   }catch{problems.push('Um documento não foi anexado.');}
  }

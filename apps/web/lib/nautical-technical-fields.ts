@@ -1094,6 +1094,27 @@ export const technicalFields:TechnicalField[]=[
   "section": "Guarda, manutenção e operação interna"
  },
  {
+  "key": "berth_block",
+  "label": "Bloco na marina",
+  "kind": "text",
+  "options": [],
+  "section": "Guarda, manutenção e operação interna"
+ },
+ {
+  "key": "garage_plan",
+  "label": "Plano de garagem (jet ski)",
+  "kind": "select",
+  "options": ["Avulso — R$ 600,00 por mês", "Anual — R$ 420,00 por mês"],
+  "section": "Guarda, manutenção e operação interna"
+ },
+ {
+  "key": "fuel_request",
+  "label": "Abastecimento solicitado",
+  "kind": "select",
+  "options": ["Não", "Solicitado"],
+  "section": "Guarda, manutenção e operação interna"
+ },
+ {
   "key": "storage_type",
   "label": "Modalidade de guarda",
   "kind": "text",
