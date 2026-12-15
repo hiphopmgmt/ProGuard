@@ -659,8 +659,20 @@ export function arrangeSlots(slots, pair) {
     const right = groups.get('B') || [];
     const leftSize = columnSize(left, true);
     const rightSize = columnSize(right, true);
-    if (left.length) columns.push(placeColumn(left, 'A', 1, -aisleGap / 2 - leftSize.depth, -aisleGap / 2, leftSize));
-    if (right.length) columns.push(placeColumn(right, 'B', -1, aisleGap / 2, aisleGap / 2 + rightSize.depth, rightSize));
+    // Two jet cradles fit side by side in a wide bay. Never synthesize a
+    // second space in the final row or squeeze an existing boat into one.
+    for (const [side, block, facing, size] of [[left,'A',1,leftSize],[right,'B',-1,rightSize]]) {
+      const lanes = side.length >= 6 && size.depth === 5.05 ? 2 : 1;
+      for (let lane=0;lane<lanes;lane++) {
+        const row=side.filter((_,i)=>i%lanes===lane);
+        if (!row.length) continue;
+        const inner=-facing*(aisleGap/2 + size.depth*lane);
+        const outer=inner-facing*size.depth;
+        columns.push({...placeColumn(row,block,facing,Math.min(inner,outer),Math.max(inner,outer),size),
+          outerWall:lane===lanes-1});
+      }
+    }
+    columns.sort((a,b)=>a.xOuter-b.xOuter);
     let cursor = (right.length ? aisleGap / 2 + rightSize.depth : aisleGap / 2) + aisleGap;
     for (const key of ordered) {
       if (key === 'A' || key === 'B') continue;
@@ -669,11 +681,12 @@ export function arrangeSlots(slots, pair) {
       cursor += size.depth + aisleGap;
     }
   } else {
-    let cursor = 0;
     for (const key of ordered) {
       const size = columnSize(groups.get(key), false);
-      columns.push(placeColumn(groups.get(key), key, 1, cursor, cursor + size.depth, size));
-      cursor += size.depth + aisleGap;
+      const spaces=groups.get(key);
+      const split=spaces.length>=4 ? Math.ceil(spaces.length/2) : spaces.length;
+      columns.push(placeColumn(spaces.slice(0,split), key, 1, -aisleGap/2-size.depth, -aisleGap/2, size));
+      if (split<spaces.length) columns.push(placeColumn(spaces.slice(split), key, -1, aisleGap/2, aisleGap/2+size.depth, size));
     }
   }
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -930,7 +943,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
   ];
   const span = Math.max(plan.world.x1 - plan.world.x0, plan.world.z1 - plan.world.z0, 8);
   const dist = span * 2.15 + 6;
-  const cam = makeCamera(target, -0.34, 0.9, dist, dist * 1.28);
+  const cam = makeCamera(target, 0, 0.88, dist, dist * 1.28);
   const ground = [];
   const shadows = [];
   const solids = [];
@@ -948,7 +961,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
     const xMax = Math.max(column.xOuter, column.xAisle);
     ground.push(...wallRun((xMin + xMax) / 2, zStart - 0.28, xMax - xMin + 0.4, 0.22).map((face) => ({...face, paint: null})));
     const outer = column.facing > 0 ? xMin : xMax;
-    ground.push(...wallRun(outer + (column.facing > 0 ? -0.2 : 0.2), (zStart + zEnd) / 2, 0.22, zEnd - zStart + 0.5).map((face) => ({...face, paint: null})));
+    if (column.outerWall!==false) ground.push(...wallRun(outer + (column.facing > 0 ? -0.2 : 0.2), (zStart + zEnd) / 2, 0.22, zEnd - zStart + 0.5).map((face) => ({...face, paint: null})));
     for (let i = 0; i <= column.count; i++) {
       ground.push(...lineBox((xMin + xMax) / 2, zStart + i * column.pitch, xMax - xMin, 0.08).map((face) => ({...face, paint: null})));
     }
@@ -1009,7 +1022,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
   }
   const boundsW = Math.max(1, maxX - minX);
   const boundsH = Math.max(1, maxY - minY);
-  const margin = 36;
+  const margin = 12;
   const fit = Math.min((viewW - margin * 2) / boundsW, (viewH - margin * 2) / boundsH);
   let bayRaw = 0;
   let baySamples = 0;
@@ -1022,7 +1035,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
     }
   }
   const rawBay = baySamples ? bayRaw / baySamples : 0;
-  const minBay = plan.empty ? fit : Math.max(fit, rawBay > 0 ? 108 / rawBay : fit);
+  const minBay = plan.empty ? fit : Math.max(fit, rawBay > 0 ? 55 / rawBay : fit);
   const scale = minBay;
   const contentW = boundsW * scale + margin * 2;
   const contentH = boundsH * scale + margin * 2;
@@ -1065,10 +1078,10 @@ export function composeScene(slots, pair, width, height, options = {}) {
       const zA = slot.cz - column.pitch / 2;
       const zB = slot.cz + column.pitch / 2;
       const corners = [[xMin, 0.05, zA], [xMax, 0.05, zA], [xMax, 0.05, zB], [xMin, 0.05, zB]].map(mapPoint);
-      const labelWorld = [column.xAisle + (column.facing > 0 ? 0.62 : -0.62), 0.2, slot.cz];
+      const labelWorld = [column.xOuter + column.facing*0.16, 0.2, slot.cz - column.pitch*0.31];
       const label = mapPoint(labelWorld);
       const center = mapPoint([(xMin + xMax) / 2, 0.2, slot.cz]);
-      const anchor = label.x >= center.x ? 'start' : 'end';
+      const anchor = label.x >= center.x ? 'end' : 'start';
       const bayPx = Math.hypot(corners[0].x - corners[3].x, corners[0].y - corners[3].y);
       codes.push(slot.code);
       bays.push({
@@ -1097,7 +1110,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
     height: stageH,
     empty: plan.empty,
     pair: plan.pair,
-    ground: sortFaces(ground),
+    ground: sortFaces(ground).sort((a,b)=>a.layer-b.layer),
     shadows: sortFaces(shadows),
     solids: sortFaces(solids),
     bays,

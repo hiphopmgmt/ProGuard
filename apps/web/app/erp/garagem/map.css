@@ -14,7 +14,7 @@
 .gm button[aria-pressed="true"],.erp-shell-v8 .gm button[aria-pressed="true"]{background:var(--gm-blue);border-color:var(--gm-blue);color:#fff}
 .erp-shell-v8 .gm button[aria-pressed="true"]:hover:not(:disabled){background:var(--gm-blue-deep);color:#fff}
 
-.gm-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;background:#fff;border:1px solid var(--gm-line);border-radius:18px;box-shadow:var(--gm-shadow)}
+.gm-toolbar{position:sticky;top:8px;z-index:9;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;background:#fff;border:1px solid var(--gm-line);border-radius:18px;box-shadow:var(--gm-shadow);font-size:13px}
 .gm-level,.gm-search{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:999px;background:var(--gm-soft);color:var(--gm-muted)}
 .gm-level{flex:0 1 220px}
 .gm-level select,.gm-search input{width:100%;min-height:36px;border:0;background:transparent;padding:0;border-radius:0}
@@ -105,6 +105,13 @@ em.gm-stage{background:#eef3ff;border-color:#d5e2fb;color:var(--gm-blue)}
 
 .gm-preview{position:fixed;z-index:30;width:min(288px,calc(100vw - 24px));display:grid;gap:5px;padding:12px 14px;border:1px solid rgba(227,232,239,.95);border-left:3px solid var(--gm-blue);border-radius:16px;background:#fff;box-shadow:0 16px 40px rgba(22,40,72,.16);pointer-events:none;color:var(--gm-ink);font-size:12px}
 .gm-preview h3{font-size:13px;font-weight:700;color:var(--gm-blue)}
+.gm-preview{animation:gm-enter .16s ease-out;overflow-wrap:anywhere}
+@keyframes gm-enter{from{transform:translateY(6px);opacity:0}}
+.gm-pop{max-height:min(55vh,430px);overflow:auto}
+.gm-loose .is-hit{box-shadow:inset 3px 0 0 var(--gm-blue)}
+.gm-card summary{cursor:pointer}
+.gm-card summary::after{content:'⌄'}
+.gm-card[open] summary::after{transform:rotate(180deg)}
 .gm-preview strong{font-size:15px;letter-spacing:-.02em}
 .gm-preview small{color:var(--gm-muted)}
 
@@ -144,7 +151,12 @@ em.gm-stage{background:#eef3ff;border-color:#d5e2fb;color:var(--gm-blue)}
   .gm-tool span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
   .gm-tool{padding:0;width:36px}
 }
-@media(max-width:720px){.gm.is-map .gm-fs-text{display:none}}
+@media(max-width:720px){
+  .gm.is-map .gm-fs-text{display:none}
+  .gm-toolbar{position:relative;top:0;gap:5px}
+  .gm-menu{position:static}
+  .gm-menu .gm-pop,.gm-menu#gm-create .gm-pop{left:0;right:auto;width:100%}
+}
 @media(pointer:coarse){
   .gm button,.gm select,.gm input{min-height:44px}
   .gm-zoom button{width:44px;height:44px}

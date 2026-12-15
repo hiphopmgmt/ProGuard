@@ -1,24 +1,14 @@
 'use client';
 
-import {useEffect, useId, useMemo, useRef, useState} from 'react';
-import {baySummary, clampPan, clampZoom, composeScene, heatStep, panToCenter, stageLabel} from './models.mjs';
+import {memo, useEffect, useId, useMemo, useRef, useState} from 'react';
+import {baySummary, clampPan, clampZoom, composeScene, panToCenter, type Scene, type SceneBay} from './models.mjs';
 import './scene.css';
 
-export type GarageSlot = {
-  code: string;
-  block: string;
-  occupied: boolean;
-  name: string | null;
-  vessel_type: string | null;
-  hull_color: string | null;
-  stage: string | null;
-  heat: number;
-  warning: boolean;
-  restricted: boolean;
-};
+import {alerts, stages, type Slot} from './data';
+import {Anchor, LockKeyhole, Plus} from 'lucide-react';
 
 type SceneProps = {
-  slots: GarageSlot[];
+  slots: Slot[];
   pair: boolean;
   zoom: number;
   focusCode: string | null;
@@ -29,39 +19,6 @@ type SceneProps = {
   heat: boolean;
   resetKey: number;
 };
-
-type SceneBay = {
-  code: string;
-  block: string;
-  kind: string;
-  occupied: boolean;
-  name: string | null;
-  vesselType: string | null;
-  stage: string | null;
-  warning: boolean;
-  restricted: boolean;
-  heat: number;
-  anchor: 'start' | 'end' | 'middle';
-  label: {x: number; y: number};
-  center: {x: number; y: number};
-  outline: string;
-  codePx: number;
-};
-
-function liveSlot(slots: GarageSlot[], bay: SceneBay): GarageSlot {
-  return slots.find((slot) => slot.code === bay.code && slot.block === bay.block) || {
-    code: bay.code,
-    block: bay.block,
-    occupied: bay.occupied,
-    name: bay.name,
-    vessel_type: bay.vesselType,
-    hull_color: null,
-    stage: bay.stage,
-    heat: bay.heat,
-    warning: bay.warning,
-    restricted: bay.restricted,
-  };
-}
 
 export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, selected, highlighted, heat, resetKey}: SceneProps) {
   const uid = useId().replace(/:/g, '');
@@ -111,24 +68,10 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
   }, []);
 
   useEffect(() => {
-    const node = viewRef.current;
-    if (!node) return;
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node.clientHeight : 1;
-      const dx = (event.shiftKey ? event.deltaY : event.deltaX) * unit;
-      const dy = (event.shiftKey ? 0 : event.deltaY) * unit;
-      const view = node.getBoundingClientRect();
-      setPan((current) => clampPan(current.x - dx, current.y - dy, view.width, view.height, scene?.width || view.width, scene?.height || view.height, scale));
-    };
-    node.addEventListener('wheel', onWheel, {passive: false});
-    return () => node.removeEventListener('wheel', onWheel);
-  }, [scene?.width, scene?.height, scale]);
-
-  useEffect(() => {
     setMoving(!reduced);
     setPan({x: 0, y: 0});
-  }, [resetKey, reduced]);
+    previewRef.current(null);
+  }, [resetKey, reduced, slots[0]?.block]);
 
   useEffect(() => {
     if (!focusCode) {
@@ -142,8 +85,6 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
     const view = viewRef.current.getBoundingClientRect();
     setMoving(!reduced);
     setPan(panToCenter(bay.center.x, bay.center.y, view.width, view.height, scene.width, scene.height, scale));
-    const node = rootRef.current?.querySelector<SVGGElement>('[data-code="' + CSS.escape(focusCode) + '"]');
-    node?.focus({preventScroll: true});
   }, [focusCode, scene, reduced, scale]);
 
   function showPreview(code: string | null) {
@@ -193,9 +134,8 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
       className="gs-view"
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary) return;
-        const box = bounds();
+        suppressRef.current = false;
         dragRef.current = {id: event.pointerId, x: event.clientX, y: event.clientY, panX: panRef.current.x, panY: panRef.current.y, moved: false};
-        if (box) event.currentTarget.setPointerCapture(event.pointerId);
       }}
       onPointerMove={(event) => {
         const current = dragRef.current;
@@ -203,6 +143,10 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
         const dx = event.clientX - current.x;
         const dy = event.clientY - current.y;
         if (!current.moved && Math.hypot(dx, dy) < 8) return;
+        if (!current.moved) {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          previewRef.current(null);
+        }
         current.moved = true;
         suppressRef.current = true;
         setDrag(true);
@@ -235,15 +179,9 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
                 <feGaussianBlur stdDeviation="7"/>
               </filter>
             </defs>
-            <g className="gs-draw" pointerEvents="none">
-              {scene.ground.map((path, index) => <path key={'g' + index} d={path.d} fill={path.fill === '@floor' ? `url(#${uid}-floor)` : path.fill} fillOpacity={path.opacity}/>)}
-              <g filter={`url(#${uid}-shadow)`}>
-                {scene.shadows.map((path, index) => <path key={'s' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity}/>)}
-              </g>
-              {scene.solids.map((path, index) => <path key={'v' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity}/>)}
-            </g>
+            <Geometry scene={scene} uid={uid}/>
             {scene.bays.map((bay: SceneBay) => {
-              const slot = liveSlot(list, bay);
+              const slot = list.find(s=>s.code===bay.code)!;
               const chosen = selectedSet.has(bay.code);
               const marked = highlightedSet.has(bay.code);
               const summary = baySummary(slot, {heat, selected: chosen, highlighted: marked});
@@ -255,7 +193,7 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
                 data-code={bay.code}
                 data-kind={bay.kind}
                 aria-label={summary}
-                onClick={() => openRef.current(bay.code)}
+                onClick={event => {event.currentTarget.focus({preventScroll:true});openRef.current(bay.code);}}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
@@ -267,6 +205,7 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
                   }
                 }}
                 onPointerEnter={(event) => {
+                  if (event.pointerType==='touch' || dragRef.current?.moved)return;
                   hoverRef.current = bay.code;
                   previewRef.current(bay.code, event.currentTarget.getBoundingClientRect());
                 }}
@@ -276,6 +215,10 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
                 }}
                 onFocus={(event) => {
                   focusRef.current = bay.code;
+                  if(event.currentTarget.matches(':focus-visible')){
+                    setMoving(!reduced);
+                    setPan(panToCenter(bay.center.x,bay.center.y,size.w,size.h,scene.width,scene.height,scale));
+                  }
                   previewRef.current(bay.code, event.currentTarget.getBoundingClientRect());
                 }}
                 onBlur={() => {
@@ -290,53 +233,34 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
           </svg>
         </div>
       </div>}
-      {scene?.empty && <p className="gs-empty" role="status">Nenhuma vaga neste nível.</p>}
     </div>
   </section>;
 }
 
-function BayChips({bay, slot, heat, zoom}: {bay: SceneBay; slot: GarageSlot; heat: boolean; zoom: number}) {
-  const stage = stageLabel(slot.stage);
-  const rows: {kind: string; text: string}[] = [{kind: 'code', text: slot.code}];
-  if (!slot.occupied) rows.push({kind: 'free', text: 'Livre'});
-  else {
-    if (stage) rows.push({kind: 'stage', text: stage});
-    if (slot.warning) rows.push({kind: 'warn', text: 'Alerta'});
-    if (slot.restricted) rows.push({kind: 'stop', text: 'Restrita'});
-    if (heat) rows.push({kind: 'heat', text: 'Uso ' + heatStep(slot.heat)});
-  }
-  const codeSize = bay.codePx;
-  const chip = 15;
-  const gap = 3;
-  const widths = rows.map((row) => row.kind === 'code' ? Math.max(18, row.text.length * codeSize * 0.62) : row.text.length * 6.6 + (row.kind === 'warn' || row.kind === 'stop' ? 22 : 12));
-  const stackW = Math.max(...widths);
-  const stackH = codeSize + 2 + (rows.length - 1) * (chip + gap);
-  const unit = 1 / zoom;
-  const x = bay.anchor === 'end' ? bay.label.x - stackW * unit : bay.anchor === 'middle' ? bay.label.x - stackW * unit / 2 : bay.label.x;
-  const y = bay.label.y - stackH * unit / 2;
-  let cursor = 0;
-  return <g className="gs-chips" transform={`translate(${x} ${y}) scale(${unit})`} aria-hidden="true">
-    {rows.map((row) => {
-      const top = cursor;
-      cursor += (row.kind === 'code' ? codeSize + 2 : chip + gap);
-      const width = widths[rows.indexOf(row)];
-      const left = bay.anchor === 'end' ? stackW - width : 0;
-      if (row.kind === 'code') {
-        return <text key={row.kind} className="gs-code" x={left} y={top + codeSize * 0.82} fontSize={codeSize}>{row.text}</text>;
-      }
-      const labelX = left + (row.kind === 'warn' || row.kind === 'stop' ? 18 : 6);
-      return <g key={row.kind + row.text} transform={`translate(0 ${top})`}>
-        <rect className="gs-pill" x={left} y={0} width={width} height={chip} rx={7}/>
-        {row.kind === 'warn' && <g transform={`translate(${left + 8} 7.5)`}>
-          <circle className="gs-icon" r="5.2"/>
-          <text className="gs-icon-text" y="3.1" textAnchor="middle">!</text>
-        </g>}
-        {row.kind === 'stop' && <g transform={`translate(${left + 8} 7.5)`}>
-          <circle className="gs-icon" r="5.2"/>
-          <line className="gs-icon" x1="-3.2" y1="3.2" x2="3.2" y2="-3.2"/>
-        </g>}
-        <text className={row.kind === 'free' ? 'gs-free' : 'gs-pill-text'} x={labelX} y={11}>{row.text}</text>
-      </g>;
-    })}
+// Camera transforms and hover highlights should not reconcile thousands of mesh faces.
+const Geometry=memo(function Geometry({scene,uid}:{scene:Scene;uid:string}){
+  return <g className="gs-draw" pointerEvents="none">
+              {scene.ground.map((path, index) => <path key={'g' + index} d={path.d} fill={path.fill === '@floor' ? `url(#${uid}-floor)` : path.fill} fillOpacity={path.opacity}/>)}
+              <g filter={`url(#${uid}-shadow)`}>
+                {scene.shadows.map((path, index) => <path key={'s' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity}/>)}
+              </g>
+              {scene.solids.map((path, index) => <path key={'v' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity}/>)}
+            </g>;
+});
+
+function BayChips({bay,slot,zoom,heat}:{bay:SceneBay;slot:Slot;zoom:number;heat:boolean}){
+  const state=slot.restricted?'Restrita':!slot.occupied?'Livre':stages[slot.stage??'']??'Guardada';
+  const issue=alerts(slot)[0];
+  const Icon=slot.restricted?LockKeyhole:!slot.occupied?Plus:issue?.icon??Anchor;
+  const color=slot.restricted?'#566381':!slot.occupied?'#087661':issue?'#b95210':slot.stage==='navigating'?'#0069a7':'#1d4ed8';
+  const caption=heat && slot.occupied ? `${slot.trips} saídas` : state;
+  const show=zoom>=1.35 && slot.occupied && !slot.restricted;
+  const width=28+slot.code.length*7+(show?caption.length*5.9+8:0);
+  const unit=1/Math.max(.86,zoom);
+  return <g className="gs-chips" transform={`translate(${bay.label.x} ${bay.label.y}) scale(${unit}) translate(${bay.anchor==='end'?-width:0} -9)`} aria-hidden>
+    <rect width={width} height={18} rx={6} fill="white" opacity=".96"/>
+    <Icon x={5} y={3} width={12} height={12} stroke={color} strokeWidth={2.3}/>
+    <text x={20} y={12.8} fill="#122c4e" fontSize={11} fontWeight={700}>{slot.code}</text>
+    {show&&<text x={26+slot.code.length*7} y={12.5} fontSize={10} fill={color}>{caption}</text>}
   </g>;
 }
