@@ -9,6 +9,8 @@ import {Brand} from './brand';
 import {GarageDrawer} from './drawer';
 import {GarageScene} from './scene';
 import {paintOf} from './models.mjs';
+import {readJetPaints} from './jet-paint';
+import type {JetOverride} from './models.mjs';
 import {GarageSchedule, type GarageEvent} from './schedule';
 import {GarageStats, GarageToolbar, GarageZoom} from './toolbar';
 import './map.css';
@@ -282,6 +284,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
   const [status, setStatus] = useState('');
   const [reveal, setReveal] = useState(0);
   const [pending, start] = useTransition();
+  const [paints, setPaints] = useState<Record<string, JetOverride>>({});
   const shellRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | SVGElement | null>(null);
@@ -303,7 +306,10 @@ export function GarageMap({initial}: {initial: GarageData}) {
   const active = level === 'A+B' || blocks.some(block => block.code === level) ? level : 'A+B';
   const pair = active === 'A+B';
   const levelLabel = pair ? 'Bloco A + Bloco B' : blocks.find(block => block.code === active)?.label || active;
-  const placed = useMemo(() => slips.filter(slot => slotOnLevel(slot.block, active)).sort(compareSlots), [slips, active]);
+  const placed = useMemo(() => slips.filter(slot => slotOnLevel(slot.block, active)).sort(compareSlots).map(slot => {
+    const paint = slot.vessel_id ? paints[slot.vessel_id] : undefined;
+    return paint ? {...slot, paint} : slot;
+  }), [slips, active, paints]);
   const sceneMarks = marks.filter(code => placed.some(slot => slot.code === code));
   const sceneSelected = placed.filter(slot => slot.vessel_id && selected.includes(slot.vessel_id)).map(slot => slot.code);
   const preferredBlock = pair ? (blocks.some(block => block.code === 'A') ? 'A' : blocks[0]?.code || 'A') : active;
@@ -338,6 +344,8 @@ export function GarageMap({initial}: {initial: GarageData}) {
       setPreview(null);
     });
   }, []);
+
+  useEffect(() => { setPaints(readJetPaints()); }, []);
 
   useEffect(() => {
     const codes = new Set(pool.map(slot => slot.vessel_id));
@@ -669,7 +677,12 @@ export function GarageMap({initial}: {initial: GarageData}) {
       </aside>
     </div>
     {previewSlot && !drawerSlots ? <SlotPreview slot={previewSlot} rect={preview?.rect} /> : null}
-    {currentDrawer?.length === drawerSlots?.length && currentDrawer ? <GarageDrawer data={data} slots={currentDrawer} onClose={closeDrawer} /> : null}
+    {currentDrawer?.length === drawerSlots?.length && currentDrawer ? <GarageDrawer data={data} slots={currentDrawer} onClose={closeDrawer} onPaint={(id, paint) => setPaints(current => {
+      const next = {...current};
+      if (paint) next[id] = paint;
+      else delete next[id];
+      return next;
+    })} /> : null}
   </section>;
 }
 

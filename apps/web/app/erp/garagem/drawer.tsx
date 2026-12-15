@@ -9,6 +9,8 @@ import {nauticalForm,type NauticalResult} from '../embarcacoes/actions';
 import {garageDetail,type Detail} from './actions';
 import {alerts,stages,type GarageData,type Slot} from './data';
 import {Brand} from './brand';
+import {JetPaintStudio} from './jet-paint';
+import {kindOf, type JetOverride} from './models.mjs';
 import {Placement} from './placement';
 import './drawer.css';
 
@@ -61,8 +63,8 @@ function RecordInfo({detail:d,slot:s}:{detail:Detail;slot:Slot}){
   </>;
 }
 
-type Props={data:GarageData;slots:Slot[];onClose:()=>void};
-export function GarageDrawer({data,slots,onClose}:Props){
+type Props={data:GarageData;slots:Slot[];onClose:()=>void;onPaint?:(id:string,paint:JetOverride|null)=>void};
+export function GarageDrawer({data,slots,onClose,onPaint}:Props){
   const dialog=useRef<HTMLDialogElement>(null);
   const router=useRouter();
   const batch=slots.length>1;
@@ -143,6 +145,7 @@ export function GarageDrawer({data,slots,onClose}:Props){
           {tab==='care'&&records.length>0&&<Care vessels={records} onChange={refresh} initialKind={kind}/>}
           {tab==='place'&&<fieldset disabled={busy}><Placement slot={s} data={data} submit={submit}/></fieldset>}
           {tab==='info'&&vesselId&&<>
+            {kindOf(s.vessel_type)==='jetski'&&<JetPaintStudio key={`${vesselId}:${s.hull_color??''}`} vesselId={vesselId} hullColor={s.hull_color} onChange={onPaint??(()=>undefined)}/>}
             {s.has_photo&&<img className="gd-photo" src={`/api/nautica/photo?id=${vesselId}&v=${s.version}`} alt={s.name??'Embarcação'}/>}
             <div className="gd-stats"><span><Anchor size={15}/>{stages[s.stage??'']??'Guardada'}</span>
               <span><Fuel size={15}/>{s.fuel_percent==null?'Nível não informado':`${s.fuel_percent}%`}</span></div>

@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  paintOf, kindOf, stageLabel, heatStep, baySummary, luminance, meshStats, craftMesh, culledCount,
+  paintOf, jetPaint, jetOverride, kindOf, stageLabel, heatStep, baySummary, luminance, hexToRgb,
+  meshStats, craftMesh, culledCount, renderCraft,
   arrangeSlots, composeScene, clampPan, panToCenter, clampZoom,
 } from '../apps/web/app/erp/garagem/models.mjs';
 
@@ -40,6 +41,21 @@ test('unknown paint stays neutral and known Portuguese shades resolve', () => {
   assert.equal(reversed.hull, paintOf('azul').hull);
   assert.equal(reversed.accent, paintOf('branco').hull);
   assert.equal(paintOf('Azul marinho').accent, null);
+  const yellow = jetPaint('amarelo');
+  assert.equal(yellow.hull, paintOf('amarelo').hull);
+  assert.ok(luminance(yellow.panel) > 0.9);
+  assert.equal(yellow.seat, yellow.hull);
+  const band = jetPaint('Branco e azul');
+  assert.equal(band.panel, paintOf('azul').hull);
+  const custom = jetPaint('amarelo', {panel: '#102a43', seat: 'nope', hood: '#112233'});
+  assert.equal(custom.panel, '#102a43');
+  assert.equal(custom.hood, '#112233');
+  assert.equal(custom.seat, custom.hull);
+  assert.equal(jetOverride({hull: 'azul'}), null);
+  assert.deepEqual(jetOverride({hull: 'azul', panel: '#AABBCC'}), {panel: '#aabbcc'});
+  const neutral = jetPaint('');
+  assert.equal(neutral.neutral, true);
+  assert.equal(jetPaint('', {hull: '#336699'}).neutral, false);
 });
 
 test('classifies jet ski, boat and catamaran', () => {
@@ -88,7 +104,7 @@ test('meshes are local, detailed and culled', () => {
   assert.ok(jet.length > 2.8 && jet.length < 4.2);
   assert.ok(boat.length > jet.length + 2);
   assert.ok(cat.beam > boat.beam + 0.4);
-  assert.ok(jet.materials.includes('seat') && jet.materials.includes('hull') && jet.materials.includes('hood'));
+  assert.ok(['seat', 'hull', 'hood', 'panel', 'marker', 'traction'].every((mat) => jet.materials.includes(mat)));
   assert.ok(jet.beam > 0.9 && jet.beam < 1.7);
   assert.ok(jet.height > 0.7 && jet.height < 1.6);
   const pts = craftMesh('jetski').flatMap((face) => face.pts);
@@ -179,6 +195,22 @@ test('projection stays finite, frames every bay and keeps codes', () => {
   const twoTone = composeScene([slot('A1', 'A', {occupied: true, vessel_type: 'Jet ski', hull_color: 'Branco e azul'})], false, 800, 600);
   assert.ok(twoTone.solids.some((path) => luminance(path.fill) > 0.75));
   assert.ok(twoTone.solids.some((path) => luminance(path.fill) < 0.35 && luminance(path.fill) > 0.05));
+  const customPanel = composeScene([slot('A1', 'A', {occupied: true, vessel_type: 'Jet ski', hull_color: 'amarelo', paint: {panel: '#102a43'}})], false, 800, 600);
+  const customFills = customPanel.solids.map((path) => path.fill);
+  assert.ok(customFills.some((fill) => {
+    const [r, g, b] = hexToRgb(fill);
+    return b > r + 25 && b > g && luminance(fill) < 0.35;
+  }));
+  assert.equal(composeScene([slot('A1', 'A', {occupied: true, vessel_type: 'Jet ski', hull_color: 'amarelo', paint: {panel: 'azul'}})], false, 800, 600).solids.map((path) => path.fill).join(), yellow.solids.map((path) => path.fill).join());
+  const side = renderCraft('jetski', {document: '#3ecfe0', paint: {panel: '#f5f7fb', seat: '#49d4e4', hood: '#35c6da'}}, 720, 300, 'side');
+  assert.ok(side.paths.length > 80);
+  assert.ok(side.paths.every((path) => path.d.includes('NaN') === false && Number.isFinite(path.opacity)));
+  assert.ok(side.paths.some((path) => luminance(path.fill) > 0.9));
+  assert.ok(side.paths.some((path) => {
+    const [r, g, b] = hexToRgb(path.fill);
+    return g > 140 && b > 150 && r < 170;
+  }));
+  assert.equal(renderCraft('jetski', '#3ecfe0', 720, 300, 'three').paths.length > 80, true);
   const navyFills = new Set(navy.solids.map((path) => path.fill));
   const plainFills = new Set(plain.solids.map((path) => path.fill));
   assert.ok([...navyFills].some((fill) => !plainFills.has(fill)));
