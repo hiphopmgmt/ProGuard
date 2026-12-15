@@ -1,6 +1,6 @@
 'use server';
-import {technicalFields} from '../../../lib/nautical-technical-fields';
-import {berthIntent,inspectBytes,jetSki,validBerth,validDocument} from '../../../lib/nautical-sheet.mjs';
+import {GARAGE_JET_ONLY,technicalFields,vesselClass} from '../../../lib/nautical-technical-fields';
+import {berthIntent,inspectBytes,validBerth,validDocument} from '../../../lib/nautical-sheet.mjs';
 import {access} from '../../../lib/access';
 import {revalidatePath} from 'next/cache';
 const uuid=(s:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
@@ -9,6 +9,7 @@ const optional=(f:FormData,k:string)=>val(f,k)||null;
 function timestamp(f:FormData,k:string){const v=val(f,k);if(!v)return null;if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v))throw Error('Horário inválido');const d=new Date(v+':00-03:00');if(!Number.isFinite(d.valueOf())||new Date(d.valueOf()-10800000).toISOString().slice(0,16)!==v)throw Error('Horário inválido');return d.toISOString();}
 function number(f:FormData,k:string){const v=val(f,k);if(!v)return null;if(!/^\d+(?:\.\d{1,2})?$/.test(v)||!Number.isFinite(Number(v)))throw Error('Número inválido');return Number(v);}
 const version=(f:FormData)=>{const n=Number(val(f,'version'));if(!Number.isSafeInteger(n)||n<1)throw Error('Versão inválida');return n;};
+const exactBerth=(error?:{message?:string}|null)=>{const message=error?.message??'';return /Incompatible berth|Occupied berth|Unknown berth|Unknown block|Berth block mismatch|Version conflict|Reference conflict|Invalid rules|Invalid berth|Invalid version|Invalid request|Access denied/.test(message)?message:'';};
 export type NauticalResult={ok:boolean;message:string;id?:string;version?:number};
 export async function nauticalForm(f:FormData):Promise<NauticalResult>{
  try{
@@ -27,6 +28,7 @@ export async function nauticalForm(f:FormData):Promise<NauticalResult>{
   }else{
    const data:Record<string,unknown>=operation==='register'?{department_id:val(f,'department_id'),owner_id:val(f,'owner_id')}:operation==='link_finance'?{vessel_id:vessel}:{vessel_id:vessel,version:version(f)};
    let profile:Record<string,string|null>={};
+   let berth:{ok:boolean;block:string;code:string}|null=null;
    if(operation==='register'||operation==='edit'){
     if(f.has('name'))data.name=val(f,'name');if(f.has('registration'))data.registration=val(f,'registration');
     if(f.has('owner_id'))data.owner_id=val(f,'owner_id');
@@ -38,10 +40,11 @@ export async function nauticalForm(f:FormData):Promise<NauticalResult>{
     if(Object.keys(profile).length)data.technical_profile=profile;
     if(operation==='register'){
      if(!profile.insurance_company||!profile.insurance_policy)throw Error('Informe a seguradora e a apólice. O seguro da embarcação é obrigatório.');
-     if(jetSki(String(profile.vessel_type||''))&&!profile.garage_plan)throw Error('Escolha o plano de garagem do jet ski: avulso (R$ 600,00) ou anual (R$ 420,00 por mês).');
+     if(vesselClass(profile.vessel_type)==='jet'&&!profile.garage_plan)throw Error('Escolha o plano de garagem do jet ski: avulso (R$ 600,00) ou anual (R$ 420,00 por mês).');
     }
-    const berth=berthIntent(profile.berth_block||'',profile.storage_slot||'');
+    berth=berthIntent(profile.berth_block||'',profile.storage_slot||'');
     if(berth&&!berth.ok)throw Error('Confira o bloco e a vaga. A vaga começa com a letra do bloco, como A1 ou B10.');
+    if(berth?.ok&&berth.code&&(berth.block==='A'||berth.block==='B')&&vesselClass(profile.vessel_type)!=='jet')throw Error(GARAGE_JET_ONLY);
     const departments=f.getAll('department_ids').map(item=>String(item));
     if(departments.length){if(departments.length>8||departments.some(item=>!uuid(item)))throw Error('Departamentos inválidos.');data.department_ids=[...new Set(departments)];}
    }
@@ -53,18 +56,17 @@ export async function nauticalForm(f:FormData):Promise<NauticalResult>{
    if(operation==='advance'||operation==='engine_turn'){data.confirmed=f.get('confirmed')==='yes';data.evidence=val(f,'evidence');if(operation==='advance')data.event=val(f,'event');}
    if(operation==='link_finance'){if(membership.role!=='admin'||f.get('confirmed')!=='yes')throw Error('Super Admin deve conferir o vínculo.');data.obligation_id=val(f,'obligation_id');data.evidence=val(f,'evidence');}
    if(!['register','edit','request','advance','engine_turn','link_finance'].includes(operation))throw Error('Operação inválida');
+   if((operation==='register'||operation==='edit')&&berth?.ok&&berth.code){
+    const prepared=await db.rpc('nautical_slip_add',{p_block:berth.block,p_code:berth.code});
+    if(prepared.error&&prepared.error.code!=='23505'){const exact=exactBerth(prepared.error);return {ok:false,message:exact||(prepared.error.code==='42501'?'Sem acesso à garagem náutica.':'Não foi possível preparar a vaga.')};}
+   }
    const r=await db.rpc('nautical_action',{p_operation:operation,p_data:data,p_key:key,p_source:'erp'});
-   if(r.error||!r.data?.id){const msg=r.error?.code==='23505'?'Registro ou referência já existente.':r.error?.code==='23514'?'Confira a etapa, a versão, a capacidade e os dados obrigatórios.':r.error?.code==='42501'?'Acesso ou vínculo não autorizado.':r.error?.code==='22023'?'Confira os departamentos e os dados informados.':'Não foi possível confirmar o registro.';return {ok:false,message:msg};}
+   if(r.error||!r.data?.id){const exact=exactBerth(r.error);const msg=exact||(r.error?.code==='23505'?'Registro ou referência já existente.':r.error?.code==='23514'?'Confira a etapa, a versão, a capacidade e os dados obrigatórios.':r.error?.code==='42501'?'Acesso ou vínculo não autorizado.':r.error?.code==='22023'?'Confira os departamentos e os dados informados.':'Não foi possível confirmar o registro.');return {ok:false,message:msg};}
    revalidatePath('/erp/embarcacoes');
    const saved=r.data as {id?:string;version?:number};
    const savedId=typeof saved.id==='string'?saved.id:undefined;
-   let message=operation==='register'?'Embarcação cadastrada.':operation==='advance'?'Movimentação registrada.':operation==='engine_turn'?'Giro Motor registrado.':'Registro atualizado.';
-   const assigned=berthIntent(profile.berth_block||'',profile.storage_slot||'');
-   if(savedId&&(operation==='register'||operation==='edit')&&assigned?.ok&&assigned.code){
-    const slip=await db.rpc('nautical_slip_assign',{p_vessel:savedId,p_block:assigned.block,p_code:assigned.code});
-    if(slip.error){revalidatePath('/erp/garagem');message+=(slip.error.code==='23505'?' A vaga já está ocupada.':' A vaga não foi reservada.');}
-    else revalidatePath('/erp/garagem');
-   }
+   const message=operation==='register'?'Embarcação cadastrada.':operation==='advance'?'Movimentação registrada.':operation==='engine_turn'?'Giro Motor registrado.':'Registro atualizado.';
+   if(savedId&&(operation==='register'||operation==='edit')&&('storage_slot' in profile||'berth_block' in profile))revalidatePath('/erp/garagem');
    return {ok:true,message,id:savedId,version:typeof saved.version==='number'?saved.version:undefined};
   }
  }catch(e){return {ok:false,message:e instanceof Error?e.message:'Não foi possível confirmar a operação.'};}
