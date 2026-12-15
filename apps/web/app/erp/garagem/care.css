@@ -1,0 +1,39 @@
+.pg-care{--pg-care-navy:#183a75;--pg-care-royal:#1d4ed8;--pg-care-ink:#152033;--pg-care-muted:#5c6b82;--pg-care-line:#dbe3f0;--pg-care-soft:#f4f7fb;--pg-care-wash:#e7f0ff;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere;background:#fff;color:var(--pg-care-ink);font:13px/1.45 ui-sans-serif,system-ui,sans-serif;display:grid;gap:10px;padding:2px 0 8px}
+.pg-care *{box-sizing:border-box;min-width:0}
+.pg-care h2,.pg-care h3,.pg-care p,.pg-care figure{margin:0}
+.pg-care h2{color:var(--pg-care-navy);font-size:16px;letter-spacing:-.02em;line-height:1.25}
+.pg-care h3{color:var(--pg-care-navy);font-size:12px;font-weight:700}
+.pg-care .pg-care-muted,.pg-care small{color:var(--pg-care-muted);font-size:12px}
+.pg-care .pg-care-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.pg-care .pg-care-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pg-care .pg-care-counts div{border:1px solid var(--pg-care-line);border-radius:8px;background:var(--pg-care-soft);padding:6px 8px}
+.pg-care .pg-care-counts span{display:block;color:var(--pg-care-muted);font-size:10px}
+.pg-care .pg-care-counts strong{color:var(--pg-care-navy);font-size:16px}
+.pg-care .pg-care-kinds,.pg-care .pg-care-row{display:flex;flex-wrap:wrap;gap:6px}
+.pg-care .pg-care-row>*{flex:1 1 140px}
+.pg-care button,.pg-care input,.pg-care select,.pg-care textarea{font:inherit;color:inherit;max-width:100%}
+.pg-care button{border:1px solid var(--pg-care-navy);background:#fff;color:var(--pg-care-navy);border-radius:8px;padding:6px 8px;cursor:pointer;white-space:normal}
+.pg-care button[aria-checked="true"],.pg-care .pg-care-primary{background:var(--pg-care-royal);border-color:var(--pg-care-royal);color:#fff}
+.pg-care button:disabled{opacity:.55;cursor:not-allowed}
+.pg-care button:focus-visible,.pg-care input:focus-visible,.pg-care select:focus-visible,.pg-care textarea:focus-visible,.pg-care a:focus-visible{outline:2px solid var(--pg-care-royal);outline-offset:2px}
+.pg-care .pg-care-form,.pg-care .pg-care-jobs,.pg-care .pg-care-history{display:grid;gap:8px}
+.pg-care label{display:grid;gap:3px;color:var(--pg-care-navy);font-size:12px;font-weight:600}
+.pg-care input,.pg-care select,.pg-care textarea{width:100%;border:1px solid var(--pg-care-line);border-radius:8px;background:#fff;padding:7px 8px}
+.pg-care textarea{min-height:62px;resize:vertical}
+.pg-care .pg-care-check{display:flex;gap:6px;align-items:flex-start;font-weight:500;color:var(--pg-care-ink)}
+.pg-care .pg-care-check input,.pg-care .pg-care-job header input{width:16px;min-width:16px;height:16px;flex:none;margin-top:2px}
+.pg-care .pg-care-note,.pg-care .pg-care-warn,.pg-care .pg-care-error{border-radius:8px;padding:8px 10px}
+.pg-care .pg-care-note{background:var(--pg-care-wash);color:var(--pg-care-navy)}
+.pg-care .pg-care-warn{border:1px solid #e4d3ae;background:#fffaf2;color:#6d5315}
+.pg-care .pg-care-error{border:1px solid #e4c8c8;background:#fff7f7;color:#732f2f}
+.pg-care .pg-care-preview{color:var(--pg-care-navy);font-weight:650}
+.pg-care .pg-care-job{border:1px solid var(--pg-care-line);border-radius:10px;padding:8px;display:grid;gap:4px;background:#fff}
+.pg-care .pg-care-job header{display:flex;gap:8px;align-items:flex-start}
+.pg-care .pg-care-pill{display:inline-flex;align-items:center;border:1px solid var(--pg-care-line);border-radius:999px;padding:1px 6px;color:var(--pg-care-navy);background:var(--pg-care-soft);font-size:11px}
+.pg-care a{color:var(--pg-care-royal);font-weight:650}
+.pg-care .pg-care-list{margin:0;padding-left:16px;display:grid;gap:6px}
+.pg-care figure.pg-care-job{grid-template-columns:minmax(0,1fr);min-width:0}
+.pg-care .pg-care-photo{display:block;width:100%;height:auto;max-height:200px;object-fit:contain;border-radius:8px;border:1px solid var(--pg-care-line);background:var(--pg-care-soft)}
+.pg-care pre{margin:0;white-space:pre-wrap;overflow:auto;max-height:180px;border:1px solid var(--pg-care-line);border-radius:8px;padding:8px;background:var(--pg-care-soft);color:var(--pg-care-ink);font:11px/1.4 ui-monospace,monospace}
+@media (max-width:420px){.pg-care .pg-care-counts{grid-template-columns:1fr}.pg-care .pg-care-head{display:grid}}
+@media (prefers-reduced-motion:reduce){.pg-care,.pg-care *{animation:none;transition:none}}

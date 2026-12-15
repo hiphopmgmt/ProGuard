@@ -1,0 +1,19 @@
+import type {Slot} from './data';
+
+type Point={x:number;y:number};
+type Face={d:string;fill:string;opacity:number};
+export type SceneBay={
+  code:string; block:string; kind:string; anchor:'start'|'end';
+  label:Point; center:Point; outline:string; codePx:number;
+};
+export type Scene={
+  width:number; height:number; columns:string[][]; bays:SceneBay[];
+  ground:Face[]; shadows:Face[]; solids:Face[]; empty:boolean;
+};
+
+export function composeScene(slots:Slot[],pair:boolean,width:number,height:number,options:{heat:boolean}):Scene;
+export function clampPan(x:number,y:number,viewW:number,viewH:number,width:number,height:number,zoom:number):Point;
+export function panToCenter(x:number,y:number,viewW:number,viewH:number,width:number,height:number,zoom:number):Point;
+export function clampZoom(value:number):number;
+export function baySummary(slot:Slot,flags?:{heat:boolean;selected:boolean;highlighted:boolean}):string;
+export function paintOf(value:string|null):{hull:string;label:string;neutral:boolean};

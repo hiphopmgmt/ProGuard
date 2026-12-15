@@ -12,6 +12,7 @@ export async function registerAsset(f:FormData){let ok=false;try{const {db}=awai
 export async function setAsset(f:FormData){let ok=false;try{const {db}=await ctx();const state=v(f,'state');if(!['enable','disable'].includes(state)||v(f,'confirmed')!=='yes')throw Error('Confirmation required');const r=await db.rpc('admin_set_meta_asset',{p_id:id(f,'asset_id'),p_active:state==='enable'});ok=!r.error&&r.data===true;}catch{}finish(ok);}
 export async function setAutoFAQ(f:FormData){let ok=false;try{const {db}=await ctx();const state=v(f,'state'),days=Number(v(f,'days'));if(!['enable','disable'].includes(state)||v(f,'confirmed')!=='yes'||!Number.isSafeInteger(days)||days<1||days>30)throw Error('Invalid policy');const r=await db.rpc('admin_set_mary_auto_faq',{p_account:id(f,'account_id'),p_knowledge:id(f,'knowledge_id'),p_enabled:state==='enable',p_evidence:text(f,'evidence'),p_days:days});ok=!r.error&&r.data===true;}catch{}finish(ok);}
 
+export async function registerWhatsappGroup(f:FormData){let ok=false;try{const {db}=await ctx();const kind=v(f,'kind'),group=v(f,'group_ref');if(!['operations','customers'].includes(kind)||!/^\d{5,32}(@g\.us)?$/.test(group)||v(f,'confirmed')!=='yes')throw Error('Invalid group');const r=await db.rpc('admin_register_whatsapp_group',{p_account:id(f,'account_id'),p_group:group,p_kind:kind,p_active:v(f,'active')==='yes',p_evidence:text(f,'evidence')});ok=!r.error&&!!r.data;}catch{}finish(ok);}
 export async function enablePilotFAQs(f:FormData){
  let ok=false;
  try{

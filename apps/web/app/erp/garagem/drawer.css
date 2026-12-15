@@ -1,0 +1,56 @@
+.gd {
+  position:fixed; inset:10px 10px 10px auto; margin:0; width:min(460px,calc(100vw - 20px));
+  max-width:none; height:calc(100dvh - 20px); max-height:none; padding:0; border:0;
+  border-radius:20px; background:white; color:#102647; box-shadow:0 20px 75px #06163342;
+  overflow:hidden; font-size:14px; text-align:left; white-space:normal;
+}
+.gd::backdrop { background:#0b203e4d; backdrop-filter:blur(2px) }
+.gd[open] { animation:gd-in .22s ease-out }
+@keyframes gd-in { from { opacity:0;transform:translateX(30px) } }
+.gd-inner { display:flex;flex-direction:column;height:100% }
+.gd-top,.gd-identity,.gd nav,.gd-stats,.gd-buttons { display:flex;align-items:center;gap:8px }
+.gd-top { justify-content:space-between;padding:20px 20px 10px;overflow-wrap:anywhere }
+.gd-top small { color:#155eef;letter-spacing:.1em;font-size:11px;font-weight:700 }
+.gd .gd-top h2 { font-size:23px;margin:4px 0;line-height:1.2;color:#0a2144 }
+.gd-identity { padding:0 20px 15px;color:#52647e;font-size:13px;flex-wrap:wrap }
+.gd nav { padding:0 16px;border-bottom:1px solid #e6ecf4;gap:0 }
+.gd .gd-top button,.gd nav button,.gd .gd-buttons :is(a,button),.gd .gd-main {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;background:white;color:#294565;
+  padding:9px 11px;border:1px solid #dce4ee;min-height:38px;border-radius:10px;
+  font-size:13px;line-height:1.3;font-weight:550;cursor:pointer;text-decoration:none;width:auto;
+}
+.gd .gd-top button { background:#f1f5fb;border:0;border-radius:50%;padding:10px }
+.gd nav button { flex:1; padding:12px 4px; border:0;border-radius:0;border-bottom:3px solid transparent }
+.gd nav button[aria-pressed=true] { border-color:#155eef;color:#155eef }
+.gd nav button:hover,.gd .gd-buttons :is(button,a):hover { background:#eef5ff;color:#155eef }
+.gd .gd-buttons .gd-main,.gd .gd-main { color:white;background:#155eef;border-color:#155eef }
+.gd-body { flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:18px 20px 30px;overflow-wrap:anywhere }
+.gd-body fieldset { border:0;margin:0;padding:0;min-width:0 }
+.gd-body h3,.gd-body summary,.gd-body li,.gd-stats span { display:flex;align-items:center;gap:7px }
+.gd-body h3 { font-size:15px;margin:0 0 10px }
+.gd-body p { line-height:1.5;color:#495f78;margin:8px 0 16px }
+.gd-body p[role=alert] { color:#ac3227 }
+.gd-photo { width:100%;height:185px;object-fit:cover;border-radius:12px;margin-bottom:14px }
+.gd-stats { justify-content:space-between;color:#1055aa;font-weight:600;flex-wrap:wrap }
+.gd-body ul { padding:12px;background:#fff7e5;color:#8d500a;font-size:13px;list-style:none;border-radius:12px }
+.gd-body li+li { margin-top:6px }
+.gd-buttons { flex-wrap:wrap;margin:16px 0 }
+.gd-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 }
+.gd-grid div { padding:9px 0;border-bottom:1px solid #e5ebf4 }
+.gd-grid dt,.gd-body article small { display:block;color:#586e87;font-size:12px;margin-bottom:5px }
+.gd-grid dd { margin:0;font-size:14px;font-weight:550 }
+.gd-body details { margin-top:14px;border-top:1px solid #e4eaf3 }
+.gd-body summary { padding:14px 0;font-weight:600;cursor:pointer }
+.gd-body summary::after { content:'+';margin-left:auto;color:#155eef }
+.gd-body details[open]>summary::after { content:'−' }
+.gd-body article { margin:12px 0 }
+.gd-body fieldset label { display:grid;gap:5px;margin:8px 0;color:#344b69;font-size:13px }
+.gd-body fieldset :is(select,input:not([type=checkbox])) { width:100%;min-width:0;min-height:39px;border:1px solid #ced9e8;background:white;color:#102647;border-radius:9px;padding:8px }
+.gd-body fieldset label.gd-check { display:flex;align-items:center;gap:8px }
+.gd-body .gd-check input[type=checkbox] { width:17px;height:17px;min-height:0;accent-color:#155eef }
+.gd-confirm { padding:12px;background:#f2f7ff;border-radius:12px;margin:12px 0 }
+@media (max-width:560px) {
+  .gd { inset:auto 0 0;width:100%;height:91dvh;border-radius:20px 20px 0 0 }
+  .gd-body { padding:14px 16px calc(22px + env(safe-area-inset-bottom)) }
+}
+@media (prefers-reduced-motion:reduce) { .gd[open] { animation:none } }

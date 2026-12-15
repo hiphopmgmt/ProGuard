@@ -1,0 +1,183 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  paintOf, kindOf, stageLabel, heatStep, baySummary, luminance, meshStats, culledCount,
+  arrangeSlots, composeScene, clampPan, panToCenter, clampZoom,
+} from '../apps/web/app/erp/garagem/models.mjs';
+
+const slot = (code, block, extra = {}) => ({
+  code, block, occupied: false, name: null, vessel_type: null, hull_color: null,
+  stage: null, heat: 0, warning: false, restricted: false, ...extra,
+});
+
+test('unknown paint stays neutral and known Portuguese shades resolve', () => {
+  for (const value of [null, undefined, '', '   ', 'desconhecida', 'sem cor', 'N/A', 'personalizada', 'cor especial']) {
+    const paint = paintOf(value);
+    assert.equal(paint.neutral, true, String(value));
+    assert.ok(luminance(paint.hull) > 0.75);
+  }
+  const navy = paintOf('Azul marinho');
+  assert.equal(navy.neutral, false);
+  assert.ok(luminance(navy.hull) < 0.25);
+  const lime = paintOf('Verde-limão');
+  assert.ok(lime.hull.startsWith('#') && luminance(lime.hull) > 0.45);
+  const orange = paintOf('laranja');
+  assert.equal(orange.neutral, false);
+  assert.ok(luminance(paintOf('branco').hull) > 0.9);
+  assert.ok(luminance(paintOf('preto').hull) < 0.16);
+  assert.equal(paintOf('grafite').neutral, false);
+  assert.ok(luminance(paintOf('turquesa').hull) > 0.25);
+  assert.ok(luminance(paintOf('vinho').hull) < 0.25);
+  assert.ok(luminance(paintOf('azul claro').hull) > luminance(paintOf('azul escuro').hull));
+  assert.equal(paintOf('#112233').hull, '#112233');
+  assert.equal(paintOf('furta-cor').neutral, true);
+});
+
+test('classifies jet ski, boat and catamaran', () => {
+  assert.equal(kindOf('Jet ski'), 'jetski');
+  assert.equal(kindOf('jet-ski'), 'jetski');
+  assert.equal(kindOf('Moto aquática'), 'jetski');
+  assert.equal(kindOf('Lancha'), 'boat');
+  assert.equal(kindOf('Veleiro'), 'boat');
+  assert.equal(kindOf('Catamarã'), 'catamaran');
+  assert.equal(kindOf(''), 'unknown');
+  assert.equal(kindOf(null), 'unknown');
+  assert.equal(kindOf('tipo livre'), 'unknown');
+});
+
+test('labels movement stages without inventing a vacancy', () => {
+  assert.equal(stageLabel('stored'), 'Guardada');
+  assert.equal(stageLabel('requested'), 'Solicitada');
+  assert.equal(stageLabel('preparing'), 'Preparando');
+  assert.equal(stageLabel('ready'), 'Pronta');
+  assert.equal(stageLabel('navigating'), 'Navegando');
+  assert.equal(stageLabel('ascending'), 'Subida');
+  assert.equal(stageLabel('returned'), 'Retornada');
+  assert.equal(stageLabel(null), '');
+  assert.equal(heatStep(-2), 0);
+  assert.equal(heatStep(3.2), 3);
+  assert.equal(heatStep(9), 4);
+});
+
+test('summary names warnings instead of relying on color', () => {
+  const text = baySummary(slot('A1', 'A', {
+    occupied: true, name: 'Atlântico', vessel_type: 'Lancha', stage: 'navigating', warning: true, restricted: true, heat: 4,
+  }), {heat: true, selected: true, highlighted: true});
+  assert.match(text, /A1/);
+  assert.match(text, /Atlântico/);
+  assert.match(text, /Navegando/);
+  assert.match(text, /alerta/);
+  assert.match(text, /restrita/);
+  assert.match(text, /uso 4/);
+  assert.match(baySummary(slot('B2', 'B')), /livre/);
+});
+
+test('meshes are local, detailed and culled', () => {
+  const jet = meshStats('jetski');
+  const boat = meshStats('boat');
+  const cat = meshStats('catamaran');
+  assert.ok(jet.length > 2.8 && jet.length < 4.2);
+  assert.ok(boat.length > jet.length + 2);
+  assert.ok(cat.beam > boat.beam + 0.4);
+  assert.ok(jet.materials.includes('seat') && jet.materials.includes('hull'));
+  assert.ok(boat.materials.includes('glass') && boat.materials.includes('upholstery') && boat.materials.includes('wood'));
+  assert.ok(cat.materials.includes('glass'));
+  for (const kind of ['jetski', 'boat', 'catamaran', 'unknown']) {
+    const culled = culledCount(kind);
+    assert.ok(culled.vis > 30 && culled.vis < culled.all, kind);
+  }
+});
+
+test('paired blocks face the aisle and scale with the slot count', () => {
+  const plan = arrangeSlots([
+    slot('A10', 'A', {occupied: true, vessel_type: 'Jet ski', hull_color: 'amarelo'}),
+    slot('A2', 'A', {occupied: true, vessel_type: 'Moto aquática'}),
+    slot('B1', 'B'),
+    slot('B2', 'B', {occupied: true, vessel_type: 'Lancha', restricted: true, hull_color: 'azul marinho'}),
+  ], true);
+  assert.equal(plan.columns[0].block, 'A');
+  assert.equal(plan.columns[1].block, 'B');
+  assert.deepEqual(plan.columns[0].slots.map((item) => item.code), ['A2', 'A10']);
+  for (const column of plan.columns) {
+    for (const bay of column.slots) {
+      assert.ok(Math.abs(bay.bowX - column.xAisle) < Math.abs(bay.sternX - column.xAisle));
+    }
+  }
+  const jets = arrangeSlots([slot('A1', 'A'), slot('A2', 'A')], true);
+  const many = arrangeSlots(Array.from({length: 8}, (_, i) => slot('A' + (i + 1), 'A')), true);
+  assert.ok(many.world.z1 - many.world.z0 > jets.world.z1 - jets.world.z0);
+  assert.equal(arrangeSlots([], true).empty, true);
+  assert.equal(arrangeSlots([], true).columns.length, 0);
+});
+
+test('a boat bay is deeper than a jet bay and empty floors invent nothing', () => {
+  const jets = arrangeSlots([slot('A1', 'A', {occupied: true, vessel_type: 'Jet ski'})], true);
+  const boats = arrangeSlots([slot('C1', 'C', {occupied: true, vessel_type: 'Catamarã'})], false);
+  assert.ok(boats.columns[0].depth > jets.columns[0].depth);
+  assert.ok(boats.columns[0].pitch > jets.columns[0].pitch);
+  const mixed = arrangeSlots([
+    slot('C1', 'C', {occupied: true, vessel_type: null, name: 'Sem tipo'}),
+    slot('C2', 'C'),
+  ], false);
+  assert.equal(mixed.columns[0].slots[0].kind, 'unknown');
+  assert.equal(mixed.columns[0].slots[1].kind, 'empty');
+});
+
+test('projection stays finite, frames every bay and keeps codes', () => {
+  const slots = [
+    slot('A1', 'A', {occupied: true, vessel_type: 'Jet ski', hull_color: 'ciano', name: 'Raio', stage: 'ready', warning: true}),
+    slot('A2', 'A'),
+    slot('B1', 'B', {occupied: true, vessel_type: 'Lancha', hull_color: 'azul marinho', restricted: true, heat: 3}),
+    slot('B2', 'B', {occupied: true, vessel_type: 'Catamarã', hull_color: 'branco'}),
+  ];
+  const scene = composeScene(slots, true, 1100, 680, {heat: true});
+  assert.equal(scene.bays.length, 4);
+  assert.ok(scene.width >= 1100 && scene.height >= 680);
+  const paths = [...scene.ground, ...scene.shadows, ...scene.solids];
+  assert.ok(paths.length > 50);
+  for (const path of paths) {
+    assert.equal(path.d.includes('NaN'), false);
+    assert.equal(Number.isFinite(path.opacity), true);
+    assert.match(path.fill, /#|@floor/);
+  }
+  assert.ok(scene.solids.some((path) => path.opacity < 0.95));
+  const boat = scene.bays.find((bay) => bay.code === 'B1');
+  const empty = scene.bays.find((bay) => bay.code === 'A2');
+  assert.equal(boat.restricted, true);
+  assert.equal(boat.occupied, true);
+  assert.equal(empty.occupied, false);
+  assert.equal(empty.kind, 'empty');
+  const navy = composeScene([slot('A1', 'A', {occupied: true, vessel_type: 'Jet ski', hull_color: 'azul marinho'})], false, 800, 600);
+  const plain = composeScene([slot('A1', 'A', {occupied: true, vessel_type: 'Jet ski', hull_color: 'não informado'})], false, 800, 600);
+  const navyFills = new Set(navy.solids.map((path) => path.fill));
+  const plainFills = new Set(plain.solids.map((path) => path.fill));
+  assert.ok([...navyFills].some((fill) => !plainFills.has(fill)));
+  const centered = panToCenter(scene.width / 2, scene.height / 2, 1100, 680, scene.width, scene.height, 1);
+  assert.equal(centered.x, 0);
+  assert.equal(centered.y, 0);
+  const shifted = panToCenter(scene.width / 2 + 80, scene.height / 2, 1100, 680, scene.width, scene.height, 1.5);
+  assert.ok(shifted.x < 0);
+  const bounded = clampPan(5000, -5000, 800, 600, 900, 700, 1);
+  assert.ok(Math.abs(bounded.x) < 2000 && Math.abs(bounded.y) < 2000);
+  assert.equal(clampZoom(4), 2);
+  assert.equal(clampZoom(0.1), 0.6);
+});
+
+test('a fitted floor stays centered and phone layouts keep both blocks in view',()=>{
+  assert.deepEqual(clampPan(-210,120,360,500,360,500,1),{x:0,y:0});
+  const slots=['A','B'].flatMap(block=>Array.from({length:8},(_,i)=>slot(block+(i+1),block)));
+  for (const width of [320,390,768,1200]) {
+    const layout=composeScene(slots,true,width,520);
+    assert.ok(layout.width<=width+.01);
+    assert.equal(new Set(layout.columns.flat()).size,slots.length);
+    for(const bay of layout.bays) assert.ok(bay.label.x>=0 && bay.label.x<=width);
+  }
+});
+
+test('scene sources stay local', () => {
+  for (const file of ['apps/web/app/erp/garagem/models.mjs', 'apps/web/app/erp/garagem/scene.tsx', 'apps/web/app/erp/garagem/scene.css']) {
+    const source = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    assert.equal(/https?:|webgl|three\.js|from 'three'|from "three"/i.test(source), false, file);
+  }
+});
