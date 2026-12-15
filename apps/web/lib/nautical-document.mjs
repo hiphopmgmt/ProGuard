@@ -2,11 +2,11 @@ export const vesselTypes=['Lancha','Jet ski','Moto aquática','Catamarã','Velei
 export const manufacturers=['Fibrafort','Focker','Schaefer','Intermarine','Real Power Boats','NX Boats','Coral','Phantom','Cimitarra','FS Yachts','Ventura','Armatti','Sessa','Sea-Doo','Yamaha','Kawasaki','BRP','Mestra','Triton'];
 export const models=['Focker 240','Focker 255','Focker 272','Focker 305','Focker 330','Phantom 300','Phantom 360','Phantom 400','Schaefer 375','Schaefer 510','NX 250','NX 290','NX 340','Coral 21','Coral 27','Cimitarra 340','Cimitarra 440','Sea-Doo GTI','Sea-Doo GTX','Sea-Doo RXT','Yamaha VX','Yamaha FX','Kawasaki STX','Intermarine 440','Intermarine 600','Real 260','Real 310','Fibrafort Focker 255'];
 const regimes=[['NORMAM-211 — Esporte e recreio',/\bnormam[-\s]?211\b|\besporte\s+e?\s*recreio\b/],['NORMAM-212 — Moto aquática',/\bnormam[-\s]?212\b/],['NORMAM-202 — Navegação interior comercial',/\bnormam[-\s]?202\b/],['NORMAM-201 — Mar aberto comercial',/\bnormam[-\s]?201\b/]];
-const empty=()=>({name:'',registration:'',vessel_type:'',manufacturer:'',model:'',build_year:'',capacity:'',hull_number:'',regulatory_regime:'',owner_name:'',owner_phone:'',owner_email:''});
+const empty=()=>({name:'',registration:'',vessel_type:'',manufacturer:'',model:'',build_year:'',capacity:'',hull_number:'',regulatory_regime:'',owner_name:'',owner_phone:'',owner_email:'',length_m:'',beam_m:'',gross_tonnage:'',passenger_limit:'',crew_limit:'',engine_count:'',propulsion:'',hull_material:'',navigation_area:'',activity:'',title_expiry:'',registration_date:'',jurisdiction:'',motor_1_brand:'',motor_1_serial:'',motor_2_brand:'',motor_2_serial:'',motor_3_brand:'',motor_3_serial:'',motor_4_brand:'',motor_4_serial:''});
 const clip=(s,n)=>{const cleaned=s.replace(/[|;]+/g,' ').replace(/[.:,]+$/,'').trim();const cut=cleaned.search(/\s{2,}/);return (cut>0?cleaned.slice(0,cut):cleaned).replace(/\s+/g,' ').trim().slice(0,n);};
 const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const digits=s=>s.replace(/\D/g,'');
-const blankish=s=>!s.trim()||/^[\s*.x×-]+$/i.test(s.trim());
+const blankish=s=>!s.trim()||/^[\s*.x×/\\|-]+$/i.test(s.trim());
 function indexed(original){
  let folded='';
  for(const ch of original){
@@ -34,7 +34,7 @@ function valueAt(original,folded,index,length){
  if(bilingual&&!bilingual[0].includes('\n'))i+=bilingual[0].length;
  const punct=tail().match(/^\s*[:\-]\s*/);
  if(punct)i+=punct[0].length;
- else if((tail().split('\n')[0]??'').trim())return '';
+ else if((tail().split('\n')[0]??'').replace(/[/\s|]+/g,''))return '';
  let rest=tail();
  if(!(rest.split('\n')[0]??'').trim()){
   const gap=rest.match(/^[ \t]*\n+[ \t]*/);
@@ -42,11 +42,20 @@ function valueAt(original,folded,index,length){
   i+=gap[0].length;
   rest=tail();
  }
- const line=rest.split('\n')[0]??'';
- const cut=line.search(/\s{2,}|\s+(?=numero de |tipo d|nome da |ano de |data de |area de |registration number|type of vessel|name of vessel|year of build)/);
- const size=cut>0?cut:line.length;
- const value=clip([...original].slice(i,i+size).join(''),160);
- return blankish(value)||/numero de inscricao|tipo da embarcacao|nome da embarcacao|registration number|type of vessel|name of vessel/.test(indexed(value))?'':value;
+ for(let hop=0;hop<3;hop++){
+  const line=rest.split('\n')[0]??'';
+  const cut=line.search(/\s{2,}|\s+(?=numero de |tipo d|nome da |ano de |data de |area de |registration number|type of vessel|name of vessel|year of build)/);
+  const size=cut>0?cut:line.length;
+  const value=clip([...original].slice(i,i+size).join(''),160);
+  const foldedValue=indexed(value);
+  const labelLine=!value||blankish(value)||/numero de inscricao|tipo da embarcacao|nome da embarcacao|registration number|type of vessel|name of vessel|year of build|hull material|expiration date|quantity of|number of |serial number|manufacturer|type of propulsion/.test(foldedValue);
+  if(!labelLine)return value;
+  const gap=rest.slice(line.length).match(/^\n+[ \t]*/);
+  if(!gap)return '';
+  i+=line.length+gap[0].length;
+  rest=tail();
+ }
+ return '';
 }
 function firstValue(original,labels){
  const folded=indexed(original);
@@ -128,8 +137,10 @@ function modelValue(raw){
  return models.find(item=>indexed(item)===folded)||raw;
 }
 function hullValue(raw){
- const value=clip(raw,80).toUpperCase();
- return value&&!blankish(value)&&/\d/.test(value)?value:'';
+ const value=clip(raw,80);
+ const token=(value.match(/\b[A-Za-z]{2}[A-Za-z0-9-]{6,}\b/)||[])[0]||value;
+ const hull=token.toUpperCase();
+ return hull&&!blankish(hull)&&/\d/.test(hull)&&/[A-Z]/.test(hull)?hull:'';
 }
 function hullFallback(folded){
  const found=folded.match(/\bbr[a-z0-9]{8,16}\b/g)||[];
@@ -152,6 +163,100 @@ function registrationValue(raw){
  if(/^\d{3}[A-Za-z]\d{8,14}$/.test(token))return token.toUpperCase();
  if(/^\d{6,12}(?:-\d)?$/.test(token)&&!token.startsWith('0'))return token;
  return '';
+}
+function decimalValue(raw,max){
+ const match=String(raw).replace(/(\d),(\d)/g,'$1.$2').match(/\b\d{1,4}(?:\.\d{1,3})?\b/);
+ if(!match)return '';
+ const n=Number(match[0]);
+ return n>0&&n<=max?match[0]:'';
+}
+function countValue(raw,max){
+ const match=String(raw).match(/\b\d{1,3}\b/);
+ if(!match)return '';
+ const n=Number(match[0]);
+ return Number.isInteger(n)&&n>=0&&n<=max?String(n):'';
+}
+function isoDate(raw){
+ const match=String(raw).match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/);
+ if(!match)return '';
+ const day=Number(match[1]),month=Number(match[2]),year=Number(match[3]);
+ const date=new Date(Date.UTC(year,month-1,day));
+ return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day?match[3]+'-'+match[2]+'-'+match[1]:'';
+}
+function plainValue(raw){
+ const value=clip(String(raw),160);
+ const folded=indexed(value);
+ return !value||blankish(value)||value.includes('/')||/numero de |tipo da |nome da |registration number|type of vessel|name of vessel|year of build|expiration date|serial number|place of issue|date of issue|quantidade|quantity of|number of /.test(folded)?'':value;
+}
+function shortText(raw){
+ const value=plainValue(raw);
+ return !value||value.split(/\s+/).length>4?'':value;
+}
+function propulsionValue(raw){
+ const value=shortText(raw);
+ return /\bmotor\b|\bvela\b|\bremo\b|\bmisto\b|\bsail\b/.test(indexed(value))?value:'';
+}
+function materialValue(raw){
+ const found=String(raw).match(/fibra de vidro|alum[ií]nio|a[cç]o|madeira|infl[aá]vel|borracha|carbono|steel|aluminum|wood/i);
+ return found?found[0].replace(/\s+/g,' ').trim():'';
+}
+function areaValue(raw){
+ const value=shortText(raw);
+ return /navegac|interior|mar aberto|costeir|abrigad/.test(indexed(value))?value:'';
+}
+function brandValue(raw){
+ const text=String(raw).trim();
+ const folded=indexed(text);
+ if(!text||/marca|modelo|brand|model|fabricante|manufacturer|serial|serie|motor|engine/.test(folded))return '';
+ const words=text.split(/\s+/);
+ const first=(words[0]||'').replace(/[^A-Za-z]/g,'');
+ if(!/^[A-Z]{4,16}$/.test(first)||!/[AEIOU]/.test(first)||new Set(first).size<3||words.length>4||words.slice(1).some(word=>word.replace(/[^A-Za-z]/g,'').length>4))return '';
+ if(['CHECK','AREA','LOCAL','DATA','NOME','TIPO','CASCO','HULL','CODE','CODES','GOOGLE','APPLE','FIBRA','VIDRO','BRASIL','TITULO','ISSUE','DATE','YEAR','BUILD','VESSEL','PLACE','OWNER','NAME','NUMBER','TYPE','QUANTITY','NAVIGATION','ACTIVITY'].includes(first))return '';
+ return first;
+}
+function serialValue(raw){
+ const token=(String(raw).match(/[A-Za-z0-9](?:[A-Za-z0-9]*-){0,3}[A-Za-z0-9]{4,}/)||[])[0]||'';
+ return token&&/[A-Za-z]/.test(token)&&/\d/.test(token)&&!/^BR/i.test(token)&&!/serie|serial|motor|engine/.test(indexed(token))?token.slice(0,80):'';
+}
+function engineBlocks(original){
+ const lines=String(original).split(/\n/);
+ const folded=lines.map(indexed);
+ const starts=[];
+ folded.forEach((line,index)=>{
+  const nums=[...line.matchAll(/\b(?:motor|engine)\s*([1-4])\b/g)].map(match=>match[1]);
+  if(nums.length)starts.push({n:nums.length===1?nums[0]:String(starts.length+1),index});
+ });
+ const out={};
+ for(let i=0;i<starts.length;i++){
+  const slice=lines.slice(starts[i].index+1,(starts[i+1]?.index??starts[i].index+8));
+  const brand=slice.map(brandValue).find(Boolean)||'';
+  const serialAt=slice.findIndex(line=>/serie|serial/.test(indexed(line)));
+  const serial=(serialAt>=0?slice.slice(serialAt+1,serialAt+3):[]).map(serialValue).find(Boolean)||'';
+  const slot=starts[i].n;
+  if(brand)out['motor_'+slot+'_brand']=brand;
+  if(serial)out['motor_'+slot+'_serial']=serial;
+ }
+ return out;
+}
+function titleFields(clean){
+ const passengers=fieldValue(clean,/numero(?:\s+\S+){0,2}\s+passageir\S*|number(?:\s+\S+){0,2}\s+passenger\S*/)||firstValue(clean,['numero de passageiros','passageiros']);
+ return {
+  length_m:decimalValue(fieldValue(clean,/comprimento|\blength\b/)||firstValue(clean,['comprimento','length']),200),
+  beam_m:decimalValue(fieldValue(clean,/\bboca\b|breadth/)||firstValue(clean,['boca','breadth']),80),
+  gross_tonnage:decimalValue(fieldValue(clean,/arqueacao bruta|\bab\s*\/\s*gt\b/)||firstValue(clean,['ab / gt','ab/gt','arqueacao bruta']),5000),
+  passenger_limit:countValue(passengers,500),
+  crew_limit:countValue(fieldValue(clean,/numero(?:\s+\S+){0,2}\s+tripulant\S*|number(?:\s+\S+){0,2}\s+crew\S*/)||firstValue(clean,['numero de tripulantes','tripulantes']),100),
+  engine_count:countValue(fieldValue(clean,/quantidade de motores|quantity of engines/)||firstValue(clean,['quantidade de motores','quantity of engines']),12),
+  propulsion:propulsionValue(fieldValue(clean,/tipo de propulsao|type of propulsion/)||firstValue(clean,['tipo de propulsao','propulsao'])),
+  hull_material:materialValue(fieldValue(clean,/material\s+\S+\s+casco|hull material/)||firstValue(clean,['material do casco','hull material'])),
+  navigation_area:areaValue(fieldValue(clean,/area de navegacao|navigation area/)||firstValue(clean,['area de navegacao','navigation area'])),
+  activity:shortText(fieldValue(clean,/\batividade\b|\bactivity\b/)||firstValue(clean,['atividade','activity'])),
+  title_expiry:isoDate(fieldValue(clean,/data de validade|expiration date/)||firstValue(clean,['data de validade','expiration date'])),
+  registration_date:isoDate(fieldValue(clean,/data de emissao|oata de emissao|date of issu/)||firstValue(clean,['data de emissao','date of issue'])),
+  jurisdiction:shortText(fieldValue(clean,/local de emissao|place of issue/)||firstValue(clean,['local de emissao','place of issue'])),
+  motor_1_brand:'',motor_1_serial:'',motor_2_brand:'',motor_2_serial:'',motor_3_brand:'',motor_3_serial:'',motor_4_brand:'',motor_4_serial:'',
+  ...engineBlocks(clean)
+ };
 }
 function regimeOf(text){
  const folded=indexed(text);
@@ -180,7 +285,7 @@ export function readVesselDocument(text){
  const owner_phone=phoneValue(firstValue(clean,['whatsapp','celular','telefone','fone','tel']));
  const emailRaw=firstValue(clean,['e-mail','email']);
  const owner_email=(emailRaw.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/)||[])[0]?.slice(0,254)||'';
- return {name,registration,vessel_type,manufacturer,model,build_year,capacity,hull_number,regulatory_regime:regimeOf(clean),owner_name,owner_phone,owner_email};
+ return {name,registration,vessel_type,manufacturer,model,build_year,capacity,hull_number,regulatory_regime:regimeOf(clean),owner_name,owner_phone,owner_email,...titleFields(clean)};
 }
 function rowsOf(items){
  const rows=[];
@@ -196,7 +301,7 @@ function rowsOf(items){
  return rows.sort((a,b)=>a.y-b.y);
 }
 function labelsIn(row){
- const specs=[['registration',/numero de inscricao|registration number/],['vessel_type',/tipo da embarcacao|tipo de embarcacao|type of vessel/],['name',/nome da embarcacao|name of vessel/],['build_year',/ano(?:\s+\S+){0,3}\s+constru\S*|year(?:\s+\S+){0,3}\s+build/],['capacity',/numero(?:\s+\S+){0,2}\s+passageir\S*|number(?:\s+\S+){0,2}\s+passenger\S*/],['hull_number',/n\S?\s+do\s+casco|numero\s+do\s+casco|hull\s+number/],['owner_name',/\bnome\b/]];
+ const specs=[['registration',/numero de inscricao|registration number/],['vessel_type',/tipo da embarcacao|tipo de embarcacao|type of vessel/],['name',/nome da embarcacao|name of vessel/],['build_year',/ano(?:\s+\S+){0,3}\s+constru\S*|year(?:\s+\S+){0,3}\s+build/],['capacity',/numero(?:\s+\S+){0,2}\s+passageir\S*|number(?:\s+\S+){0,2}\s+passenger\S*/],['crew_limit',/numero(?:\s+\S+){0,2}\s+tripu\S*|number(?:\s+\S+){0,2}\s+crew\S*/],['length_m',/comprimento|\blength\b/],['beam_m',/\bboca\b|breadth/],['gross_tonnage',/arqueacao bruta|\bab\s*\/\s*gt\b/],['engine_count',/quantidade de motores|quantity of engines/],['propulsion',/tipo de propulsao|type of propulsion|propulsao|propulsion/],['hull_material',/material\s+\S+\s+casco|hull material/],['navigation_area',/area de navegacao|navigation area/],['activity',/\batividade\b|\bactivity\b/],['title_expiry',/data de validade|expiration date/],['registration_date',/data de emissao|oata de emissao|date of issu/],['jurisdiction',/local de emissao|place of issue/],['hull_number',/n\S?\s+do\s+casco|numero\s+do\s+casco|hull\s+number/],['owner_name',/\bnome\b/]];
  let acc='';
  const spans=[];
  for(const word of row.items){
@@ -236,10 +341,30 @@ function wordsFor(label,items,labels){
  };
  const beside=take(sameRow);
  const under=take(below);
- const labelish=/inscricao|embarcacao|constru|passageir|casco|vessel|registration|passenger|hull|proprietario|validade|expiration|activity|navegac/.test(indexed(beside));
- const numeric=label.field==='build_year'||label.field==='capacity'||label.field==='registration'||label.field==='hull_number';
+ const labelish=/inscricao|embarcacao|constru|passageir|casco|vessel|registration|passenger|hull|proprietario|validade|expiration|activity|navegac|propulsion|material/.test(indexed(beside));
+ const numeric=label.field==='build_year'||label.field==='capacity'||label.field==='registration'||label.field==='hull_number'||label.field==='length_m'||label.field==='beam_m'||label.field==='gross_tonnage'||label.field==='engine_count'||label.field==='crew_limit';
  if(under&&(!beside||labelish||(numeric&&!/\d/.test(beside))))return under;
  return beside||under;
+}
+function linesBelow(label,items,labels){
+ const covered=(word)=>labels.some(item=>word.x+word.w>item.x+2&&word.x<item.x+item.w-2&&Math.abs(word.y-item.y)<=item.h*0.7);
+ const pool=items.filter(word=>word.y>label.y+Math.max(4,label.h*0.45)&&word.y<label.y+Math.max(label.h*8,110)&&word.x+word.w>label.x-8&&word.x<label.x+Math.max(label.w,40)+36&&word.h<=label.h*2.4&&!covered(word));
+ return rowsOf(pool).slice(0,4).map(row=>row.items.map(item=>item.text).join(' ').trim()).filter(line=>line&&!blankish(line));
+}
+function storeField(read,field,raw){
+ if(!raw||blankish(raw))return false;
+ if(field==='build_year'){const year=yearValue(raw);if(!year)return false;read.build_year=year;return true;}
+ if(field==='capacity'){const people=countValue(raw,500),cap=capacityValue(raw);if(cap)read.capacity=cap;if(people)read.passenger_limit=people;return Boolean(cap||people);}
+ if(field==='crew_limit'||field==='engine_count'){if(field==='engine_count'&&/motor|engine/i.test(raw))return false;const count=countValue(raw,field==='engine_count'?12:100);if(!count)return false;read[field]=count;return true;}
+ if(field==='length_m'||field==='beam_m'||field==='gross_tonnage'){const size=decimalValue(raw,field==='beam_m'?80:field==='gross_tonnage'?5000:200);if(!size)return false;read[field]=size;return true;}
+ if(field==='title_expiry'||field==='registration_date'){const date=isoDate(raw);if(!date)return false;read[field]=date;return true;}
+ if(field==='vessel_type'){const type=canonType(raw);if(!type)return false;read.vessel_type=type;return true;}
+ if(field==='registration'){const code=registrationValue(raw);if(!code)return false;read.registration=code;return true;}
+ if(field==='hull_number'){const hull=hullValue(raw);if(!hull)return false;read.hull_number=hull;return true;}
+ if(field==='name'){const next=nameValue(raw);if(!next||canonType(next))return false;read.name=next;return true;}
+ if(field==='owner_name'){const person=personName(raw);if(!person)return false;read.owner_name=person;return true;}
+ const text=field==='propulsion'?propulsionValue(raw):field==='hull_material'?materialValue(raw):field==='navigation_area'?areaValue(raw):shortText(raw);
+ if(!text)return false;read[field]=text;return true;
 }
 export function readVesselLayout(items){
  if(!Array.isArray(items)||!items.length)return empty();
@@ -251,15 +376,12 @@ export function readVesselLayout(items){
  for(const label of labels){
   if(read[label.field])continue;
   const inline=label.inline.match(/^\s*[:\-]\s*(\S.*?)\s*$/);
-  const raw=(inline&&!blankish(inline[1])?inline[1].split(/\s{2,}|\s+(?=cpf\b|cnpj\b)/i)[0]:wordsFor(label,words,labels))||'';
-  if(blankish(raw))continue;
-  if(label.field==='build_year')read.build_year=yearValue(raw);
-  else if(label.field==='capacity')read.capacity=capacityValue(raw);
-  else if(label.field==='vessel_type')read.vessel_type=canonType(raw);
-  else if(label.field==='registration')read.registration=registrationValue(raw);
-  else if(label.field==='hull_number')read.hull_number=hullValue(raw);
-  else if(label.field==='name')read.name=nameValue(raw);
-  else if(label.field==='owner_name')read.owner_name=personName(raw);
+  const candidates=[];
+  if(inline&&!blankish(inline[1]))candidates.push(inline[1].split(/\s{2,}|\s+(?=cpf\b|cnpj\b)/i)[0]);
+  const direct=wordsFor(label,words,labels);
+  if(direct)candidates.push(direct);
+  for(const line of linesBelow(label,words,labels))if(!candidates.includes(line))candidates.push(line);
+  candidates.some(raw=>storeField(read,label.field,raw));
  }
  const text=rows.map(row=>row.items.map(item=>item.text).join(' ')).join('\n');
  const parsed=readVesselDocument(text);

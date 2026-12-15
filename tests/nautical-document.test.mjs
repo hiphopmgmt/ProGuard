@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readVesselDocument,readVesselLayout,vesselTypes,manufacturers} from '../apps/web/lib/nautical-document.mjs';
-const blank={name:'',registration:'',vessel_type:'',manufacturer:'',model:'',build_year:'',capacity:'',hull_number:'',regulatory_regime:'',owner_name:'',owner_phone:'',owner_email:''};
+const blank={name:'',registration:'',vessel_type:'',manufacturer:'',model:'',build_year:'',capacity:'',hull_number:'',regulatory_regime:'',owner_name:'',owner_phone:'',owner_email:'',length_m:'',beam_m:'',gross_tonnage:'',passenger_limit:'',crew_limit:'',engine_count:'',propulsion:'',hull_material:'',navigation_area:'',activity:'',title_expiry:'',registration_date:'',jurisdiction:'',motor_1_brand:'',motor_1_serial:'',motor_2_brand:'',motor_2_serial:'',motor_3_brand:'',motor_3_serial:'',motor_4_brand:'',motor_4_serial:''};
 const sample=`TÍTULO DE INSCRIÇÃO DE EMBARCAÇÃO
 Nome da embarcação: Atlântico
 Inscrição: 392014567-8
@@ -123,6 +123,8 @@ Nº DO CASCO / HULL NUMBER
  assert.equal(r.vessel_type,'Moto aquática');
  assert.equal(r.build_year,'2022');
  assert.equal(r.capacity,'');
+ assert.equal(r.passenger_limit,'0');
+ assert.equal(r.title_expiry,'2028-03-01');
  assert.equal(r.hull_number,'');
  assert.equal(r.regulatory_regime,'NORMAM-211 — Esporte e recreio');
 });
@@ -196,4 +198,65 @@ test('does not use the authority name or the engine as vessel data',()=>{
  assert.equal(r.hull_number,'BRFBB23969D909');
  assert.equal(r.manufacturer,'');
  assert.equal(r.model,'');
+});
+test('reads the measurements, people, and engine from a Marinha title',()=>{
+ const r=readVesselDocument(`NOME DA EMBARCAÇÃO / NAME OF VESSEL
+CORRE COSTA
+TIPO DA EMBARCAÇÃO / TYPE OF VESSEL
+Lancha
+COMPRIMENTO / LENGTH
+7,30
+BOCA / BREADTH
+2,76
+AB / GT
+3,52
+NÚMERO DE TRIPULANTES / NUMBER OF CREW MEMBERS
+1
+NÚMERO DE PASSAGEIROS / NUMBER OF PASSENGERS
+9
+TIPO DE PROPULSÃO / TYPE OF PROPULSION
+Motor
+QUANTIDADE DE MOTORES / QUANTITY OF ENGINES
+1
+MATERIAL DO CASCO / HULL MATERIAL
+Fibra de vidro
+ÁREA DE NAVEGAÇÃO / NAVIGATION AREA
+Navegação Interior
+ATIVIDADE / ACTIVITY
+Esporte e Recreio
+DATA DE VALIDADE / EXPIRATION DATE
+31/07/2028
+LOCAL DE EMISSÃO / PLACE OF ISSUE
+São Sebastião
+DATA DE EMISSÃO / DATE OF ISSUE
+31/07/2023
+MOTOR 1 / ENGINE 1
+FABRICANTE - MARCA - MODELO / MANUFACTURER - BRAND - MODEL
+SUZUKI
+Nº DE SÉRIE DO MOTOR / ENGINE SERIAL NUMBER
+20003F-342539
+MOTOR 2 / ENGINE 2
+FABRICANTE - MARCA - MODELO / MANUFACTURER - BRAND - MODEL
+********`);
+ assert.equal(r.name,'CORRE COSTA');
+ assert.equal(r.vessel_type,'Lancha');
+ assert.equal(r.length_m,'7.30');
+ assert.equal(r.beam_m,'2.76');
+ assert.equal(r.gross_tonnage,'3.52');
+ assert.equal(r.capacity,'9');
+ assert.equal(r.passenger_limit,'9');
+ assert.equal(r.crew_limit,'1');
+ assert.equal(r.engine_count,'1');
+ assert.equal(r.propulsion,'Motor');
+ assert.equal(r.hull_material,'Fibra de vidro');
+ assert.equal(r.navigation_area,'Navegação Interior');
+ assert.equal(r.activity,'Esporte e Recreio');
+ assert.equal(r.regulatory_regime,'NORMAM-211 — Esporte e recreio');
+ assert.equal(r.title_expiry,'2028-07-31');
+ assert.equal(r.registration_date,'2023-07-31');
+ assert.equal(r.jurisdiction,'São Sebastião');
+ assert.equal(r.motor_1_brand,'SUZUKI');
+ assert.equal(r.motor_1_serial,'20003F-342539');
+ assert.equal(r.motor_2_brand,'');
+ assert.equal(r.manufacturer,'');
 });
