@@ -11,8 +11,8 @@
 /* Nautical workspace v2: compact board and responsive task sheets. */
 .nt-workspace{--nt-line:#e1e6eb;--nt-sub:#64748b;--nt-navy:#17354f;min-width:0}
 .nt-workspace .nt-heading{margin:4px 0 16px;align-items:center}
-.nt-workspace .nt-heading h1{font-size:clamp(25px,3vw,32px);font-weight:680;letter-spacing:-.05em}
-.nt-workspace .nt-heading p{font-size:13px;line-height:1.5}
+.nt-workspace .nt-heading h1{font-size:clamp(25px,3vw,32px);font-weight:680;letter-spacing:-.05em;margin:0;line-height:1.05}
+.nt-workspace .nt-heading p{font-size:13px;line-height:1.35;margin:0}
 .nt-overview-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(115px,auto);align-items:stretch;gap:0;border:1px solid var(--nt-line);border-radius:12px;background:white;margin-bottom:14px;overflow:hidden}
 .nt-overview-strip>div{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:13px 15px;border-right:1px solid var(--nt-line);min-width:0}
 .nt-overview-strip>div>span{font-size:11px;color:#64748b;line-height:1.35}
@@ -172,3 +172,23 @@
 .nt-berth-pop img{width:100%;height:120px;object-fit:cover;border-radius:8px;background:#e9eef3}
 .nt-berth-pop p{margin:0;font-size:12px;color:#475569}
 .nt-berth-pop .nt-secondary,.nt-berth-pop .nt-primary{min-height:36px;font-size:12px}
+.nt-insight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.nt-insight-grid .nt-insight-panel{margin:0}
+.nt-insight-grid .nt-insight-panel:last-child{grid-column:1/-1}
+.nt-rank{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.nt-rank li{display:grid;gap:2px;padding-bottom:8px;border-bottom:1px solid #e6edf2}
+.nt-rank li strong{font-size:13px}
+.nt-rank small{color:#64748b;font-size:12px}
+.nt-heat-legend{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:#64748b;margin:0}
+.nt-heat-swatch{width:22px;height:12px;border-radius:3px;border:1px solid #d5dee6}
+.nt-heat-0{background:#f4f7fa}
+.nt-heat-1{background:#d7ebdd}
+.nt-heat-2{background:#f6e7a8}
+.nt-heat-3{background:#f3c48a}
+.nt-heat-4{background:#e8928a}
+.nt-berth-card.nt-heat-0{background:#f4f7fa}
+.nt-berth-card.nt-heat-1{background:#d7ebdd}
+.nt-berth-card.nt-heat-2{background:#f6e7a8}
+.nt-berth-card.nt-heat-3{background:#f3c48a}
+.nt-berth-card.nt-heat-4{background:#e8928a}
+@media(max-width:760px){.nt-insight-grid{grid-template-columns:1fr}}

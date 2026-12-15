@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
-import {GARAGE_PLANS,FUEL_STOPS,snapFuel,validBerth,berthIntent,validDocument,inspectBytes,jetSki} from '../apps/web/lib/nautical-sheet.mjs';
+import {GARAGE_PLANS,FUEL_STOPS,snapFuel,validBerth,berthIntent,validDocument,inspectBytes,jetSki,heatLevel,fuelPriority} from '../apps/web/lib/nautical-sheet.mjs';
 test('garage prices stay aligned with the field catalog',()=>{
  const ts=readFileSync(new URL('../apps/web/lib/nautical-technical-fields.ts',import.meta.url),'utf8');
  const sql=readFileSync(new URL('../supabase/migrations/20261215153000_nautical_berth_owner_and_garage.sql',import.meta.url),'utf8');
@@ -38,5 +38,22 @@ test('file gate rejects executables and active PDFs',()=>{
  const clean=new Uint8Array(32);clean.set([0x25,0x50,0x44,0x46,0x2d]);assert.equal(inspectBytes(clean).kind,'pdf');
  const active=new TextEncoder().encode('%PDF-1.7\n/JavaScript (alert)\n'+' '.repeat(20));
  assert.equal(inspectBytes(active).ok,false);
+});
+test('heat map ranks recorded trips and fuel stays on recorded signals',()=>{
+ assert.equal(heatLevel(0,8),0);
+ assert.equal(heatLevel(1,8),1);
+ assert.equal(heatLevel(3,8),2);
+ assert.equal(heatLevel(5,8),3);
+ assert.equal(heatLevel(8,8),4);
+ assert.equal(fuelPriority(null,0,false),'Sem registro');
+ assert.equal(fuelPriority(20,1,false),'Comprar agora');
+ assert.equal(fuelPriority(80,2,'Solicitado'),'Comprar agora');
+ assert.equal(fuelPriority(40,4,false),'Comprar neste mês');
+ assert.equal(fuelPriority(90,1,false),'Estoque confortável');
+ const fields=readFileSync(new URL('../apps/web/lib/nautical-technical-fields.ts',import.meta.url),'utf8');
+ const digest=readFileSync(new URL('../supabase/migrations/20261215180000_nautical_usage_digest.sql',import.meta.url),'utf8');
+ assert.equal(fields.includes('lifejackets_expiry'),true);
+ assert.equal(digest.includes('lifejackets_expiry'),true);
+ assert.equal(digest.includes("'trips'"),true);
  assert.equal(jetSki('Moto aquática'),true);assert.equal(jetSki('Lancha'),false);
 });

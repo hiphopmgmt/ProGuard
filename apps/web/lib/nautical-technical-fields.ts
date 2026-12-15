@@ -954,6 +954,13 @@ export const technicalFields:TechnicalField[]=[
   "section": "Equipamentos e salvatagem"
  },
  {
+  "key": "lifejackets_expiry",
+  "label": "Validade dos coletes",
+  "kind": "date",
+  "options": [],
+  "section": "Equipamentos e salvatagem"
+ },
+ {
   "key": "lifebuoys",
   "label": "Boias circulares — quantidade",
   "kind": "integer",

@@ -7,3 +7,5 @@ export function validBerth(block:string,code:string):{ok:boolean;block:string;co
 export function berthIntent(block:string,code:string):{ok:boolean;block:string;code:string}|null;
 export function validDocument(value:string):boolean;
 export function inspectBytes(bytes:Uint8Array|ArrayBuffer):{ok:true;kind:'pdf'|'png'|'webp'|'jpeg'}|{ok:false;message:string};
+export function heatLevel(trips:number,max:number):number;
+export function fuelPriority(percent:number|null,trips90:number,requested:boolean|string):string;

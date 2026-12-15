@@ -65,3 +65,22 @@ export function inspectBytes(bytes){
  if(pdf&&/\/JavaScript|\/JS\b|\/Launch|\/OpenAction|\/AA\b|\/EmbeddedFile/.test(textOf(list,800000)))return {ok:false,message:'PDF com conteúdo ativo recusado.'};
  return {ok:true,kind:pdf?'pdf':png?'png':webp?'webp':'jpeg'};
 }
+export function heatLevel(trips, max){
+ const n=Number(trips)||0, top=Number(max)||0;
+ if(n<=0||top<=0)return 0;
+ const ratio=n/top;
+ if(ratio>=0.85)return 4;
+ if(ratio>=0.6)return 3;
+ if(ratio>=0.35)return 2;
+ return 1;
+}
+export function fuelPriority(percent, trips90, requested){
+ const trips=Number(trips90)||0;
+ const asked=requested===true||requested==='Solicitado';
+ const n=percent==null||percent===''?null:Number(percent);
+ if(n==null||!Number.isFinite(n))return asked||trips>0?'Sem nível registrado':'Sem registro';
+ if(n<=25||asked)return 'Comprar agora';
+ if(n<=50&&trips>=3)return 'Comprar neste mês';
+ if(n<=50)return 'Acompanhar';
+ return 'Estoque confortável';
+}
