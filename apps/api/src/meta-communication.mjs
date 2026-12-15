@@ -20,9 +20,12 @@ export function sendConfig(env,channel){
  return {channel,account,recipient,token,version};
 }
 export function buildSend(job,config){
- if(job.channel!==config.channel||job.account!==config.account||job.recipient!==config.recipient||!numeric(job.to)||!numeric(config.recipient)||!/^v\d{1,2}\.0$/.test(config.version))throw Error('Account mismatch');
+ const audience=job.audience==='group'?'group':'individual';
+ if(job.channel!==config.channel||job.account!==config.account||job.recipient!==config.recipient||!numeric(config.recipient)||!/^v\d{1,2}\.0$/.test(config.version))throw Error('Account mismatch');
+ if(audience==='group'){if(config.channel!=='whatsapp'||typeof job.to!=='string'||!/^\d{5,32}(@g\.us)?$/.test(job.to))throw Error('Invalid group');}
+ else if(!numeric(job.to))throw Error('Account mismatch');
  let body;
- if(job.kind==='text'){if(typeof job.text!=='string'||!job.text.trim()||job.text.length>1000)throw Error('Invalid text');body=config.channel==='whatsapp'?{messaging_product:'whatsapp',recipient_type:'individual',to:job.to,type:'text',text:{body:job.text,preview_url:false}}:{recipient:{id:job.to},message:{text:job.text}};}
+ if(job.kind==='text'){if(typeof job.text!=='string'||!job.text.trim()||job.text.length>1000)throw Error('Invalid text');body=config.channel==='whatsapp'?{messaging_product:'whatsapp',recipient_type:audience,to:job.to,type:'text',text:{body:job.text,preview_url:false}}:{recipient:{id:job.to},message:{text:job.text}};}
  else{
   if(config.channel!=='whatsapp'||!job.asset||job.asset.kind!==job.kind)throw Error('Invalid asset');
   const ref=job.asset.provider_ref;
