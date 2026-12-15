@@ -85,6 +85,75 @@ begin
     raise exception 'Hull color missing';
   end if;
 end $$;
+do $$
+declare
+  jet uuid:='00000000-0011-4000-8000-000000000003';
+  boat uuid:='00000000-0011-4000-8000-000000000004';
+  actor uuid:=auth.uid();
+  k uuid:=gen_random_uuid();
+  job jsonb;
+  payload jsonb;
+  photo uuid;
+  service text;
+  step text;
+  png text:='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+begin
+  select jsonb_build_object('kind','washing','scheduled_for',now()+interval '1 hour','priority','normal',
+    'note','QA','vessels',jsonb_agg(jsonb_build_object('id',v->>'vessel_id','department_id',v->>'department_id')))
+    into payload from jsonb_array_elements(public.garage_snapshot()->'vessels') v
+    where v->>'vessel_id' in (jet::text,boat::text);
+  perform public.garage_care_schedule(k,payload);
+  perform public.garage_care_schedule(k,payload);
+  if jsonb_array_length(public.garage_care_checklist(array[jet,boat])->'items') is distinct from 2
+    or public.garage_care_summary()->(jet::text)->>'pending' is distinct from '1' then
+    raise exception 'Unexpected care counters or duplicate on retry';
+  end if;
+  select public.garage_care_read(array[jet])->'jobs'->0 into job;
+  perform public.garage_care_assign(gen_random_uuid(),jsonb_build_object('assignee_id',actor,
+    'jobs',jsonb_build_array(jsonb_build_object('id',job->>'id','version',job->'version'))));
+  foreach k in array array[gen_random_uuid(),gen_random_uuid()] loop
+    select public.garage_care_read(array[jet])->'jobs'->0 into job;
+    perform public.garage_care_transition(k,jsonb_build_object('event',case when job->>'status'='assigned' then 'start' else 'complete' end,
+      'note','Garage test','confirmed',true,'jobs',jsonb_build_array(jsonb_build_object('id',job->>'id',
+      'version',job->'version','vessel_version',public.garage_detail(jet)->'version'))));
+  end loop;
+  if jsonb_array_length(public.garage_care_checklist(array[jet,boat])->'items') is distinct from 1 then
+    raise exception 'Completion not reflected in open checklist';
+  end if;
+  k:=gen_random_uuid();
+  photo:=(public.garage_inspection_save(k,boat,'intake','QA','image/png',png)->>'id')::uuid;
+  perform public.garage_inspection_save(k,boat,'intake','QA','image/png',png);
+  if public.garage_inspection_read(photo) is null
+    or jsonb_array_length(public.garage_care_read(array[boat])->'inspections') is distinct from 1
+    or position(png in public.garage_snapshot()::text)>0 then raise exception 'Inspection not isolated or replayed twice'; end if;
+  perform set_config('test.photo',photo::text,true);
+  perform set_config('test.batch',payload::text,true);
+  foreach service in array array['work','fuel','engine'] loop
+    select public.garage_care_schedule(gen_random_uuid(),jsonb_build_object('kind',service,
+      'scheduled_for',now()+interval '5 minutes','priority','normal','note','QA service',
+      'vessels',jsonb_build_array(jsonb_build_object('id',jet,'department_id',v->>'department_id'))))->'jobs'->0
+      into job from jsonb_array_elements(public.garage_snapshot()->'vessels') v where v->>'vessel_id'=jet::text;
+    foreach step in array array['start','complete'] loop
+      payload:=jsonb_build_object('event',step,'confirmed',true,'note','QA evidence',
+        'jobs',jsonb_build_array(jsonb_build_object('id',job->>'id','version',job->'version',
+        'vessel_version',public.garage_detail(jet)->'version')));
+      if service='engine' and step='complete' then
+        begin
+          perform public.garage_care_transition(gen_random_uuid(),payload||'{"confirmed":false}');
+          raise exception 'Unconfirmed engine turn accepted';
+        exception when check_violation then null;
+        end;
+      end if;
+      job:=public.garage_care_transition(gen_random_uuid(),payload)->'jobs'->0;
+    end loop;
+    if job->>'status' is distinct from 'completed' then raise exception 'Service not completed: %',service; end if;
+  end loop;
+  if public.garage_detail(jet)->'technical_profile'->>'fuel_request' is distinct from 'Não'
+    or not exists(select 1 from jsonb_array_elements(public.garage_snapshot()->'vessels') v
+      where v->>'vessel_id'=jet::text and v->>'last_engine_turn' is not null) then
+    raise exception 'Nautical status not synchronized';
+  end if;
+end $$;
 set local request.jwt.claims='{"aal":"aal1","sub":"00000000-0011-4000-8000-000000000002"}';
 do $$
 declare
@@ -104,5 +173,20 @@ begin
     raise exception 'Operator reconfigured a space';
   exception when insufficient_privilege then null;
   end;
+  begin
+    if public.garage_inspection_read(current_setting('test.photo')::uuid) is not null then
+      raise exception 'Out-of-scope inspection';
+    end if;
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.garage_care_schedule(gen_random_uuid(),current_setting('test.batch')::jsonb);
+    raise exception 'Out-of-scope batch accepted';
+  exception when insufficient_privilege then null;
+  end;
+  if public.garage_care_summary() ? boat::text or jsonb_array_length(public.garage_care_checklist(
+    array['00000000-0011-4000-8000-000000000003'::uuid])->'items') is distinct from 0 then
+    raise exception 'Batch produced a partial effect or exposed private jobs';
+  end if;
 end $$;
 rollback;
