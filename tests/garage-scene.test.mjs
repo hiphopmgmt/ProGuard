@@ -43,14 +43,14 @@ test('unknown paint stays neutral and known Portuguese shades resolve', () => {
   assert.equal(paintOf('Azul marinho').accent, null);
   const yellow = jetPaint('amarelo');
   assert.equal(yellow.hull, paintOf('amarelo').hull);
-  assert.ok(luminance(yellow.panel) > 0.9);
-  assert.equal(yellow.seat, yellow.hull);
+  assert.equal(yellow.panel, yellow.hull);
+  assert.equal(yellow.seat, '#1c1f25');
   const band = jetPaint('Branco e azul');
   assert.equal(band.panel, paintOf('azul').hull);
   const custom = jetPaint('amarelo', {panel: '#102a43', seat: 'nope', hood: '#112233'});
   assert.equal(custom.panel, '#102a43');
   assert.equal(custom.hood, '#112233');
-  assert.equal(custom.seat, custom.hull);
+  assert.equal(custom.seat, yellow.seat);
   assert.equal(jetOverride({hull: 'azul'}), null);
   assert.deepEqual(jetOverride({hull: 'azul', panel: '#AABBCC'}), {panel: '#aabbcc'});
   const neutral = jetPaint('');
@@ -104,7 +104,7 @@ test('meshes are local, detailed and culled', () => {
   assert.ok(jet.length > 2.8 && jet.length < 4.2);
   assert.ok(boat.length > jet.length + 2);
   assert.ok(cat.beam > boat.beam + 0.4);
-  assert.ok(['seat', 'hull', 'hood', 'panel', 'marker', 'traction'].every((mat) => jet.materials.includes(mat)));
+  assert.ok(['seat', 'hull', 'hood', 'panel', 'rubber', 'traction'].every((mat) => jet.materials.includes(mat)));
   assert.ok(jet.beam > 0.9 && jet.beam < 1.7);
   assert.ok(jet.height > 0.7 && jet.height < 1.6);
   const pts = craftMesh('jetski').flatMap((face) => face.pts);
@@ -118,7 +118,7 @@ test('meshes are local, detailed and culled', () => {
   const stern = widthOf((p) => p[0] < minX + 0.4);
   const bow = widthOf((p) => p[0] > maxX - 0.35);
   assert.ok(stern > 0.85, 'square swim platform');
-  assert.ok(stern > bow * 2, 'bow is narrower than the transom');
+  assert.ok(bow > 0.65 && stern > bow * 1.25, 'bow is narrower than the transom');
   assert.ok(boat.materials.includes('glass') && boat.materials.includes('upholstery') && boat.materials.includes('wood'));
   assert.ok(cat.materials.includes('glass'));
   for (const kind of ['jetski', 'boat', 'catamaran', 'unknown']) {
@@ -240,5 +240,14 @@ test('scene sources stay local', () => {
   for (const file of ['apps/web/app/erp/garagem/models.mjs', 'apps/web/app/erp/garagem/scene.tsx', 'apps/web/app/erp/garagem/scene.css']) {
     const source = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
     assert.equal(/https?:|webgl|three\.js|from 'three'|from "three"/i.test(source), false, file);
+  }
+});
+
+test('Jet Sport uses the registered paint in both A and B', () => {
+  for (const block of ['A', 'B']) {
+    const render = hull_color => composeScene([
+      slot(block + '1', block, {occupied: true, vessel_type: 'Jet ski', hull_color}),
+    ], false, 800, 600).solids.map(path => path.fill);
+    assert.notDeepEqual(render('vermelho'), render('azul'));
   }
 });

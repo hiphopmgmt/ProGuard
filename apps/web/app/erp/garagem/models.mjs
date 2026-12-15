@@ -1,3 +1,4 @@
+import {points, triangles} from './jet-sport.mjs';
 /** Local 3D garage geometry: meshes, Portuguese paint, projection. No network and no GPU context. */
 
 const NEUTRAL = {hull: '#e4e8ee', accent: null, neutral: true, label: ''};
@@ -195,8 +196,8 @@ export function jetPaint(input, override) {
   const base = paintOf(input);
   const extra = jetOverride(override);
   const hull = extra?.hull || base.hull;
-  const panel = extra?.panel || base.accent || (base.neutral ? '#f4f6f8' : '#f5f7fb');
-  const seat = extra?.seat || (base.neutral ? '#2a2e34' : hull);
+  const panel = extra?.panel || base.accent || hull;
+  const seat = extra?.seat || '#1c1f25';
   const hood = extra?.hood || hull;
   return {
     hull,
@@ -444,160 +445,11 @@ function windshield(x, z0, z1, y, height, lean, segs = 9) {
   return orient(faces, [x - 0.4, y + height * 0.4, 0]).map((face) => ({...face, cast: false}));
 }
 
-function curveAt(samples, t) {
-  const x = Math.max(0, Math.min(1, t));
-  for (let i = 1; i < samples.length; i++) {
-    if (x <= samples[i][0]) {
-      const a = samples[i - 1];
-      const b = samples[i];
-      return a[1] + (b[1] - a[1]) * ((x - a[0]) / (b[0] - a[0] || 1));
-    }
-  }
-  return samples[samples.length - 1][1];
-}
-
-function roundedSection(sample) {
-  const {x, y, z, halfW, height} = sample;
-  const h = height;
-  const w = halfW;
-  return [
-    [x, y + h * 0.18, z - w],
-    [x, y + h * 0.76, z - w * 0.95],
-    [x, y + h, z - w * 0.48],
-    [x, y + h, z + w * 0.48],
-    [x, y + h * 0.76, z + w * 0.95],
-    [x, y + h * 0.18, z + w],
-    [x, y + h * 0.03, z + w * 0.42],
-    [x, y + h * 0.03, z - w * 0.42],
-  ];
-}
-
-function sculpt(samples, mat) {
-  const rings = samples.map(roundedSection);
-  const mid = samples[Math.floor(samples.length / 2)] || samples[0];
-  return orient(loft(rings, () => mat, [mat, mat]), [mid.x, mid.y + mid.height * 0.35, mid.z]).map((face) => ({...face, cast: true}));
-}
-
 function buildJetski() {
-  // Side profile of a current personal watercraft: square swim platform,
-  // deep lower hull, horizontal side band, long seat, raised hood and low bars.
-  const length = 3.32;
-  const beam = 1.24;
-  const stations = 32;
-  const x0 = -length / 2;
-  const beamFrac = [[0, 0.9], [0.05, 0.98], [0.16, 1], [0.4, 0.98], [0.58, 0.9], [0.72, 0.68], [0.84, 0.4], [0.92, 0.2], [1, 0.07]];
-  const deckLine = [[0, 0.48], [0.08, 0.46], [0.28, 0.48], [0.5, 0.51], [0.66, 0.56], [0.8, 0.64], [0.92, 0.62], [1, 0.56]];
-  const keelLine = [[0, 0.18], [0.14, 0.1], [0.38, 0.06], [0.58, 0.055], [0.74, 0.1], [0.86, 0.18], [0.94, 0.28], [1, 0.36]];
-  const bandBotF = [[0, 0.4], [0.16, 0.46], [0.5, 0.48], [0.74, 0.56], [0.9, 0.66], [1, 0.74]];
-  const bandTopF = [[0, 0.64], [0.16, 0.7], [0.5, 0.72], [0.74, 0.78], [0.9, 0.86], [1, 0.92]];
-  const rings = [];
-  for (let i = 0; i <= stations; i++) {
-    const t = i / stations;
-    const x = x0 + length * t;
-    const b = Math.max(0.04, curveAt(beamFrac, t) * (beam / 2));
-    const yd = curveAt(deckLine, t);
-    const yk = curveAt(keelLine, t);
-    const span = Math.max(0.08, yd - yk);
-    const yBandT = yk + span * curveAt(bandTopF, t);
-    const yBandB = yk + span * curveAt(bandBotF, t);
-    const yChine = yk + span * 0.2;
-    const yBelly = yk + span * 0.06;
-    const half = [
-      [x, yd + 0.012, 0],
-      [x, yd + 0.004, b * 0.3],
-      [x, yd - 0.012, b * 0.66],
-      [x, yd + 0.004, b * 0.97],
-      [x, yd - 0.012, b],
-      [x, yBandT, b * 0.99],
-      [x, (yBandT + yBandB) / 2, b * 0.984],
-      [x, yBandB, b * 0.968],
-      [x, (yBandB + yChine) / 2, b * 0.92],
-      [x, yChine, b * 0.76],
-      [x, yBelly, b * 0.38],
-      [x, yk, 0],
-    ];
-    const mirror = half.slice(1, 11).reverse().map((p) => [p[0], p[1], -p[2]]);
-    rings.push(half.concat(mirror));
-  }
-  const faces = loft(rings, (t, k) => {
-    const s = k <= 11 ? k : 21 - k;
-    const rear = t < 0.14;
-    const bow = t > 0.6;
-    const nose = t > 0.9;
-    if (s <= 2) return rear ? 'rubber' : bow ? 'hood' : 'hull';
-    if (s === 3) return rear ? 'rubber' : 'hull';
-    if (s >= 4 && s <= 6) {
-      if (t < 0.05) return 'rubber';
-      if (nose) return 'hood';
-      return 'panel';
-    }
-    return 'hull';
-  }, ['rubber', 'hood']).map((face) => face.pts.length === 4 ? {...face, pts: [...face.pts].reverse()} : face);
-  const xOf = (t) => x0 + length * t;
-  const deckAt = (t) => curveAt(deckLine, t);
-  faces.push(...box(xOf(0.055), deckAt(0.06) + 0.02, 0, 0.3, 0.02, 0.92, 'traction', true));
-  faces.push(...cylinder([xOf(-0.012), 0.36, -0.3], [xOf(-0.012), 0.36, 0.3], 0.016, 'rubber', 6));
-  faces.push(...cylinder([xOf(-0.012), 0.36, -0.3], [xOf(0.04), 0.28, -0.3], 0.014, 'rubber', 5));
-  faces.push(...cylinder([xOf(-0.012), 0.36, 0.3], [xOf(0.04), 0.28, 0.3], 0.014, 'rubber', 5));
-  faces.push(...cylinder([xOf(0.03), 0.18, 0], [xOf(-0.045), 0.17, 0], 0.05, 'metalDark', 8));
-  faces.push(...sculpt([
-    {x: xOf(0.17), y: deckAt(0.17) + 0.015, z: 0, halfW: 0.2, height: 0.13},
-    {x: xOf(0.26), y: deckAt(0.26) + 0.02, z: 0, halfW: 0.22, height: 0.12},
-    {x: xOf(0.4), y: deckAt(0.4) + 0.025, z: 0, halfW: 0.19, height: 0.1},
-    {x: xOf(0.52), y: deckAt(0.52) + 0.02, z: 0, halfW: 0.15, height: 0.08},
-    {x: xOf(0.61), y: deckAt(0.61) + 0.015, z: 0, halfW: 0.11, height: 0.055},
-  ], 'seat'));
-  const grabY = deckAt(0.19) + 0.2;
-  faces.push(...cylinder([xOf(0.175), grabY, -0.1], [xOf(0.175), grabY, 0.1], 0.012, 'rubber', 6));
-  faces.push(...cylinder([xOf(0.175), grabY, -0.1], [xOf(0.21), deckAt(0.21) + 0.12, -0.1], 0.01, 'rubber', 5));
-  faces.push(...cylinder([xOf(0.175), grabY, 0.1], [xOf(0.21), deckAt(0.21) + 0.12, 0.1], 0.01, 'rubber', 5));
-  for (const side of [-1, 1]) {
-    faces.push(...box(xOf(0.4), deckAt(0.4) + 0.02, side * 0.34, 0.82, 0.018, 0.14, 'traction', true));
-    faces.push(...box(xOf(0.08), deckAt(0.08) - 0.01, side * 0.52, 0.16, 0.05, 0.05, 'rubber'));
-    faces.push(...box(xOf(0.16), deckAt(0.16) - 0.09, side * 0.58, 0.09, 0.028, 0.02, 'marker'));
-    faces.push(...box(xOf(0.84), deckAt(0.84) - 0.07, side * 0.24, 0.08, 0.026, 0.018, 'marker'));
-  }
-  for (const side of [-1, 1]) {
-    let prev = null;
-    for (let i = 3; i <= 26; i++) {
-      const t = i / stations;
-      const next = [xOf(t), deckAt(t) + 0.008, side * curveAt(beamFrac, t) * (beam / 2)];
-      if (prev) faces.push(...cylinder(prev, next, 0.011, 'rubber', 5));
-      prev = next;
-    }
-  }
-  faces.push(...sculpt([
-    {x: xOf(0.63), y: deckAt(0.63) + 0.005, z: 0, halfW: 0.14, height: 0.05},
-    {x: xOf(0.72), y: deckAt(0.72) - 0.005, z: 0, halfW: 0.18, height: 0.09},
-    {x: xOf(0.82), y: deckAt(0.82) - 0.01, z: 0, halfW: 0.13, height: 0.1},
-    {x: xOf(0.91), y: deckAt(0.91) - 0.015, z: 0, halfW: 0.07, height: 0.06},
-    {x: xOf(0.97), y: deckAt(0.97) - 0.01, z: 0, halfW: 0.03, height: 0.03},
-  ], 'hood'));
-  for (const side of [-1, 1]) {
-    const z = side * 0.16;
-    for (let i = 0; i < 2; i++) {
-      const x = xOf(0.76) + i * 0.05;
-      const y = deckAt(0.78) + 0.05 + i * 0.012;
-      faces.push(...orient([{
-        pts: [[x, y, z], [x + 0.09, y + 0.045, z + side * 0.012], [x + 0.085, y + 0.062, z + side * 0.012], [x - 0.006, y + 0.016, z]],
-        mat: 'rubber',
-        cast: false,
-      }], [x, y, 0]).map((face) => ({...face, cast: false})));
-    }
-  }
-  faces.push(...windshield(xOf(0.66), -0.18, 0.18, deckAt(0.66) + 0.07, 0.14, 0.18, 2));
-  faces.push(...box(xOf(0.7), deckAt(0.7) + 0.1, 0, 0.012, 0.045, 0.09, 'screen'));
-  const barX = xOf(0.59);
-  const barY = deckAt(0.59) + 0.24;
-  faces.push(...cylinder([barX + 0.045, deckAt(0.62) + 0.07, 0], [barX, barY, 0], 0.018, 'metalDark', 8));
-  faces.push(...cylinder([barX - 0.02, barY, -0.18], [barX + 0.012, barY + 0.01, 0.18], 0.016, 'metalDark', 8));
-  faces.push(...cylinder([barX - 0.02, barY, -0.18], [barX - 0.055, barY - 0.01, -0.27], 0.024, 'rubber', 6));
-  faces.push(...cylinder([barX + 0.012, barY, 0.18], [barX - 0.02, barY - 0.01, 0.27], 0.024, 'rubber', 6));
-  for (const side of [-1, 1]) {
-    faces.push(...cylinder([barX, barY, side * 0.08], [barX - 0.015, barY + 0.055, side * 0.16], 0.008, 'metalDark', 5));
-    faces.push(...box(barX - 0.02, barY + 0.065, side * 0.17, 0.02, 0.028, 0.04, 'metal'));
-  }
-  faces.push(...box(xOf(0.985), deckAt(0.985), 0, 0.05, 0.035, 0.06, 'rubber'));
+  const vertices = points.map(([x, y, z]) => [x / 1000, y / 1000 + 0.055, z / 1000]);
+  const faces = triangles.map(([mat, ...indices]) => ({
+    pts: indices.map(i => vertices[i]), mat, cast: true,
+  }));
   faces.push(...box(0, 0.1, 0.28, 2.2, 0.06, 0.07, 'cradle'));
   faces.push(...box(0, 0.1, -0.28, 2.2, 0.06, 0.07, 'cradle'));
   faces.push(...box(-0.85, 0.08, 0.28, 0.07, 0.1, 0.09, 'cradle'));
