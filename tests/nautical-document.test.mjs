@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readVesselDocument,vesselTypes,manufacturers} from '../apps/web/lib/nautical-document.mjs';
+import {readVesselDocument,readVesselLayout,vesselTypes,manufacturers} from '../apps/web/lib/nautical-document.mjs';
 const blank={name:'',registration:'',vessel_type:'',manufacturer:'',model:'',build_year:'',capacity:'',hull_number:'',regulatory_regime:'',owner_name:'',owner_phone:'',owner_email:''};
 const sample=`TÍTULO DE INSCRIÇÃO DE EMBARCAÇÃO
 Nome da embarcação: Atlântico
@@ -60,4 +60,140 @@ test('ignores empty and unsafe text',()=>{
  assert.equal(readVesselDocument('Ano de construção: 1801\nNome da embarcação: Maré').build_year,'');
  assert.equal(vesselTypes.includes('Lancha'),true);
  assert.equal(manufacturers.includes('Fibrafort'),true);
+});
+const lancha=`TÍTULO DE INSCRIÇÃO DE EMBARCAÇÃO
+NÚMERO DE INSCRIÇÃO / REGISTRATION NUMBER
+4019909971
+TIPO DA EMBARCAÇÃO / TYPE OF VESSEL
+Lancha
+NOME DA EMBARCAÇÃO / NAME OF VESSEL
+CORRE COSTA
+ATIVIDADE / ACTIVITY
+Esporte e Recreio
+NÚMERO DE PASSAGEIROS / NUMBER OF PASSENGERS
+9
+ANO DE CONSTRUÇÃO / YEAR OF BUILD
+2009
+Nº DO CASCO / HULL NUMBER
+BRFBB23969D909
+DATA DE VALIDADE / EXPIRATION DATE
+31/07/2028
+FABRICANTE - MARCA - MODELO / MANUFACTURER - BRAND - MODEL
+SUZUKI
+PROPRIETÁRIO / OWNER
+NOME: PRISCILA DAS NEVES MORAES
+CPF/CNPJ: 39505047808
+CO-PROPRIETÁRIO / CO-OWNER
+NOME: ********`;
+test('reads a Marinha title with the value under the bilingual label',()=>{
+ const r=readVesselDocument(lancha);
+ assert.equal(r.name,'CORRE COSTA');
+ assert.equal(r.registration,'4019909971');
+ assert.equal(r.vessel_type,'Lancha');
+ assert.equal(r.build_year,'2009');
+ assert.equal(r.hull_number,'BRFBB23969D909');
+ assert.equal(r.capacity,'9');
+ assert.equal(r.regulatory_regime,'NORMAM-211 — Esporte e recreio');
+ assert.equal(r.owner_name,'PRISCILA DAS NEVES MORAES');
+ assert.equal(r.manufacturer,'');
+ assert.equal(r.model,'');
+ assert.equal(r.owner_phone,'');
+ assert.equal(r.owner_email,'');
+ assert.equal(r.registration.includes('39505047808'),false);
+});
+test('reads an alphanumeric inscription and a personal water craft',()=>{
+ const r=readVesselDocument(`NÚMERO DE INSCRIÇÃO / REGISTRATION NUMBER
+381M20230000007
+TIPO DA EMBARCAÇÃO / TYPE OF VESSEL
+Moto-Aquática/similar - Personal Water Craft
+NOME DA EMBARCAÇÃO / NAME OF VESSEL
+MESTRE LEO
+DATA DE VALIDADE / EXPIRATION DATE
+01/03/2028
+ATIVIDADE / ACTIVITY
+Esporte e Recreio
+NÚMERO DE PASSAGEIROS / NUMBER OF PASSENGERS
+0
+ANO DE CONSTRUÇÃO / YEAR OF BUILD
+2022
+Nº DO CASCO / HULL NUMBER
+********`);
+ assert.equal(r.name,'MESTRE LEO');
+ assert.equal(r.registration,'381M20230000007');
+ assert.equal(r.vessel_type,'Moto aquática');
+ assert.equal(r.build_year,'2022');
+ assert.equal(r.capacity,'');
+ assert.equal(r.hull_number,'');
+ assert.equal(r.regulatory_regime,'NORMAM-211 — Esporte e recreio');
+});
+test('pairs each title field with the box in its own column',()=>{
+ const row=(text,x,y,w)=>({text,x,y,w,h:12});
+ const r=readVesselLayout([
+  row('NÚMERO DE INSCRIÇÃO / REGISTRATION NUMBER',40,40,280),
+  row('TIPO DA EMBARCAÇÃO / TYPE OF VESSEL',420,40,280),
+  row('4019909971',40,70,120),
+  row('Lancha',420,70,80),
+  row('NOME DA EMBARCAÇÃO / NAME OF VESSEL',420,110,280),
+  row('CORRE',420,140,50),
+  row('COSTA',478,140,60),
+  row('ANO DE CONSTRUÇÃO / YEAR OF BUILD',40,180,220),
+  row('2009',40,210,40),
+  row('31/07/2028',420,210,90),
+  row('Nº DO CASCO / HULL NUMBER',40,250,220),
+  row('BRFBB23969D909',40,280,140),
+  row('NÚMERO DE PASSAGEIROS / NUMBER OF PASSENGERS',40,320,260),
+  row('9',40,350,20),
+  row('Esporte e Recreio',40,390,140),
+  row('FABRICANTE - MARCA - MODELO',40,430,240),
+  row('SUZUKI',40,460,70),
+  row('PROPRIETÁRIO / OWNER',40,500,200),
+  row('NOME:',40,530,50),
+  row('PRISCILA',100,530,80),
+  row('DAS',190,530,36),
+  row('NEVES',236,530,52),
+  row('MORAES',298,530,70),
+  row('CPF/CNPJ:',40,560,80),
+  row('39505047808',130,560,100),
+  row('MINUTA',200,20,80)
+ ]);
+ assert.equal(r.name,'CORRE COSTA');
+ assert.equal(r.registration,'4019909971');
+ assert.equal(r.vessel_type,'Lancha');
+ assert.equal(r.build_year,'2009');
+ assert.equal(r.hull_number,'BRFBB23969D909');
+ assert.equal(r.capacity,'9');
+ assert.equal(r.owner_name,'PRISCILA DAS NEVES MORAES');
+ assert.equal(r.manufacturer,'');
+ assert.equal(r.regulatory_regime,'NORMAM-211 — Esporte e recreio');
+ assert.equal(r.registration.includes('39505047808'),false);
+});
+test('keeps a value under its label when a tall box shares the row',()=>{
+ const box=(text,x,y,w,h)=>({text,x,y,w,h});
+ const r=readVesselLayout([
+  box('NOME',940,634,50,12),box('DA',1008,633,24,12),box('EMBARCAÇÃO',1038,632,120,15),box('/',1171,626,12,29),box('NAME',1187,634,48,12),box('OF',1247,634,20,12),box('VESSEL',1278,634,52,12),
+  box('[',1600,639,40,61),
+  box('|',1000,656,8,14),box('CORRE',1040,656,70,14),box('COSTA',1152,656,60,14),
+  box('ANO',184,1039,36,12),box('EC',230,1039,24,12),box('CONSTRUÇÃO',266,1037,110,14),
+  box('2009',257,1075,48,16),box('31/07/2028',900,1075,90,16),
+  box('NÚMERO',1014,822,70,12),box('DC',1104,822,24,12),box('PASSAGEIROS',1134,822,110,12),
+  box('9',1137,864,16,16),
+  box('NY',645,1048,24,12),box('DO',676,1037,24,12),box('CASCO',705,1047,52,12),
+  box('BRFBB23969D909',656,1075,160,16),
+  box('BRASILEIRA',200,180,110,14),
+  box('MARCA',230,1425,50,12),box('-',290,1425,10,12),box('MODELO',314,1425,70,12),box('SUZUKI',365,1433,70,14)
+ ]);
+ assert.equal(r.name,'CORRE COSTA');
+ assert.equal(r.build_year,'2009');
+ assert.equal(r.capacity,'9');
+ assert.equal(r.hull_number,'BRFBB23969D909');
+ assert.equal(r.manufacturer,'');
+ assert.equal(r.model,'');
+});
+test('does not use the authority name or the engine as vessel data',()=>{
+ const r=readVesselDocument('AUTORIDADE MARITIMA BRASILEIRA\nANO EC CONSTRUÇÃO / YEAR OF BUILD\n2009\nDATA DE VALIDADE\n31/07/2028\nNÚMERO DC PASSAGEIROS\n9\nFABRICANTE - MARCA - MODELO\nSUZUKI\nBRFBB23969D909');
+ assert.equal(r.build_year,'2009');
+ assert.equal(r.capacity,'9');
+ assert.equal(r.hull_number,'BRFBB23969D909');
+ assert.equal(r.manufacturer,'');
+ assert.equal(r.model,'');
 });
