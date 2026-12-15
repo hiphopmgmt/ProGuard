@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readVesselDocument,readVesselLayout,vesselTypes,manufacturers} from '../apps/web/lib/nautical-document.mjs';
-const blank={name:'',registration:'',vessel_type:'',manufacturer:'',model:'',build_year:'',capacity:'',hull_number:'',regulatory_regime:'',owner_name:'',owner_phone:'',owner_email:'',length_m:'',beam_m:'',gross_tonnage:'',passenger_limit:'',crew_limit:'',engine_count:'',propulsion:'',hull_material:'',navigation_area:'',activity:'',title_expiry:'',registration_date:'',jurisdiction:'',motor_1_brand:'',motor_1_serial:'',motor_2_brand:'',motor_2_serial:'',motor_3_brand:'',motor_3_serial:'',motor_4_brand:'',motor_4_serial:''};
+import {readVesselDocument,readVesselLayout,hullPaint,vesselTypes,manufacturers} from '../apps/web/lib/nautical-document.mjs';
+const blank={name:'',registration:'',vessel_type:'',manufacturer:'',model:'',build_year:'',capacity:'',hull_number:'',regulatory_regime:'',owner_name:'',owner_phone:'',owner_email:'',length_m:'',beam_m:'',gross_tonnage:'',passenger_limit:'',crew_limit:'',engine_count:'',propulsion:'',hull_material:'',navigation_area:'',activity:'',title_expiry:'',registration_date:'',jurisdiction:'',motor_1_brand:'',motor_1_serial:'',motor_2_brand:'',motor_2_serial:'',motor_3_brand:'',motor_3_serial:'',motor_4_brand:'',motor_4_serial:'',hull_color:''};
 const sample=`TÍTULO DE INSCRIÇÃO DE EMBARCAÇÃO
 Nome da embarcação: Atlântico
 Inscrição: 392014567-8
@@ -259,4 +259,56 @@ FABRICANTE - MARCA - MODELO / MANUFACTURER - BRAND - MODEL
  assert.equal(r.motor_1_serial,'20003F-342539');
  assert.equal(r.motor_2_brand,'');
  assert.equal(r.manufacturer,'');
+ assert.equal(r.hull_color,'');
+});
+test('reads a Portuguese hull color and does not take it from the brand',()=>{
+ const r=readVesselDocument(`Nome da embarcação: Atlântico
+Fabricante: Yamaha
+Cor do casco: Azul marinho
+Material do casco: Fibra de vidro`);
+ assert.equal(r.name,'Atlântico');
+ assert.equal(r.manufacturer,'Yamaha');
+ assert.equal(r.hull_material,'Fibra de vidro');
+ assert.equal(r.hull_color,'Azul marinho');
+ assert.equal(readVesselDocument('Cor do casco: Branco e azul').hull_color,'Branco e azul');
+ assert.deepEqual(hullPaint(r.hull_color),{hex:'#0c2340',known:true});
+ assert.deepEqual(hullPaint('Yamaha'),{hex:'#e4e4e4',known:false});
+});
+test('reads a bilingual hull color without using the vessel name',()=>{
+ const r=readVesselDocument(`COR DO CASCO / HULL COLOR
+Branco / White
+NOME DA EMBARCAÇÃO / NAME OF VESSEL
+CORRE COSTA
+MATERIAL DO CASCO / HULL MATERIAL
+Fibra de vidro`);
+ assert.equal(r.hull_color,'Branco / White');
+ assert.equal(r.name,'CORRE COSTA');
+ assert.equal(r.hull_material,'Fibra de vidro');
+ assert.equal(r.manufacturer,'');
+ assert.equal(readVesselDocument('Hull color: White').hull_color,'White');
+ assert.equal(readVesselDocument('Colour of the hull: Navy blue').hull_color,'Navy blue');
+ assert.equal(hullPaint('Branco / White').known,true);
+ assert.equal(hullPaint('Navy blue').hex,'#0c2340');
+});
+test('does not invent a hull color from a short label, a place, or the boat name',()=>{
+ assert.equal(readVesselDocument('Nome da embarcação: CORRE COSTA\nFabricante: Schaefer').hull_color,'');
+ assert.equal(readVesselDocument('Cor: Azul\nColor: blue\nNome da embarcação: Atlântico').hull_color,'');
+ assert.equal(readVesselDocument('Cor do casco: São Paulo').hull_color,'');
+ assert.equal(readVesselDocument('Cor do casco: ********').hull_color,'');
+ assert.equal(readVesselDocument('Cor do casco: Ver observações').hull_color,'');
+ assert.equal(readVesselDocument('Cor do casco: Branco e Yamaha').hull_color,'');
+ assert.equal(hullPaint('').hex,'#e4e4e4');
+ assert.equal(hullPaint('São Paulo').known,false);
+});
+test('reads hull color under a bilingual label in the title layout',()=>{
+ const row=(text,x,y,w)=>({text,x,y,w,h:12});
+ const r=readVesselLayout([
+  row('COR DO CASCO / HULL COLOR',40,40,240),
+  row('Azul',40,70,40),
+  row('NOME DA EMBARCAÇÃO / NAME OF VESSEL',40,110,280),
+  row('CORRE',40,140,60),
+  row('COSTA',110,140,60)
+ ]);
+ assert.equal(r.hull_color,'Azul');
+ assert.equal(r.name,'CORRE COSTA');
 });
