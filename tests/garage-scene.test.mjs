@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  paintOf, kindOf, stageLabel, heatStep, baySummary, luminance, meshStats, culledCount,
+  paintOf, kindOf, stageLabel, heatStep, baySummary, luminance, meshStats, craftMesh, culledCount,
   arrangeSlots, composeScene, clampPan, panToCenter, clampZoom,
 } from '../apps/web/app/erp/garagem/models.mjs';
 
@@ -91,6 +91,18 @@ test('meshes are local, detailed and culled', () => {
   assert.ok(jet.materials.includes('seat') && jet.materials.includes('hull') && jet.materials.includes('hood'));
   assert.ok(jet.beam > 0.9 && jet.beam < 1.7);
   assert.ok(jet.height > 0.7 && jet.height < 1.6);
+  const pts = craftMesh('jetski').flatMap((face) => face.pts);
+  const xs = pts.map((p) => p[0]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const widthOf = (pred) => {
+    const zs = pts.filter(pred).map((p) => p[2]);
+    return Math.max(...zs) - Math.min(...zs);
+  };
+  const stern = widthOf((p) => p[0] < minX + 0.4);
+  const bow = widthOf((p) => p[0] > maxX - 0.35);
+  assert.ok(stern > 0.85, 'square swim platform');
+  assert.ok(stern > bow * 2, 'bow is narrower than the transom');
   assert.ok(boat.materials.includes('glass') && boat.materials.includes('upholstery') && boat.materials.includes('wood'));
   assert.ok(cat.materials.includes('glass'));
   for (const kind of ['jetski', 'boat', 'catamaran', 'unknown']) {
