@@ -34,9 +34,10 @@ export async function saveSpace(change:{code:string;key:string} & ({rules:Rules}
   if(error || data!==true){
     const messages:Record<string,string>={
       '23505':'Vaga já ocupada ou operação duplicada.',
-      '23514':'Confira os limites da vaga, o tipo, o reboque e as medidas da ficha.',
+      '23514':'Versão desatualizada. Atualize o mapa antes de mover.',
       '40001':'A embarcação mudou. Atualize o mapa e confira a vaga.',
-      '22023':'Confira os dados informados e a vaga de destino.'
+      '02000':'A vaga não existe mais. Atualize o mapa.',
+      '22023':'Confira o tipo, as medidas, o reboque e os limites cadastrados da vaga.'
     };
     return {ok:false,message:messages[error?.code??'']??'Alteração não confirmada. Atualize o mapa e tente novamente.'};
   }

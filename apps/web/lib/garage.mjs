@@ -8,14 +8,14 @@ export const stages = {
 export const dimensions = {
   length_m:'Comprimento (m)', beam_m:'Boca (m)', height_m:'Altura (m)', displacement_kg:'Peso (kg)'
 };
-export const kinds = {jet:'Jet ski',boat:'Embarcação',catamaran:'Catamarã',other:'Outro'};
+export const kinds = {jet:'Jet ski',boat:'Lanchas e barcos',catamaran:'Catamarã',other:'Outros tipos reconhecidos'};
 export function vesselKind(value) {
-  const type = fold(value).replace(/[\s-]/g,'');
-  if (!type) return null;
-  if (['jetski','motoaquatica','pwc'].includes(type)) return 'jet';
-  if (['catamara','catamaran'].includes(type)) return 'catamaran';
-  if (['lancha','veleiro','barco','bote','iate','escuna'].includes(type)) return 'boat';
-  return 'other';
+  const type = fold(value).replace(/[^a-z0-9]+/g,' ').trim();
+  if (/^(jet ?ski|moto ?aquatica|pwc|personal water ?craft)$/.test(type)) return 'jet';
+  if (/\b(catamara|catamaran)\b/.test(type)) return 'catamaran';
+  if (/\b(lancha|barco|bote|iate|yacht|escuna|veleiro|sailboat|speedboat|boat)\b/.test(type)) return 'boat';
+  if (/\b(caiaque|kayak|canoe|canoa|pedalinho|banana)\b/.test(type)) return 'other';
+  return null;
 }
 
 // Advisory preview only. Every assignment is independently checked under lock by PostgreSQL.
@@ -30,8 +30,9 @@ export function mismatch(slot, vessel) {
   }
   for (const [key, label] of Object.entries(dimensions)) {
     if (rules[key] == null) continue;
-    const size = Number(String(vessel[key] ?? '').replace(',','.'));
-    if (!Number.isFinite(size) || size <= 0) return `${label}: medida não informada.`;
+    const value = String(vessel[key] ?? '').trim().replace(',','.');
+    const size = Number(value);
+    if (!/^\d+(\.\d+)?$/.test(value) || size <= 0 || size >= 1e8) return `${label}: medida não informada.`;
     if (size > rules[key]) return `${label}: limite de ${rules[key]} excedido.`;
   }
   return null;

@@ -20,14 +20,14 @@ begin
       where proguard_private.nautical_can_vessel(v.department_id,v.department_ids)
     ), schedule as (
       select v.id vessel_id, v.name, v.code, e.time, e.label,
-        e.label='Retorno previsto' and e.time<now() as late
+        e.planned, e.label='Retorno previsto' and e.time<now() and c.stage in ('navigating','ascent') as late
       from visible v join proguard_private.nautical_cycles c on c.vessel_id=v.id
       cross join lateral (values
-        (coalesce(c.actual_departure,c.planned_departure),
+        (coalesce(c.actual_departure,c.planned_departure), c.planned_departure,
           case when c.actual_departure is not null then 'Saída realizada' else 'Saída prevista' end),
-        (coalesce(c.actual_return,c.completed_at,c.planned_return),
+        (coalesce(c.actual_return,c.completed_at,c.planned_return), c.planned_return,
           case when c.actual_return is not null or c.completed_at is not null then 'Retorno realizado' else 'Retorno previsto' end)
-      ) e(time,label)
+      ) e(time,planned,label)
       where (e.time>=day_start and e.time<day_start+interval '24 hours')
         or (e.label='Retorno previsto' and e.time<day_start and c.stage in ('navigating','ascent'))
     )
@@ -114,7 +114,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['nautical_slips','nautical_berth_blocks','nautical_vessels','nautical_cycles',
-    'nautical_files','nautical_photos','nautical_finance_links'] loop
+    'nautical_files','nautical_photos','nautical_finance_links','garage_care_jobs','garage_inspections'] loop
     execute format('create trigger garage_changed after insert or update or delete on proguard_private.%I
       for each statement execute function proguard_private.garage_invalidate()',t);
   end loop;

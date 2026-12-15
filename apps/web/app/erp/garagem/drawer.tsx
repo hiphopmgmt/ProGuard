@@ -20,7 +20,7 @@ const next:Record<string,[string,string]>={
 const eventLabels:Record<string,string>={
   register:'Cadastro', request:'Descida solicitada', edit:'Atualização da ficha', engine_turn:'Giro do motor',
   photo_updated:'Foto atualizada', file_stored:'Anexo registrado', link_finance:'Vínculo financeiro',
-  garage_move:'Mudança de vaga', slip_assign:'Atribuição de vaga'
+  garage_move:'Mudança de vaga', garage_unassign:'Vaga liberada', slip_assign:'Atribuição de vaga'
 };
 const time=(s:string|null)=>s?new Date(s).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Fortaleza'}):'—';
 
@@ -87,6 +87,8 @@ export function GarageDrawer({data,slots,onClose}:Props){
   useEffect(()=>{
     let active=true;
     if(!vesselId)return;
+    setAction('');
+    key.current=null;
     setDetail(undefined);
     garageDetail(vesselId).then(d=>{if(active)setDetail(d);}).catch(()=>{if(active)setDetail(null);});
     return ()=>{active=false;};
@@ -147,28 +149,35 @@ export function GarageDrawer({data,slots,onClose}:Props){
             {s.warning&&<ul>{alerts(s).map(({label,icon:Icon})=><li key={label}><Icon size={15}/>{label}</li>)}</ul>}
             <fieldset disabled={busy}>
               <div className="gd-buttons">
-                {transition?<button className="gd-main" onClick={()=>setAction(transition[0])}>{transition[1]} <ArrowRight size={15}/></button>:
-                  <a className="gd-main" href={`/erp/embarcacoes?descida=${vesselId}`}>Solicitar descida</a>}
+                <button className="gd-main" onClick={()=>setAction(transition?.[0]??'request')}>{transition?.[1]??'Solicitar descida'} <ArrowRight size={15}/></button>
                 <button onClick={()=>setAction('engine_turn')}><RotateCw size={15}/>Giro motor</button>
                 <button onClick={()=>service('fuel')}><Fuel size={15}/>Abastecer</button>
-                <button onClick={()=>service('wash')}><Droplets size={15}/>Lavagem</button>
+                <button onClick={()=>service('washing')}><Droplets size={15}/>Lavagem</button>
                 <button onClick={()=>service('maintenance')}><Wrench size={15}/>Manutenção</button>
                 <button onClick={()=>service('work')}><ClipboardList size={15}/>Ordem de serviço</button>
                 {data.admin&&s.finance_pending>0&&<a href="/erp/financeiro">Ver financeiro</a>}
               </div>
-              {action&&<form className="gd-confirm" onSubmit={e=>{
+              {action&&<form key={action} className="gd-confirm" onSubmit={e=>{
                 e.preventDefault();
                 const form=new FormData(e.currentTarget);
                 form.set('vessel_id',vesselId);
                 form.set('version',String(s.version));
-                form.set('operation',action==='engine_turn'?action:'advance');
+                form.set('operation',['engine_turn','request'].includes(action)?action:'advance');
                 form.set('event',action);
                 void submit(id=>{form.set('key',id);return nauticalForm(form);});
               }}>
+                {action==='request'?<>
+                  <label>Saída prevista · Fortaleza<input type="datetime-local" name="planned_departure"/></label>
+                  <label>Retorno previsto · Fortaleza<input type="datetime-local" name="planned_return"/></label>
+                  <label>Ocupação<input type="number" name="occupancy" min={0} max={detail?.capacity??500}/></label>
+                  <label>Marinheiro / responsável<input name="responsible" maxLength={160}/></label>
+                  <label>Destino<input name="destination" maxLength={240}/></label>
+                </>:<>
                 <label>{action==='engine_turn'?'Registrar giro motor':transition?.[1]} · evidência
                   <input required name="evidence" minLength={3} maxLength={500}/>
                 </label>
                 <label className="gd-check"><input type="checkbox" name="confirmed" required value="yes"/>Confirmo que o evento ocorreu.</label>
+                </>}
                 <div className="gd-buttons"><button className="gd-main">Confirmar</button>
                   <button type="button" onClick={()=>setAction('')}>Cancelar</button></div>
               </form>}
