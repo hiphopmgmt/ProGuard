@@ -1229,28 +1229,5 @@ export const technicalFields:TechnicalField[]=[
 ];
 export const technicalSections=[...new Set(technicalFields.map(f=>f.section))];
 
-// Placement class for garagem. Keep identical to proguard_private.garage_class.
-// Jet is an exact folded label. "Sem jet ski" stays unknown, not jet. Null is never boat or other.
-const GARAGE_FOLD_FROM='áàâãäåéèêëíìîïóòôõöúùûüýÿçñ';
-const GARAGE_FOLD_TO='aaaaaaeeeeiiiiooooouuuuyycn';
-const GARAGE_JET=new Set(['jet ski','jetski','moto aquatica','motoaquatica','pwc','personal watercraft','personal water craft']);
-const GARAGE_CAT=/(^| )(catamara|catamaran)( |$)/;
-const GARAGE_BOAT=/(^| )(lancha|barco|bote|iate|yacht|escuna|veleiro|sailboat|speedboat|boat)( |$)/;
-const GARAGE_OTHER=/(^| )(caiaque|kayak|canoe|canoa|pedalinho|banana)( |$)/;
-export type GarageClass='jet'|'boat'|'catamaran'|'other';
-export function garageFold(value:unknown){
- let text=String(value??'').toLowerCase();
- let folded='';
- for(const char of text){const at=GARAGE_FOLD_FROM.indexOf(char);folded+=at>=0?GARAGE_FOLD_TO[at]:char;}
- return folded.replace(/[^a-z0-9]+/g,' ').trim();
-}
-export function vesselClass(type:unknown):GarageClass|null{
- const text=garageFold(type);
- if(!text)return null;
- if(GARAGE_JET.has(text))return 'jet';
- if(GARAGE_CAT.test(text))return 'catamaran';
- if(GARAGE_BOAT.test(text))return 'boat';
- if(GARAGE_OTHER.test(text))return 'other';
- return null;
-}
-export const GARAGE_JET_ONLY='Incompatible berth: blocks A and B accept only a positively identified jet ski';
+export {vesselKind as vesselClass} from './garage.mjs';
+export const GARAGE_JET_ONLY='Os blocos A e B aceitam somente jet skis (motos aquáticas).';

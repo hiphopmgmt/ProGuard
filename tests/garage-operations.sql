@@ -45,6 +45,37 @@ begin
   perform public.garage_move(boat,'C996',1,gen_random_uuid());
   perform public.garage_move(jet,'A995',1,k);
   perform public.garage_move(jet,'A995',1,k);
+  begin
+    perform public.garage_move(jet,'B995',1,gen_random_uuid());
+    raise exception 'Stale version accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.garage_move(jet,'C996',2,gen_random_uuid());
+    raise exception 'Accepted occupied berth';
+  exception when unique_violation then null;
+  end;
+  begin
+    perform public.nautical_action('edit', jsonb_build_object('vessel_id',jet,'version',2,
+      'technical_profile',jsonb_build_object('vessel_type','Lancha')),gen_random_uuid(),'erp');
+    raise exception 'Incompatible type accepted via vessel sheet';
+  exception when invalid_parameter_value then
+    if sqlerrm not like 'Incompatible berth:%' then raise; end if;
+  end;
+  begin
+    perform public.nautical_action('edit', jsonb_build_object('vessel_id',boat,'version',2,
+      'technical_profile',jsonb_build_object('berth_block','B','storage_slot','B994')),gen_random_uuid(),'erp');
+    raise exception 'Boat placed via profile';
+  exception when invalid_parameter_value then
+    if sqlerrm not like 'Incompatible berth:%' then raise; end if;
+  end;
+  if exists(select 1 from jsonb_array_elements(public.garage_snapshot()->'slips') s where s->>'code'='B994') then
+    raise exception 'Failed placement left orphan space';
+  end if;
+  perform public.nautical_action('edit', jsonb_build_object('vessel_id',jet,'version',2,
+    'technical_profile',jsonb_build_object('berth_block','B','storage_slot','B994')),gen_random_uuid(),'erp');
+  if not exists(select 1 from jsonb_array_elements(public.garage_snapshot()->'slips') s
+    where s->>'code'='B994' and s->>'vessel_id'=jet::text) then raise exception 'Profile not synchronized'; end if;
   if rev is not distinct from (select revision from public.garage_revision) then
     raise exception 'Missing invalidation';
   end if;

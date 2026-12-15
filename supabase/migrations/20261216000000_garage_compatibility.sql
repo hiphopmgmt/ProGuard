@@ -241,6 +241,16 @@ begin
   return null;
  end if;
  if new_slot is not null and (slot_changed or cur.code is distinct from new_slot) then
+  -- Preserve the registration form's ability to create a space. Do this in
+  -- the same transaction so failed registrations never leave orphan spaces.
+  if new_block is not null and not exists (
+   select 1 from proguard_private.nautical_slips where code=new_slot
+  ) then
+   perform pg_advisory_xact_lock(hashtextextended('garage-slip:'||new_slot, 0));
+   if not exists (select 1 from proguard_private.nautical_slips where code=new_slot) then
+    perform proguard_private.nautical_slip_add(new_block,new_slot);
+   end if;
+  end if;
   perform proguard_private.garage_place(new.id, new_slot, new_block, false);
   return null;
  end if;
