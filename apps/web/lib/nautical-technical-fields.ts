@@ -1233,7 +1233,7 @@ export const technicalSections=[...new Set(technicalFields.map(f=>f.section))];
 // Jet is an exact folded label. "Sem jet ski" stays unknown, not jet. Null is never boat or other.
 const GARAGE_FOLD_FROM='áàâãäåéèêëíìîïóòôõöúùûüýÿçñ';
 const GARAGE_FOLD_TO='aaaaaaeeeeiiiiooooouuuuyycn';
-const GARAGE_JET=new Set(['jet ski','jetski','moto aquatica','pwc','personal watercraft','personal water craft']);
+const GARAGE_JET=new Set(['jet ski','jetski','moto aquatica','motoaquatica','pwc','personal watercraft','personal water craft']);
 const GARAGE_CAT=/(^| )(catamara|catamaran)( |$)/;
 const GARAGE_BOAT=/(^| )(lancha|barco|bote|iate|yacht|escuna|veleiro|sailboat|speedboat|boat)( |$)/;
 const GARAGE_OTHER=/(^| )(caiaque|kayak|canoe|canoa|pedalinho|banana)( |$)/;

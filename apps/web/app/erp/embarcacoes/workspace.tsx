@@ -67,7 +67,7 @@ function CreateVessel({data,admin,busy,notice,initialDepartment,startMode,blocks
  const pendingSave=useRef(false);
  const [notes,setNotes]=useState(''),[fuelLiters,setFuelLiters]=useState(''),[trailer,setTrailer]=useState('unknown');
  const setTech=(key:string,value:string)=>setDraft(current=>({...current,[key]:value}));
- const decimal=(value:string)=>value.replace(',','.').replace(/[^\d.]/g,'').replace(/(\..*)\./g,'$1').slice(0,12);
+ const decimal=(value:string)=>value.replace(/,/g,'.').replace(/[^\d.]/g,'').replace(/(\..*)\./g,'$1').slice(0,12);
  useEffect(()=>{
   try{
    const saved=JSON.parse(localStorage.getItem(DRAFT_KEY)||'null') as Record<string,unknown>|null;

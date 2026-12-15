@@ -7,7 +7,7 @@ const uuid=(s:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
 const val=(f:FormData,k:string)=>String(f.get(k)??'').trim();
 const optional=(f:FormData,k:string)=>val(f,k)||null;
 function timestamp(f:FormData,k:string){const v=val(f,k);if(!v)return null;if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v))throw Error('Horário inválido');const d=new Date(v+':00-03:00');if(!Number.isFinite(d.valueOf())||new Date(d.valueOf()-10800000).toISOString().slice(0,16)!==v)throw Error('Horário inválido');return d.toISOString();}
-function number(f:FormData,k:string){const v=val(f,k);if(!v)return null;if(!/^\d+(?:\.\d{1,2})?$/.test(v)||!Number.isFinite(Number(v)))throw Error('Número inválido');return Number(v);}
+function number(f:FormData,k:string){const v=val(f,k).replace(/,/g,'.');if(!v)return null;if(!/^\d+(?:\.\d{1,2})?$/.test(v)||!Number.isFinite(Number(v)))throw Error('Número inválido');return Number(v);}
 const version=(f:FormData)=>{const n=Number(val(f,'version'));if(!Number.isSafeInteger(n)||n<1)throw Error('Versão inválida');return n;};
 const exactBerth=(error?:{message?:string}|null)=>{const message=error?.message??'';return /Incompatible berth|Occupied berth|Unknown berth|Unknown block|Berth block mismatch|Version conflict|Reference conflict|Invalid rules|Invalid berth|Invalid version|Invalid request|Access denied/.test(message)?message:'';};
 export type NauticalResult={ok:boolean;message:string;id?:string;version?:number};
@@ -34,7 +34,7 @@ export async function nauticalForm(f:FormData):Promise<NauticalResult>{
     if(f.has('owner_id'))data.owner_id=val(f,'owner_id');
     for(const k of ['capacity','fuel_liters','fuel_percent','engine_interval_days','fuel_warning_percent'])if(f.has(k))data[k]=number(f,k);
     if(f.has('trailer'))data.trailer=val(f,'trailer');if(f.has('notes'))data.notes=val(f,'notes');
-    profile={};for(const field of technicalFields){const k='tech:'+field.key;if(f.has(k))profile[field.key]=val(f,k)||null;}
+    profile={};for(const field of technicalFields){const k='tech:'+field.key;if(f.has(k)){const raw=field.kind==='decimal'?val(f,k).replace(/,/g,'.'):val(f,k);profile[field.key]=raw||null;}}
     const maxYear=new Date().getFullYear()+2;
     for(const field of technicalFields)if(field.kind==='year'&&profile[field.key]&&(!/^\d{4}$/.test(profile[field.key]!)||Number(profile[field.key])<1800||Number(profile[field.key])>maxYear))throw Error('Ano inválido. Use um ano entre 1800 e '+maxYear+'.');
     if(Object.keys(profile).length)data.technical_profile=profile;

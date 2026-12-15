@@ -1,7 +1,8 @@
 -- Garage placement. Legacy occupants stay where they are; nothing here moves them.
 -- Class (proguard_private.garage_class), after folding case and accents:
---   jet        the whole folded label is exactly jet ski, jetski, moto aquatica, pwc,
+--   jet        the whole folded label is exactly jet ski, jetski, moto aquatica, motoaquatica, pwc,
 --              personal watercraft or personal water craft. "Sem jet ski" is unknown.
+--              A measurement may use a dot or a single comma as the decimal separator.
 --   catamaran  catamara / catamaran
 --   boat       lancha, barco, bote, iate, yacht, escuna, veleiro, sailboat, speedboat, boat
 --   other      caiaque, kayak, canoe, canoa, pedalinho, banana (banana boat is boat)
@@ -21,7 +22,7 @@ create function proguard_private.garage_class(p_type text) returns text
 language sql immutable set search_path='' as $$
  select case
   when s='' then null
-  when s in ('jet ski','jetski','moto aquatica','pwc','personal watercraft','personal water craft') then 'jet'
+  when s in ('jet ski','jetski','moto aquatica','motoaquatica','pwc','personal watercraft','personal water craft') then 'jet'
   when s ~ '(^| )(catamara|catamaran)( |$)' then 'catamaran'
   when s ~ '(^| )(lancha|barco|bote|iate|yacht|escuna|veleiro|sailboat|speedboat|boat)( |$)' then 'boat'
   when s ~ '(^| )(caiaque|kayak|canoe|canoa|pedalinho|banana)( |$)' then 'other'
@@ -35,7 +36,9 @@ declare raw text; n numeric;
 begin
  if p_profile is null or jsonb_typeof(p_profile)<>'object' or not (p_profile ? p_key) then return null; end if;
  if jsonb_typeof(p_profile->p_key)='number' then n:=(p_profile->>p_key)::numeric;
- elsif jsonb_typeof(p_profile->p_key)='string' and btrim(p_profile->>p_key) ~ '^[0-9]+(\.[0-9]+)?$' then n:=btrim(p_profile->>p_key)::numeric;
+ elsif jsonb_typeof(p_profile->p_key)='string' then
+  raw:=replace(btrim(p_profile->>p_key),',','.');
+  if raw ~ '^[0-9]+(\.[0-9]+)?$' then n:=raw::numeric; else return null; end if;
  else return null; end if;
  if n is null or n<=0 or n>=100000000 then return null; end if;
  return n;
