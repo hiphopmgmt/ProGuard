@@ -1,4 +1,18 @@
 export const GARAGE_PLANS=['Avulso — R$ 600,00 por mês','Anual — R$ 420,00 por mês'];
+export const GARAGE_LEVELS=[
+ {code:'MPB',label:'MPB'},
+ {code:'A',label:'Bloco A'},
+ {code:'B',label:'Bloco B'},
+ {code:'C',label:'Bloco C'},
+ {code:'D',label:'Bloco D'},
+ {code:'E',label:'Bloco E'},
+ {code:'F',label:'Bloco F'},
+ {code:'LANCHA-ESTACAO',label:'Lancha Estação'},
+ {code:'LANCHAS-MPB',label:'Lanchas MPB'},
+ {code:'RESERVA-BONFIM',label:'Reserva Bonfim'},
+ {code:'JET-FORA',label:'Jet Fica Fora'},
+ {code:'BOX',label:'Box Armazenamento'}
+];
 export const FUEL_STOPS=[
  {value:0,mark:'E',label:'Sem combustível'},
  {value:25,mark:'1/4',label:'Reserva'},
@@ -23,8 +37,22 @@ export function validBerth(block,code){
  const b=String(block||'').trim().toUpperCase();
  const c=String(code||'').trim().toUpperCase();
  if(!b&&!c)return {ok:true,block:'',code:''};
- if(!/^[A-Z]$/.test(b)||!/^[A-Z][0-9]{1,3}$/.test(c)||c[0]!==b)return {ok:false,block:b,code:c};
+ if(/^[A-Z]$/.test(b)){
+  if(!/^[A-Z][0-9]{1,3}$/.test(c)||c[0]!==b)return {ok:false,block:b,code:c};
+  return {ok:true,block:b,code:c};
+ }
+ if(!/^[A-Z][A-Z0-9-]{0,24}$/.test(b)||!/^[A-Z0-9][A-Z0-9-]{0,16}$/.test(c))return {ok:false,block:b,code:c};
  return {ok:true,block:b,code:c};
+}
+export function slipPending(flags){
+ const items=[];
+ const finance=Number(flags&&flags.finance)||0;
+ const expired=Number(flags&&flags.expired)||0;
+ if(finance>0)items.push(finance+' financeira(s)');
+ if(flags&&flags.engine)items.push('Giro Motor');
+ if(expired>0)items.push(expired+' documento(s)');
+ if(flags&&flags.fuel)items.push('Abastecimento');
+ return items.length?items.join(' · '):'Nenhuma';
 }
 function digit(sum){const rest=sum%11;return rest<2?0:11-rest;}
 export function validDocument(value){

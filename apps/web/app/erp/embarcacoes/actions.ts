@@ -1,6 +1,6 @@
 'use server';
 import {technicalFields} from '../../../lib/nautical-technical-fields';
-import {berthIntent,inspectBytes,jetSki,validDocument} from '../../../lib/nautical-sheet.mjs';
+import {berthIntent,inspectBytes,jetSki,validBerth,validDocument} from '../../../lib/nautical-sheet.mjs';
 import {access} from '../../../lib/access';
 import {revalidatePath} from 'next/cache';
 const uuid=(s:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
@@ -124,10 +124,20 @@ export async function nauticalRequestFuel(input:{department_id:string;vessel_nam
 export async function nauticalAddBlock(code:string):Promise<{ok:boolean;message:string;code?:string}>{
  try{
   const {db,membership}=await access();if(!membership||!['admin','manager','operator'].includes(membership.role))return {ok:false,message:'Acesso restrito.'};
-  const letter=code.trim().toUpperCase();
-  if(!/^[A-Z]$/.test(letter))return {ok:false,message:'Use uma letra para o bloco.'};
-  const created=await db.rpc('nautical_berth_add_block',{p_code:letter});
-  if(created.error||typeof created.data!=='string')return {ok:false,message:created.error?.code==='42501'?'Sem acesso à garagem náutica.':'Não foi possível criar o bloco.'};
-  revalidatePath('/erp/garagem');return {ok:true,message:'Bloco '+created.data+' disponível na garagem.',code:created.data};
+  const name=code.trim().replace(/\s+/g,' ');
+  if(name.length<1||name.length>40)return {ok:false,message:'Dê um nome de até 40 caracteres para o bloco.'};
+  const created=await db.rpc('nautical_berth_add_block',{p_code:name});
+  if(created.error||typeof created.data!=='string')return {ok:false,message:created.error?.code==='42501'?'Sem acesso à garagem náutica.':created.error?.code==='22023'?'Use letras ou números no nome do bloco.':'Não foi possível criar o bloco.'};
+  revalidatePath('/erp/garagem');revalidatePath('/erp/embarcacoes');return {ok:true,message:'Bloco '+created.data+' disponível na garagem.',code:created.data};
  }catch(e){return {ok:false,message:e instanceof Error?e.message:'Não foi possível criar o bloco.'};}
+}
+export async function nauticalAddSlip(block:string,code:string):Promise<{ok:boolean;message:string;code?:string}>{
+ try{
+  const {db,membership}=await access();if(!membership||!['admin','manager','operator'].includes(membership.role))return {ok:false,message:'Acesso restrito.'};
+  const berth=validBerth(block,code);
+  if(!berth.ok||!berth.block||!berth.code)return {ok:false,message:/^[A-Z]$/.test(berth.block)?'A vaga do bloco '+berth.block+' começa com essa letra, como '+berth.block+'1.':'Informe o bloco e o código da vaga.'};
+  const created=await db.rpc('nautical_slip_add',{p_block:berth.block,p_code:berth.code});
+  if(created.error||typeof created.data!=='string')return {ok:false,message:created.error?.code==='23505'?'Essa vaga já existe.':created.error?.code==='42501'?'Sem acesso à garagem náutica.':'Não foi possível criar a vaga.'};
+  revalidatePath('/erp/garagem');revalidatePath('/erp/embarcacoes');return {ok:true,message:'Vaga '+created.data+' criada.',code:created.data};
+ }catch(e){return {ok:false,message:e instanceof Error?e.message:'Não foi possível criar a vaga.'};}
 }

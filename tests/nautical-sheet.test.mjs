@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
-import {GARAGE_PLANS,FUEL_STOPS,snapFuel,validBerth,berthIntent,validDocument,inspectBytes,jetSki,heatLevel,fuelPriority} from '../apps/web/lib/nautical-sheet.mjs';
+import {GARAGE_PLANS,GARAGE_LEVELS,FUEL_STOPS,snapFuel,validBerth,berthIntent,validDocument,inspectBytes,jetSki,heatLevel,fuelPriority,slipPending} from '../apps/web/lib/nautical-sheet.mjs';
 test('garage prices stay aligned with the field catalog',()=>{
  const ts=readFileSync(new URL('../apps/web/lib/nautical-technical-fields.ts',import.meta.url),'utf8');
  const sql=readFileSync(new URL('../supabase/migrations/20261215153000_nautical_berth_owner_and_garage.sql',import.meta.url),'utf8');
@@ -14,8 +14,14 @@ test('berth code follows the block letter',()=>{
  assert.equal(validBerth('',' ').ok,true);
  assert.equal(validBerth('b','B10').ok,true);
  assert.equal(validBerth('A','B10').ok,false);
- assert.equal(validBerth('AA','A1').ok,false);
+ assert.equal(validBerth('LANCHA-ESTACAO','LE1').ok,true);
+ assert.equal(validBerth('BOX','BOX-1').code,'BOX-1');
+ assert.equal(validBerth('A','A').ok,false);
  assert.equal(validBerth('C','C4').code,'C4');
+ assert.equal(slipPending({finance:1,engine:true}),'1 financeira(s) · Giro Motor');
+ assert.equal(slipPending({}),'Nenhuma');
+ const levels=readFileSync(new URL('../supabase/migrations/20261215193000_nautical_garage_levels.sql',import.meta.url),'utf8');
+ for(const level of GARAGE_LEVELS){assert.equal(levels.includes(level.label),true);assert.equal(levels.includes("'"+level.code+"'"),true);}
  assert.equal(berthIntent('','box 3'),null);
  assert.equal(berthIntent('B','B10').ok,true);
 });

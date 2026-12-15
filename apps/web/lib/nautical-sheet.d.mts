@@ -1,9 +1,11 @@
 export const GARAGE_PLANS:string[];
+export const GARAGE_LEVELS:{code:string;label:string}[];
 export const FUEL_STOPS:{value:number;mark:string;label:string}[];
 export function jetSki(type:string):boolean;
 export function snapFuel(value:number):number;
 export function fuelStop(value:number):{value:number;mark:string;label:string};
 export function validBerth(block:string,code:string):{ok:boolean;block:string;code:string};
+export function slipPending(flags:{finance?:number;expired?:number;engine?:boolean;fuel?:boolean}):string;
 export function berthIntent(block:string,code:string):{ok:boolean;block:string;code:string}|null;
 export function validDocument(value:string):boolean;
 export function inspectBytes(bytes:Uint8Array|ArrayBuffer):{ok:true;kind:'pdf'|'png'|'webp'|'jpeg'}|{ok:false;message:string};
