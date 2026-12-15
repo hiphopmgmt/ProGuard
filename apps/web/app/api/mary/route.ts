@@ -7,6 +7,7 @@ import {availabilityCommand,availabilityReply} from '../../../lib/mary-sales.mjs
 import {financialCommand,reportRange,financialReportReply} from '../../../lib/mary-finance.mjs';
 import {managementCommand,managementReply} from '../../../lib/mary-management-result.mjs';
 import {opsCommand,opsReply} from '../../../lib/ops-alerts.mjs';
+import {executeMaryErp} from '../../../lib/mary-erp.mjs';
 import {toolkitRecognizes,runMaryToolkit,planMaryOperationalCommand} from '../../../lib/mary-erp-toolkit';
 import {nauticalRecognizes,runMaryNautical} from '../../../lib/mary-nautica';
 import type {CoreDecision} from '../../../lib/mary-core.mjs';
@@ -87,6 +88,7 @@ export async function POST(request:Request){
    const result=await db.rpc('create_booking_hold',{...params,p_customer:customer,p_resource:resource,p_key:key});
    return result.error||!result.data?.code?response('Não foi possível obter a pré-reserva. Confira a agenda no ERP.',409):response('Pré-reserva '+result.data.code+' · '+result.data.status+'. Validade: '+result.data.hold_expires_at);
   }
+  const erp=await executeMaryErp(db,m.role,message);if(erp)return response(erp.reply,erp.status);
   // Only authorized typed tools are executable; natural language never selects sensitive operations.
   if(!message.includes('|')){
    try{
