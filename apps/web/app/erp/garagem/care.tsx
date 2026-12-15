@@ -86,8 +86,14 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
  }
  function confirmation(name:string,sig:string){
   const current=holds.current[name];
-  if(!current||current.sig!==sig)holds.current[name]={sig,key:crypto.randomUUID()};
-  return holds.current[name].key;
+  const next=!current||current.sig!==sig?{sig,key:crypto.randomUUID()}:current;
+  holds.current[name]=next;
+  return next.key;
+ }
+ function deny(){
+  if(!data){setError('Aguarde o carregamento dos cuidados.');return true;}
+  if(data.authorized===0){setError('Nenhuma das embarcações selecionadas está autorizada.');return true;}
+  return false;
  }
  function fresh(){holds.current={};setNotice('A próxima gravação será uma nova solicitação.');}
  async function run(task:()=>Promise<void>){
@@ -98,9 +104,11 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
  const blocked=!data||data.authorized===0;
  const counts=data&&data.authorized>0?careCounts(data.jobs):null;
  const schedulePeople=data?staffForVessels(data.staff,[...new Set(vessels.map(vessel=>vessel.department_id))]):[];
+ const assigneeId=schedulePeople.some(person=>person.id===assignee)?assignee:'';
  const visible=(data?.jobs||[]).filter(job=>job.kind===kind&&openStatus(job.status));
  const checked=visible.filter(job=>picked.includes(job.id));
  const assignPeople=data?staffForVessels(data.staff,[...new Set((checked.length?checked:visible).map(job=>job.department_id))]):[];
+ const ownerId=assignPeople.some(person=>person.id===owner)?owner:'';
  const done=(data?.jobs||[]).filter(job=>job.kind===kind&&!openStatus(job.status)).slice(0,6);
  const otherOpen=(data?.jobs||[]).filter(job=>job.kind!==kind&&openStatus(job.status)).length;
  const preview=validateVessels(vessels);
@@ -108,11 +116,12 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
  async function schedule(){
   await run(async()=>{
    if(!preview.ok){setError(preview.message);return;}
-   if(blocked){setError('Nenhuma das embarcações selecionadas está autorizada.');return;}
+   if(deny())return;
    if(!whenValue){setError('Informe data e hora.');return;}
+   if(title.trim()&&title.trim().length<2){setError('O título precisa de pelo menos 2 caracteres.');return;}
    if(kind==='work'&&note.trim().length<2){setError('Descreva o serviço com pelo menos 2 caracteres.');return;}
-   const sig=JSON.stringify({kind,ids:vessels.map(vessel=>vessel.id),whenValue,dueValue,note,title,priority,assignee,category});
-   const result=await garageCareSchedule({key:confirmation('schedule',sig),kind,vessels,scheduled_for:whenValue,due_at:dueValue,assignee_id:assignee,note,priority,title,category:kind==='inspection'?category:''});
+   const sig=JSON.stringify({kind,ids:vessels.map(vessel=>vessel.id),whenValue,dueValue,note,title,priority,assignee:assigneeId,category});
+   const result=await garageCareSchedule({key:confirmation('schedule',sig),kind,vessels,scheduled_for:whenValue,due_at:dueValue,assignee_id:assigneeId,note,priority,title,category:kind==='inspection'?category:''});
    if(!result.ok){setError(result.message);return;}
    const success=kind==='fuel'?'Pedido de abastecimento registrado. O nível do tanque não foi alterado.':kind==='work'?'Ordem de serviço aberta para cada embarcação.':kind==='maintenance'?'Pedido de manutenção registrado. Nenhuma ordem do ERP foi aberta.':kind==='engine'?'Giro agendado. O motor não foi acionado.':'Agendamento registrado.';
    setNotice(result.replayed?'Esta confirmação já estava registrada.':success);
@@ -121,7 +130,7 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
  }
  async function apply(){
   await run(async()=>{
-   if(!data||blocked){setError('Nenhuma das embarcações selecionadas está autorizada.');return;}
+   if(deny()||!data)return;
    if(!checked.length){setError('Marque ao menos um item.');return;}
    const evidence=actionNote.trim();
    if(needsEngine&&(!confirmed||evidence.length<3||evidence.length>500)){setError('Confirme o giro e descreva a evidência, de 3 a 500 caracteres.');return;}
@@ -142,10 +151,10 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
  }
  async function assign(){
   await run(async()=>{
-   if(blocked){setError('Nenhuma das embarcações selecionadas está autorizada.');return;}
-   if(!checked.length||!owner){setError('Marque os itens e escolha um responsável elegível.');return;}
-   const sig=JSON.stringify({owner,jobs:checked.map(job=>[job.id,job.version])});
-   const result=await garageCareAssign({key:confirmation('assign',sig),assignee_id:owner,jobs:checked.map(job=>({id:job.id,version:job.version}))});
+   if(deny())return;
+   if(!checked.length||!ownerId){setError('Marque os itens e escolha um responsável elegível.');return;}
+   const sig=JSON.stringify({owner:ownerId,jobs:checked.map(job=>[job.id,job.version])});
+   const result=await garageCareAssign({key:confirmation('assign',sig),assignee_id:ownerId,jobs:checked.map(job=>({id:job.id,version:job.version}))});
    if(!result.ok){setError(result.message);return;}
    setNotice(result.replayed?'Esta confirmação já estava registrada.':'Responsável atribuído.');
    onChangeRef.current();await reload();
@@ -154,7 +163,7 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
  async function savePhoto(file:File|null){
   await run(async()=>{
    if(vessels.length!==1){setError('Registre a foto em uma embarcação por vez.');return;}
-   if(blocked){setError('Nenhuma das embarcações selecionadas está autorizada.');return;}
+   if(deny())return;
    if(!file){setError('Escolha uma foto JPEG ou PNG.');return;}
    const prepared=await asPhoto(file);
    if('error' in prepared){setError(prepared.error);return;}
@@ -183,11 +192,11 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
  }
  if(!vessels.length)return <section className="pg-care"><h2>Cuidados</h2><p>Selecione uma embarcação.</p></section>;
  return <section className="pg-care" aria-busy={busy||loading}>
-  <div className="pg-care-head"><div><h2>Cuidados</h2><p className="pg-care-muted">{selectionLabel(vessels)} · {vessels.length===1?'1 embarcação':vessels.length+' embarcações'}</p></div><button type="button" onClick={()=>void reload()} disabled={busy||loading}>Atualizar</button></div>
+  <div className="pg-care-head"><div><h2>Cuidados</h2><p className="pg-care-muted">{selectionLabel(vessels)} · {vessels.length===1?'1 embarcação':vessels.length+' embarcações'}</p></div><button type="button" onClick={()=>void run(()=>reload())} disabled={busy||loading}>Atualizar</button></div>
   {loading&&!data&&<p className="pg-care-muted">Carregando cuidados…</p>}
   {counts&&<div className="pg-care-counts" aria-label="Resumo dos itens abertos"><div><span>Pendentes</span><strong>{counts.pending}</strong></div><div><span>Manutenção</span><strong>{counts.maintenance}</strong></div><div><span>Atrasados</span><strong>{counts.overdue}</strong></div></div>}
   {data&&data.authorized<data.requested&&data.authorized>0&&<p className="pg-care-warn" role="status">{data.authorized} de {data.requested} embarcações autorizadas. As demais ficaram de fora.</p>}
-  {data?.jobs_truncated&&data.authorized>0&&<p className="pg-care-warn" role="status">A lista de itens abertos está parcial.</p>}
+  {data&&data.jobs_truncated&&data.authorized>0&&<p className="pg-care-warn" role="status">A lista de itens abertos está parcial.</p>}
   {error&&<p className="pg-care-error" role="alert">{error}</p>}
   {notice&&<p className="pg-care-note" role="status">{notice} <button type="button" onClick={fresh}>Nova confirmação</button></p>}
   <div className="pg-care-kinds" role="radiogroup" aria-label="Tipo de lançamento">{GARAGE_CARE_KINDS.map(item=><button key={item} type="button" role="radio" aria-checked={kind===item} onClick={()=>{setKind(item);setPicked([]);}}>{KIND_LABELS[item]}</button>)}</div>
@@ -211,7 +220,7 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
    <label>Título<input aria-label="Título" value={title} maxLength={160} placeholder={KIND_LABELS[kind]} onChange={event=>setTitle(event.target.value)}/></label>
    <label>Nota<textarea aria-label="Nota" maxLength={1000} value={note} onChange={event=>setNote(event.target.value)}/></label>
    {(kind==='work'||kind==='maintenance')&&<label>Prioridade<select aria-label="Prioridade" value={priority} onChange={event=>setPriority(event.target.value)}><option value="low">Baixa</option><option value="normal">Normal</option><option value="high">Alta</option><option value="critical">Crítica</option></select></label>}
-   <label>Responsável<select aria-label="Responsável do agendamento" value={assignee} onChange={event=>setAssignee(event.target.value)}><option value="">Sem responsável</option>{schedulePeople.map(person=><option key={person.id} value={person.id}>{person.label} · {roles[person.role]||person.role}</option>)}</select></label>
+   <label>Responsável<select aria-label="Responsável do agendamento" value={assigneeId} onChange={event=>setAssignee(event.target.value)}><option value="">Sem responsável</option>{schedulePeople.map(person=><option key={person.id} value={person.id}>{person.label} · {roles[person.role]||person.role}</option>)}</select></label>
    {!schedulePeople.length&&<p className="pg-care-muted">Nenhum colaborador elegível para todos os departamentos selecionados. Um administrador pode receber a seleção inteira.</p>}
    <button className="pg-care-primary" type="submit" disabled={busy||!preview.ok||blocked}>Agendar</button>
   </form>
@@ -219,10 +228,20 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
   {!!visible.length&&<div className="pg-care-form"><label>Ação<select aria-label="Ação nos itens marcados" value={action} onChange={event=>setAction(event.target.value==='start'||event.target.value==='cancel'?event.target.value:'complete')}><option value="start">Iniciar</option><option value="complete">Concluir</option><option value="cancel">Cancelar</option></select></label>
    <label>Nota da ação<textarea aria-label="Nota da ação" maxLength={needsEngine?500:1000} value={actionNote} onChange={event=>setActionNote(event.target.value)}/></label>
    {needsEngine&&<label className="pg-care-check"><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>Confirmo o giro do motor com a evidência acima.</label>}
-   <label>Atribuir a<select aria-label="Responsável dos itens marcados" value={owner} onChange={event=>setOwner(event.target.value)}><option value="">Escolha</option>{assignPeople.map(person=><option key={person.id} value={person.id}>{person.label} · {roles[person.role]||person.role}</option>)}</select></label>
-   <div className="pg-care-row"><button type="button" onClick={()=>void apply()} disabled={busy}>Aplicar em {checked.length}</button><button type="button" onClick={()=>void assign()} disabled={busy||!owner}>Atribuir marcados</button></div></div>}
+   <label>Atribuir a<select aria-label="Responsável dos itens marcados" value={ownerId} onChange={event=>setOwner(event.target.value)}><option value="">Escolha</option>{assignPeople.map(person=><option key={person.id} value={person.id}>{person.label} · {roles[person.role]||person.role}</option>)}</select></label>
+   <div className="pg-care-row"><button type="button" onClick={()=>void apply()} disabled={busy}>Aplicar em {checked.length}</button><button type="button" onClick={()=>void assign()} disabled={busy||!ownerId}>Atribuir marcados</button></div></div>}
   {!!done.length&&<div><h3>Histórico</h3><ul className="pg-care-list">{done.map(job=><li key={job.id}>{job.vessel_name} · {STATUS_LABELS[job.status]} · {when(job.scheduled_for)}</li>)}</ul></div>}</div>}
-  {kind==='inspection'&&!!data?.inspections.length&&data.authorized>0&&<div className="pg-care-history"><h3>Fotos</h3>{data.inspections.map(item=>{const name=vessels.find(vessel=>vessel.id===item.vessel_id)?.name||data.vessels.find(vessel=>vessel.id===item.vessel_id)?.name||'Embarcação';const author=item.author_id===data.self?'Você':data.staff.find(person=>person.id===item.author_id)?.label||'Equipe';return <figure className="pg-care-job" key={item.id}><img className="pg-care-photo" src={'/api/garagem/inspection?id='+item.id} alt={'Inspeção de '+name+': '+CATEGORY_LABELS[item.category]}/><figcaption>{CATEGORY_LABELS[item.category]} · {name} · {when(item.recorded_at)} · {author}{item.observation?' · '+item.observation:''}</figcaption></figure>;})}</div>}
+  {kind==='inspection'&&data&&data.authorized>0&&data.inspections.length>0&&<div className="pg-care-history"><h3>Fotos</h3>{data.inspections.map(item=>{
+    const name=data.vessels.find(vessel=>vessel.id===item.vessel_id)?.name||'Embarcação';
+    const author=item.author_id===data.self?'Você':data.staff.find(person=>person.id===item.author_id)?.label||'Equipe';
+    const src='/api/garagem/inspection?id='+item.id;
+    return <figure className="pg-care-job" key={item.id}>
+      <a href={src} target="_blank" rel="noopener" aria-label={'Ampliar foto de '+name}>
+        <img className="pg-care-photo" loading="lazy" src={src} alt={'Inspeção de '+name+': '+CATEGORY_LABELS[item.category]}/>
+      </a>
+      <figcaption>{CATEGORY_LABELS[item.category]} · {name} · {when(item.recorded_at)} · {author}{item.observation?' · '+item.observation:''}</figcaption>
+    </figure>;
+  })}</div>}
   <div className="pg-care-row"><button type="button" onClick={()=>void exportList()} disabled={busy}>Exportar lista</button></div>
   {checklist&&<pre aria-label="Lista autorizada">{checklist}</pre>}
  </section>;

@@ -668,7 +668,7 @@ export function arrangeSlots(slots, pair, compact=false) {
     ordered = [...(groups.has('A') ? ['A'] : []), ...(groups.has('B') ? ['B'] : []), ...rest];
   }
   const columns = [];
-  const aisleGap = pair ? 4.35 : 3.7;
+  const aisleGap = pair ? (compact ? 5.9 : 4.35) : 3.7;
   if (pair) {
     const left = groups.get('A') || [];
     const right = groups.get('B') || [];
@@ -1099,10 +1099,12 @@ export function composeScene(slots, pair, width, height, options = {}) {
       const zA = slot.cz - column.pitch / 2;
       const zB = slot.cz + column.pitch / 2;
       const corners = [[xMin, 0.05, zA], [xMax, 0.05, zA], [xMax, 0.05, zB], [xMin, 0.05, zB]].map(mapPoint);
-      const labelWorld = [column.xOuter + column.facing*0.16, 0.2, slot.cz - column.pitch*0.31];
+      const inAisle = pair && viewW<560;
+      const labelWorld = inAisle ? [column.xAisle + column.facing*.1,0.2,slot.cz]
+        : [column.xOuter + column.facing*0.16, 0.2, slot.cz - column.pitch*0.36];
       const label = mapPoint(labelWorld);
       const center = mapPoint([(xMin + xMax) / 2, 0.2, slot.cz]);
-      const anchor = label.x >= center.x ? 'end' : 'start';
+      const anchor = (label.x >= center.x) !== inAisle ? 'end' : 'start';
       const bayPx = Math.hypot(corners[0].x - corners[3].x, corners[0].y - corners[3].y);
       codes.push(slot.code);
       bays.push({

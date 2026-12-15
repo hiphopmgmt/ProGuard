@@ -35,7 +35,6 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
   const suppressRef = useRef(false);
   const aimed = useRef<string | null>(null);
   const hoverRef = useRef<string | null>(null);
-  const focusRef = useRef<string | null>(null);
   const previewRef = useRef(onPreview);
   const openRef = useRef(onOpen);
   previewRef.current = onPreview;
@@ -220,20 +219,21 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
                 }}
                 onFocus={(event) => {
                   if(document.querySelector('dialog.gd[open]'))return;
-                  focusRef.current = bay.code;
-                  if(event.currentTarget.matches(':focus-visible')){
+                  const bounds=event.currentTarget.getBoundingClientRect();
+                  const view=viewRef.current!.getBoundingClientRect();
+                  if(event.currentTarget.matches(':focus-visible') && (bounds.right<view.left || bounds.left>view.right ||
+                    bounds.bottom<view.top || bounds.top>view.bottom)){
                     setMoving(!reduced);
                     setPan(panToCenter(bay.center.x,bay.center.y,size.w,size.h,scene.width,scene.height,scale));
                   }
                   previewRef.current(bay.code, event.currentTarget.getBoundingClientRect());
                 }}
                 onBlur={() => {
-                  if (focusRef.current === bay.code) focusRef.current = null;
                   showPreview(hoverRef.current);
                 }}
               >
                 <polygon className="gs-outline" points={bay.outline}/>
-                <BayChips bay={bay} slot={slot} heat={heat} zoom={scale}/>
+                <BayChips bay={bay} slot={slot} heat={heat} zoom={scale} compact={size.w<560}/>
               </g>;
             })}
           </svg>
@@ -254,16 +254,16 @@ const Geometry=memo(function Geometry({scene,uid}:{scene:Scene;uid:string}){
             </g>;
 });
 
-function BayChips({bay,slot,zoom,heat}:{bay:SceneBay;slot:Slot;zoom:number;heat:boolean}){
+function BayChips({bay,slot,zoom,heat,compact}:{bay:SceneBay;slot:Slot;zoom:number;heat:boolean;compact:boolean}){
   const state=slot.restricted?'Restrita':!slot.occupied?'Livre':stages[slot.stage??'']??'Guardada';
   const issue=alerts(slot)[0];
   const Icon=slot.restricted?LockKeyhole:!slot.occupied?Plus:issue?.icon??Anchor;
   const color=slot.restricted?'#566381':!slot.occupied?'#087661':issue?'#b95210':slot.stage==='navigating'?'#0069a7':'#1d4ed8';
   const caption=heat && slot.occupied ? `${slot.trips} saídas` : state;
-  const show=zoom>=1.35 && slot.occupied && !slot.restricted;
-  const logo=slot.manufacturer && zoom>=1 ? markFor(slot.manufacturer) : null;
+  const show=!compact && zoom>=1.35 && slot.occupied && !slot.restricted;
+  const logo=slot.manufacturer && zoom>=(compact?1.95:1) ? markFor(slot.manufacturer) : null;
   const width=28+slot.code.length*7+(show?caption.length*5.9+8:0)+(logo?37:0);
-  const unit=1/Math.max(.86,zoom);
+  const unit=(compact ? .76 : 1)/Math.max(1,zoom);
   return <g className="gs-chips" transform={`translate(${bay.label.x} ${bay.label.y}) scale(${unit}) translate(${bay.anchor==='end'?-width:0} -9)`} aria-hidden>
     <rect width={width} height={18} rx={6} fill="white" opacity=".96"/>
     <Icon x={5} y={3} width={12} height={12} stroke={color} strokeWidth={2.3}/>
