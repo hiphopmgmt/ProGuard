@@ -327,7 +327,7 @@ function sheenStrip(x0, x1, yOf, halfW) {
       cast: false,
     });
   }
-  return orient(faces, [ (x0 + x1) / 2, yOf(0.5) + 1, 0 ]).map((face) => ({...face, cast: false, mat: 'sheen'}));
+  return orient(faces, [ (x0 + x1) / 2, yOf(0.5) - 1, 0 ]).map((face) => ({...face, cast: false, mat: 'sheen'}));
 }
 
 function hullMesh({length, beam, stations, deckOf, keelOf, beamOf, matOf, cap}) {
@@ -339,8 +339,8 @@ function hullMesh({length, beam, stations, deckOf, keelOf, beamOf, matOf, cap}) 
     const b = Math.max(0.02, beamOf(t) * (beam / 2));
     const yd = deckOf(t);
     const yk = keelOf(t);
-    const yChine = yk + (yd - yk) * 0.46;
-    const yStripe = yChine + (yd - yChine) * 0.22;
+    const yChine = yk + (yd - yk) * 0.32;
+    const yStripe = yChine + (yd - yChine) * 0.58;
     rings.push([
       [x, yd + 0.012, 0],
       [x, yd, b * 0.58],
@@ -358,8 +358,9 @@ function hullMesh({length, beam, stations, deckOf, keelOf, beamOf, matOf, cap}) 
       [x, yd, -b * 0.58],
     ]);
   }
-  const inside = [0, (deckOf(0.5) + keelOf(0.5)) / 2, 0];
-  return orient(loft(rings, matOf, cap), inside);
+  // Ring winding defines the exterior. A single interior point would flip
+  // faces at the bow where the keel rises and the deck narrows.
+  return loft(rings,matOf,cap).map(face=>face.pts.length===4 ? {...face,pts:face.pts.reverse()} : face);
 }
 
 function windshield(x, z0, z1, y, height, lean) {
@@ -395,26 +396,32 @@ function buildJetski() {
   const length = 3.36;
   const faces = hullMesh({
     length,
-    beam: 1.18,
-    stations: 16,
-    deckOf: (t) => 0.48 + 0.045 * Math.sin(t * Math.PI) + smoothstep(0.7, 1, t) * 0.2,
-    keelOf: (t) => 0.18 + smoothstep(0.74, 1, t) * 0.26,
+    beam: 1.28,
+    stations: 20,
+    deckOf: (t) => 0.56 + 0.08 * Math.sin(t * Math.PI) + smoothstep(0.65, 1, t) * 0.13,
+    keelOf: (t) => 0.17 + smoothstep(0.74, 1, t) * 0.47,
     beamOf: (t) => {
-      const nose = smoothstep(0.66, 1, t);
-      const rise = smoothstep(0, 0.26, t);
+      const nose = Math.pow(t,5);
+      const rise = smoothstep(0, 0.37, t);
       const shoulder = 1 - smoothstep(0.5, 0.72, t) * 0.12;
-      return (0.44 + 0.56 * rise) * shoulder * (1 - 0.97 * nose);
+      return (0.7 + 0.3 * rise) * shoulder * (1 - 0.97 * nose);
     },
     matOf: (t, k) => {
       if (k === 0 || k === 13) return t > 0.62 ? 'hood' : t > 0.16 ? 'traction' : 'hull';
       if (k === 1 || k === 12) return t > 0.7 ? 'hood' : 'hull';
-      return 'hull';
+      return k===3 || k===10 ? 'stripe' : k>=4 && k<=9 ? 'rubber' : 'hull';
     },
     cap: ['hull', 'hood'],
   });
-  const deckY = (t) => 0.48 + 0.045 * Math.sin(t * Math.PI) + smoothstep(0.7, 1, t) * 0.2;
+  const deckY = (t) => 0.56 + 0.08 * Math.sin(t * Math.PI) + smoothstep(0.65, 1, t) * 0.13;
   const xOf = (t) => -length / 2 + length * t;
-  faces.push(...cushion(xOf(0.18), xOf(0.58), 0.62, 0, 0.2, 0.09, 'seat'));
+  faces.push(...cushion(xOf(0.1), xOf(0.61), 0.73, 0, 0.31, 0.17, 'seat'));
+  faces.push(...cushion(xOf(0.12), xOf(0.35), 0.88, 0, 0.3, 0.09, 'rubber'));
+  faces.push(...cushion(xOf(0.56), xOf(0.86), 0.72, 0, 0.32, 0.16, 'hood'));
+  for(const side of [-1,1]){
+    faces.push(...cylinder([-1.45,.59,side*.44],[.53,.64,side*.55],.035,'stripe',5));
+    faces.push(...cylinder([.53,.65,side*.55],[1.45,.69,side*.22],.025,'sheen',5));
+  }
   faces.push(...sheenStrip(xOf(0.62), xOf(0.94), (t) => deckY(0.62 + t * 0.32) , 0.07));
   faces.push(...cylinder([xOf(0.6), 0.56, 0], [xOf(0.6), 0.86, 0], 0.032, 'metalDark', 7));
   faces.push(...cylinder([xOf(0.66), 0.86, -0.26], [xOf(0.66), 0.86, 0.26], 0.026, 'metal', 7));
@@ -422,10 +429,7 @@ function buildJetski() {
   faces.push(...cylinder([xOf(0.66), 0.86, -0.26], [xOf(0.5), 0.78, -0.4], 0.03, 'rubber', 6));
   faces.push(...box(xOf(0.7), 0.78, 0, 0.24, 0.08, 0.16, 'console'));
   faces.push(...windshield(xOf(0.74), -0.22, 0.22, 0.7, 0.22, 0.08));
-  faces.push(...box(xOf(0.08), 0.4, 0.5, 0.55, 0.08, 0.14, 'hull', true));
-  faces.push(...box(xOf(0.08), 0.4, -0.5, 0.55, 0.08, 0.14, 'hull', true));
-  faces.push(...box(xOf(0.08), 0.34, 0, 0.16, 0.1, 0.12, 'rubber'));
-  faces.push(...cylinder([xOf(0.02), 0.22, 0], [xOf(-0.12), 0.2, 0], 0.07, 'rubber', 8));
+  faces.push(...box(xOf(0.055), 0.58, 0, 0.27, 0.035, 0.72, 'traction', true));
   faces.push(...box(0, 0.1, 0.24, 2.15, 0.07, 0.08, 'cradle'));
   faces.push(...box(0, 0.1, -0.24, 2.15, 0.07, 0.08, 'cradle'));
   faces.push(...box(-0.7, 0.08, 0.24, 0.08, 0.12, 0.1, 'cradle'));
@@ -437,41 +441,52 @@ function buildJetski() {
 
 function buildBoat() {
   const length = 6.9;
+  const deckAt = (t) => 0.94 + 0.04 * Math.sin(t * Math.PI) + t*t*0.14;
   const faces = hullMesh({
     length,
     beam: 2.46,
-    stations: 18,
-    deckOf: (t) => 0.9 + 0.07 * Math.sin(t * Math.PI) + smoothstep(0.58, 1, t) * 0.5,
-    keelOf: (t) => 0.14 + smoothstep(0.52, 1, t) * 0.58,
+    stations: 28,
+    deckOf: deckAt,
+    keelOf: (t) => 0.13 + t**5*0.89,
     beamOf: (t) => {
-      const nose = smoothstep(0.56, 1, t);
-      const hip = 0.9 + 0.1 * Math.sin(Math.min(1, t / 0.45) * Math.PI);
+      const nose = t**4.5;
+      const hip = 0.91 + 0.09 * Math.sin(t*Math.PI);
       return hip * (1 - 0.985 * nose);
     },
     matOf: (_t, k) => {
       if (k === 0 || k === 13) return 'deck';
       if (k === 1 || k === 12 || k === 2 || k === 11) return 'topside';
-      if (k === 3 || k === 10) return 'stripe';
-      if (k === 4 || k === 9) return 'hull';
-      return 'bottom';
+      if (k === 3 || k === 10) return 'hull';
+      if (k === 4 || k === 9) return 'stripe';
+      return 'topside';
     },
     cap: ['bottom', 'topside'],
   });
   const xOf = (t) => -length / 2 + length * t;
-  const deckAt = (t) => 0.9 + 0.07 * Math.sin(t * Math.PI) + smoothstep(0.58, 1, t) * 0.5;
-  faces.push(...cushion(xOf(0.68), xOf(0.9), deckAt(0.78) + 0.12, 0.46, 0.28, 0.1, 'upholstery'));
-  faces.push(...cushion(xOf(0.68), xOf(0.9), deckAt(0.78) + 0.12, -0.46, 0.28, 0.1, 'upholstery'));
+  faces.push(...box(xOf(.33),1.035,0,3.78,.06,1.84,'wood'));
+  for(let i=-5;i<=5;i++){
+    faces.push(...box(xOf(.052),1.012,i*.165,.65,.055,.151,'wood'));
+  }
+  for(const side of [-1,1]){
+    faces.push(...cushion(xOf(.12),xOf(.47),1.22,side*.81,.155,.22,'upholstery'));
+    faces.push(...cushion(xOf(.18),xOf(.46),1.13,side*.57,.26,.105,'upholstery'));
+    faces.push(...cushion(xOf(.675),xOf(.785),1.143,side*.305,.23,.085,'upholstery'));
+    faces.push(...box(xOf(.475),1.3,side*.43,.11,.47,.5,'upholstery'));
+    faces.push(...cylinder([xOf(.4),1.1,side*.96],[xOf(.61),1.48,side*.89],.038,'metalDark',6));
+    faces.push(...cylinder([xOf(.61),1.48,side*.89],[xOf(.66),1.07,side*.89],.035,'metal',6));
+    const glass=[[xOf(.4),1.1,side*.96],[xOf(.61),1.48,side*.89],[xOf(.66),1.07,side*.89]];
+    faces.push({pts:side===1?glass.reverse():glass,mat:'glass'});
+  }
   faces.push(...cushion(xOf(0.5), xOf(0.64), deckAt(0.57) + 0.16, 0.42, 0.22, 0.16, 'upholstery'));
   faces.push(...cushion(xOf(0.5), xOf(0.64), deckAt(0.57) + 0.16, -0.42, 0.22, 0.16, 'upholstery'));
-  faces.push(...cushion(xOf(0.18), xOf(0.34), deckAt(0.26) + 0.16, 0, 0.78, 0.12, 'upholstery'));
+  faces.push(...cushion(xOf(.13), xOf(.25),1.17,0,.85,.13,'upholstery'));
+  faces.push(...box(xOf(.115),1.3,0,.14,.43,1.7,'upholstery'));
   faces.push(...box(xOf(0.55), deckAt(0.55) + 0.22, 0, 0.38, 0.28, 0.46, 'console'));
   faces.push(...box(xOf(0.55) + 0.12, deckAt(0.55) + 0.38, 0, 0.04, 0.12, 0.28, 'screen'));
-  faces.push(...windshield(xOf(0.62), -0.92, 0.92, deckAt(0.62) + 0.05, 0.58, 0.28));
+  faces.push(...windshield(xOf(.66),-.89,.89,1.06,.5,.35));
+  faces.push(...cylinder([xOf(.61),1.48,-.89],[xOf(.61),1.48,.89],.04,'metalDark',6));
   faces.push(...cylinder([xOf(0.48), deckAt(0.55) + 0.34, 0.16], [xOf(0.36), deckAt(0.55) + 0.4, 0.16], 0.025, 'metalDark', 6));
   faces.push(...torus([xOf(0.34), deckAt(0.55) + 0.42, 0.16], 0.13, 0.018, [1, 0.15, 0], 'metalDark'));
-  faces.push(...box(xOf(0.04), 0.62, 0, 0.62, 0.08, 1.85, 'wood'));
-  faces.push(...cylinder([xOf(0.42), deckAt(0.45) + 0.16, 0.95], [xOf(0.86), deckAt(0.86) + 0.18, 0.42], 0.025, 'metal', 6));
-  faces.push(...cylinder([xOf(0.42), deckAt(0.45) + 0.16, -0.95], [xOf(0.86), deckAt(0.86) + 0.18, -0.42], 0.025, 'metal', 6));
   faces.push(...sheenStrip(xOf(0.72), xOf(0.96), (u) => deckAt(0.72 + u * 0.24), 0.08));
   faces.push(...box(-0.2, 0.1, 0.55, 3.4, 0.08, 0.1, 'cradle'));
   faces.push(...box(-0.2, 0.1, -0.55, 3.4, 0.08, 0.1, 'cradle'));
@@ -637,7 +652,7 @@ function columnSize(slots, pair) {
   return {depth: 5.05, pitch: 2.72};
 }
 
-export function arrangeSlots(slots, pair) {
+export function arrangeSlots(slots, pair, compact=false) {
   const clean = (Array.isArray(slots) ? slots : []).map(cleanSlot).filter(Boolean);
   const groups = new Map();
   for (const slot of clean) {
@@ -662,7 +677,8 @@ export function arrangeSlots(slots, pair) {
     // Two jet cradles fit side by side in a wide bay. Never synthesize a
     // second space in the final row or squeeze an existing boat into one.
     for (const [side, block, facing, size] of [[left,'A',1,leftSize],[right,'B',-1,rightSize]]) {
-      const lanes = side.length >= 6 && size.depth === 5.05 ? 2 : 1;
+      const lanes = !compact && side.length >= 6 && size.depth === 5.05 ? 2 : 1;
+      if(lanes===2) size.pitch=3.55;
       for (let lane=0;lane<lanes;lane++) {
         const row=side.filter((_,i)=>i%lanes===lane);
         if (!row.length) continue;
@@ -684,7 +700,7 @@ export function arrangeSlots(slots, pair) {
     for (const key of ordered) {
       const size = columnSize(groups.get(key), false);
       const spaces=groups.get(key);
-      const split=spaces.length>=4 ? Math.ceil(spaces.length/2) : spaces.length;
+      const split=spaces.length>=4 && !compact ? Math.ceil(spaces.length/2) : spaces.length;
       columns.push(placeColumn(spaces.slice(0,split), key, 1, -aisleGap/2-size.depth, -aisleGap/2, size));
       if (split<spaces.length) columns.push(placeColumn(spaces.slice(split), key, -1, aisleGap/2, aisleGap/2+size.depth, size));
     }
@@ -768,7 +784,7 @@ function palette(paint) {
     traction: '#1c2026',
     seat: '#24282e',
     upholstery: '#e7d3b1',
-    glass: '#c5dff0',
+    glass: '#40677d',
     screen: '#9fd0ea',
     metal: '#e1e7ee',
     metalDark: '#5c6772',
@@ -791,6 +807,7 @@ function palette(paint) {
 const LIGHT = norm([-0.4, 0.84, -0.34]);
 
 function shade(mat, normal, view, colors) {
+  if (mat==='wall') return {color:normal[1]>.5?'#ffffff':normal[2]>.5?'#c0cbd9':'#d1dce7',opacity:1};
   if (mat === 'sheen') return {color: '#ffffff', opacity: 0.55};
   if (mat === 'shadow') return {color: colors.shadow, opacity: 0.32};
   if (mat === 'line') return {color: colors.line, opacity: 1};
@@ -798,7 +815,7 @@ function shade(mat, normal, view, colors) {
   if (mat === 'floor' || mat === 'pad') return {color: colors[mat] || colors.pad, opacity: 1};
   const base = colors[mat] || colors.hull;
   const ndl = Math.max(0, dot(normal, LIGHT));
-  const wrap = Math.min(1, 0.28 + ndl * 0.92);
+  const wrap = Math.min(1, 0.49 + ndl * 0.51);
   const half = norm(add(LIGHT, view));
   const glossy = mat === 'glass' || mat === 'screen' || mat === 'hull' || mat === 'hood' || mat === 'topside' || mat === 'metal';
   const spec = Math.pow(Math.max(0, dot(normal, half)), glossy ? 36 : 18) * (glossy ? 0.42 : 0.08);
@@ -812,7 +829,7 @@ function scaleLight(hex, light) {
   const [r, g, b] = hexToRgb(hex);
   const f = light / 0.78;
   if (f >= 1) {
-    const t = Math.min(0.72, (f - 1) * 0.9);
+    const t = Math.min(0.72, (f - 1) * 0.32);
     return rgbToHex(r + (255 - r) * t, g + (255 - g) * t, b + (255 - b) * t);
   }
   return rgbToHex(r * f, g * f, b * f);
@@ -900,11 +917,11 @@ export function clampPan(x, y, viewW, viewH, stageW, stageH, zoom) {
   const z = clampZoom(zoom);
   const visW = stageW * z;
   const visH = stageH * z;
-  const maxX = Math.max(28, (viewW + visW) / 2 - 64);
-  const maxY = Math.max(28, (viewH + visH) / 2 - 64);
+  const maxX = Math.max(0, (visW-viewW)/2);
+  const maxY = Math.max(0, (visH-viewH)/2);
   return {
-    x: Math.max(-maxX, Math.min(maxX, x)),
-    y: Math.max(-maxY, Math.min(maxY, y)),
+    x: Math.max(-maxX, Math.min(maxX, x)) || 0,
+    y: Math.max(-maxY, Math.min(maxY, y)) || 0,
   };
 }
 
@@ -935,7 +952,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
   const viewW = Math.max(1, Number(width) || 1);
   const viewH = Math.max(1, Number(height) || 1);
   const heat = options.heat === true;
-  const plan = arrangeSlots(slots, pair);
+  const plan = arrangeSlots(slots, pair, viewW<560);
   const target = [
     (plan.world.x0 + plan.world.x1) / 2,
     0,
@@ -961,6 +978,10 @@ export function composeScene(slots, pair, width, height, options = {}) {
     const xMax = Math.max(column.xOuter, column.xAisle);
     ground.push(...wallRun((xMin + xMax) / 2, zStart - 0.28, xMax - xMin + 0.4, 0.22).map((face) => ({...face, paint: null})));
     const outer = column.facing > 0 ? xMin : xMax;
+    for (const x of [xMin,xMax]) ground.push(...box(x,.58,zStart-.21,.29,1.16,.45,'wall'));
+    if(column.outerWall!==false) {
+      for(let row=2;row<column.count;row+=2) ground.push(...box(outer,.56,zStart+row*column.pitch,.37,1.12,.34,'wall'));
+    }
     if (column.outerWall!==false) ground.push(...wallRun(outer + (column.facing > 0 ? -0.2 : 0.2), (zStart + zEnd) / 2, 0.22, zEnd - zStart + 0.5).map((face) => ({...face, paint: null})));
     for (let i = 0; i <= column.count; i++) {
       ground.push(...lineBox((xMin + xMax) / 2, zStart + i * column.pitch, xMax - xMin, 0.08).map((face) => ({...face, paint: null})));
@@ -1035,7 +1056,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
     }
   }
   const rawBay = baySamples ? bayRaw / baySamples : 0;
-  const minBay = plan.empty ? fit : Math.max(fit, rawBay > 0 ? 55 / rawBay : fit);
+  const minBay = plan.empty ? fit : Math.max(fit, rawBay > 0 ? Math.min((viewW - margin*2)/boundsW, 50 / rawBay) : fit);
   const scale = minBay;
   const contentW = boundsW * scale + margin * 2;
   const contentH = boundsH * scale + margin * 2;

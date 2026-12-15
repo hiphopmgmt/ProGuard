@@ -333,8 +333,9 @@ export function GarageMap({initial}: {initial: GarageData}) {
     opener.current = null;
     setDrawerSlots(null);
     requestAnimationFrame(() => {
-      if (back && document.contains(back)) back.focus();
+      if (back && document.contains(back)) back.focus({preventScroll:true});
       else shellRef.current?.focus();
+      setPreview(null);
     });
   }, []);
 
@@ -556,6 +557,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
       <div className="gm-canvas">
         <div className={'gm-stage' + (view === 'list' ? ' is-inert' : '')} ref={stageRef} inert={view === 'list'} aria-label={pair ? 'Planta pareada dos blocos A e B' : 'Planta de ' + levelLabel}>
           <GarageScene slots={placed} pair={pair} zoom={zoom} focusCode={focusCode} onOpen={openFromScene} onPreview={showPreview} selected={sceneSelected} highlighted={sceneMarks} heat={heat} resetKey={resetKey} />
+          {placed.length>0&&<span className="gm-hint">{levelLabel} · {pair?'Somente jet skis · ':''}Arraste para mover</span>}
         </div>
         {view === 'map' && heat ? <div className="gm-legend">
           <span>Calor de uso</span>

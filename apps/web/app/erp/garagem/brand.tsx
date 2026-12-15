@@ -20,7 +20,7 @@ const marks:Mark[]=[
 function foldBrand(value:string){
  return value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
 }
-function markFor(name:string){
+export function markFor(name:string){
  const pad=` ${foldBrand(name)} `;
  let best:Mark|null=null,bestLen=0;
  for(const mark of marks){

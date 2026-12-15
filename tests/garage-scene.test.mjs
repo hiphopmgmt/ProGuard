@@ -156,12 +156,23 @@ test('projection stays finite, frames every bay and keeps codes', () => {
   const centered = panToCenter(scene.width / 2, scene.height / 2, 1100, 680, scene.width, scene.height, 1);
   assert.equal(centered.x, 0);
   assert.equal(centered.y, 0);
-  const shifted = panToCenter(scene.width / 2 + 80, scene.height / 2, 1100, 680, scene.width, scene.height, 1);
+  const shifted = panToCenter(scene.width / 2 + 80, scene.height / 2, 1100, 680, scene.width, scene.height, 1.5);
   assert.ok(shifted.x < 0);
   const bounded = clampPan(5000, -5000, 800, 600, 900, 700, 1);
   assert.ok(Math.abs(bounded.x) < 2000 && Math.abs(bounded.y) < 2000);
   assert.equal(clampZoom(4), 2);
   assert.equal(clampZoom(0.1), 0.6);
+});
+
+test('a fitted floor stays centered and phone layouts keep both blocks in view',()=>{
+  assert.deepEqual(clampPan(-210,120,360,500,360,500,1),{x:0,y:0});
+  const slots=['A','B'].flatMap(block=>Array.from({length:8},(_,i)=>slot(block+(i+1),block)));
+  for (const width of [320,390,768,1200]) {
+    const layout=composeScene(slots,true,width,520);
+    assert.ok(layout.width<=width+.01);
+    assert.equal(new Set(layout.columns.flat()).size,slots.length);
+    for(const bay of layout.bays) assert.ok(bay.label.x>=0 && bay.label.x<=width);
+  }
 });
 
 test('scene sources stay local', () => {

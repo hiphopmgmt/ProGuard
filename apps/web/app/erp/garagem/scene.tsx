@@ -5,6 +5,7 @@ import {baySummary, clampPan, clampZoom, composeScene, panToCenter, type Scene, 
 import './scene.css';
 
 import {alerts, stages, type Slot} from './data';
+import {markFor} from './brand';
 import {Anchor, LockKeyhole, Plus} from 'lucide-react';
 
 type SceneProps = {
@@ -72,6 +73,10 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
     setPan({x: 0, y: 0});
     previewRef.current(null);
   }, [resetKey, reduced, slots[0]?.block]);
+
+  useEffect(()=>{
+    if(scene)setPan(old=>clampPan(old.x,old.y,size.w,size.h,scene.width,scene.height,scale));
+  },[scene,scale,size]);
 
   useEffect(() => {
     if (!focusCode) {
@@ -211,9 +216,10 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
                 }}
                 onPointerLeave={() => {
                   if (hoverRef.current === bay.code) hoverRef.current = null;
-                  showPreview(focusRef.current);
+                  showPreview(null);
                 }}
                 onFocus={(event) => {
+                  if(document.querySelector('dialog.gd[open]'))return;
                   focusRef.current = bay.code;
                   if(event.currentTarget.matches(':focus-visible')){
                     setMoving(!reduced);
@@ -244,7 +250,7 @@ const Geometry=memo(function Geometry({scene,uid}:{scene:Scene;uid:string}){
               <g filter={`url(#${uid}-shadow)`}>
                 {scene.shadows.map((path, index) => <path key={'s' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity}/>)}
               </g>
-              {scene.solids.map((path, index) => <path key={'v' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity}/>)}
+              {scene.solids.map((path, index) => <path key={'v' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity} stroke={path.fill} strokeWidth=".42" strokeOpacity={path.opacity}/>)}
             </g>;
 });
 
@@ -255,12 +261,17 @@ function BayChips({bay,slot,zoom,heat}:{bay:SceneBay;slot:Slot;zoom:number;heat:
   const color=slot.restricted?'#566381':!slot.occupied?'#087661':issue?'#b95210':slot.stage==='navigating'?'#0069a7':'#1d4ed8';
   const caption=heat && slot.occupied ? `${slot.trips} saídas` : state;
   const show=zoom>=1.35 && slot.occupied && !slot.restricted;
-  const width=28+slot.code.length*7+(show?caption.length*5.9+8:0);
+  const logo=slot.manufacturer && zoom>=1 ? markFor(slot.manufacturer) : null;
+  const width=28+slot.code.length*7+(show?caption.length*5.9+8:0)+(logo?37:0);
   const unit=1/Math.max(.86,zoom);
   return <g className="gs-chips" transform={`translate(${bay.label.x} ${bay.label.y}) scale(${unit}) translate(${bay.anchor==='end'?-width:0} -9)`} aria-hidden>
     <rect width={width} height={18} rx={6} fill="white" opacity=".96"/>
     <Icon x={5} y={3} width={12} height={12} stroke={color} strokeWidth={2.3}/>
     <text x={20} y={12.8} fill="#122c4e" fontSize={11} fontWeight={700}>{slot.code}</text>
     {show&&<text x={26+slot.code.length*7} y={12.5} fontSize={10} fill={color}>{caption}</text>}
+    {logo&&<>
+      {logo.plate&&<rect x={width-37} y={2} width={35} height={14} rx={3} fill="#183450"/>}
+      <image href={logo.src} x={width-35} y={3} width={31} height={12} preserveAspectRatio="xMidYMid meet"/>
+    </>}
   </g>;
 }
