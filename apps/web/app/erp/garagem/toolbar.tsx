@@ -32,12 +32,11 @@ export function GarageStats({items, active, onPick}: {items: {id: string; label:
 }
 
 export function GarageToolbar({
-  blocks, level, levelLabel, onLevel, query, onQuery, filters, stages, filter, onFilter, view, onView, heat, onHeat, selecting, onSelecting,
+  blocks, level, onLevel, query, onQuery, filters, stages, filter, onFilter, view, onView, heat, onHeat, selecting, onSelecting,
   onRefresh, refreshing, fullscreen, onFullscreen, canCreate, ask, preferredBlock, onAskConsumed, onCreated
 }: {
   blocks: LevelOption[];
   level: string;
-  levelLabel: string;
   onLevel: (level: string) => void;
   query: string;
   onQuery: (value: string) => void;
@@ -113,12 +112,12 @@ export function GarageToolbar({
     <label className="gm-search" htmlFor={searchId}>
       <Search size={16} aria-hidden />
       <span className="gm-sr">Buscar por nome, registro, proprietário, vaga, fabricante, modelo ou tipo</span>
-      <input id={searchId} type="search" placeholder={'Buscar em ' + levelLabel} value={query} onChange={event => onQuery(event.target.value)} />
+      <input id={searchId} type="search" placeholder="Buscar em todos os níveis" value={query} onChange={event => onQuery(event.target.value)} />
       {query ? <button type="button" className="gm-clear" aria-label="Limpar busca" onClick={() => onQuery('')}><X size={14} aria-hidden /></button> : null}
     </label>
-    <details className="gm-menu">
+    <details name="garage-menu" className="gm-menu">
       <summary aria-label={activeFilter ? 'Filtros, ' + activeFilter : 'Filtros'}><Filter size={15} aria-hidden /><span>Filtros{activeFilter ? ' · ' + activeFilter : ''}</span></summary>
-      <div className="gm-pop" role="group" aria-label="Filtros da planta">
+      <div className="gm-pop" onClick={e=>{if((e.target as Element).closest('button'))e.currentTarget.closest('details')!.open=false;}} role="group"  aria-label="Filtros da planta">
         <button type="button" aria-pressed={filter === ''} onClick={() => onFilter('total')}>Todas as vagas</button>
         {filters.map(item => <button key={item.id} type="button" aria-pressed={filter === item.id} onClick={() => onFilter(item.id)}>{item.label}</button>)}
         <p>Etapas</p>
@@ -133,10 +132,10 @@ export function GarageToolbar({
     <button type="button" className="gm-tool" aria-pressed={selecting} onClick={onSelecting}><CheckSquare size={15} aria-hidden /><span>Selecionar</span></button>
     <button type="button" className="gm-tool" onClick={onRefresh} disabled={refreshing}><RefreshCw size={15} aria-hidden /><span>{refreshing ? 'Atualizando' : 'Atualizar'}</span></button>
     <button type="button" className="gm-tool gm-fs-text" onClick={onFullscreen}><Maximize2 size={15} aria-hidden /><span>{fullscreen ? 'Sair da tela cheia' : 'Tela cheia'}</span></button>
-    {canCreate ? <details className="gm-menu" id="gm-create">
+    {canCreate ? <details name="garage-menu" className="gm-menu" id="gm-create">
       <summary><Plus size={15} aria-hidden /><span>Novo</span></summary>
       <div className="gm-pop">
-        <a href="/erp/embarcacoes"><Ship size={15} aria-hidden /> Nova embarcação</a>
+        <a href="/erp/embarcacoes?create=1"><Ship size={15} aria-hidden /> Nova embarcação</a>
         <button type="button" onClick={() => setPanel(panel === 'block' ? null : 'block')}>Novo bloco</button>
         <button type="button" onClick={() => { setPanel(panel === 'slip' ? null : 'slip'); setSlipBlock(blocks.some(item => item.code === preferredBlock) ? preferredBlock : blocks[0]?.code || 'A'); }}>Nova vaga</button>
         {panel === 'block' ? <form onSubmit={event => { event.preventDefault(); addBlock(); }}>

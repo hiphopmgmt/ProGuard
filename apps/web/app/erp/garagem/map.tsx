@@ -8,18 +8,18 @@ import {alerts, askMary, matches, stages, type GarageData, type Slot} from './da
 import {Brand} from './brand';
 import {GarageDrawer} from './drawer';
 import {GarageScene} from './scene';
-import {GarageSchedule, movementKind, type GarageEvent} from './schedule';
+import {paintOf} from './models.mjs';
+import {GarageSchedule, type GarageEvent} from './schedule';
 import {GarageStats, GarageToolbar, GarageZoom} from './toolbar';
 import './map.css';
 
 type Match = (slot: Slot, query: string) => boolean;
 type Hit = {code: string; block: string};
+const slotKey=(slot:Slot)=>slot.code || slot.vessel_id!;
 type Aim = {level: string; code: string};
 type Labels = Record<string, string>;
 type Counts = {total: number; available: number; occupied: number; percent: number; navigating: number; departures: number; maintenance: number; issues: number; care: number; restricted: number};
-type Paint = {label: string; swatch: string};
 
-// @garage-rules
 export function clampZoom(value: number): number {
   if (!Number.isFinite(value)) return 1;
   const stepped = Math.round(value * 10) / 10;
@@ -56,6 +56,7 @@ export function isIssue(slot: Slot): boolean {
 }
 
 export function stageText(slot: Slot, labels: Labels): string {
+  if (slot.restricted) return 'Ocupação restrita';
   if (!isOccupied(slot)) return slot.restricted ? 'Restrita' : 'Livre';
   if (slot.stage && labels[slot.stage]) return labels[slot.stage];
   if (slot.stage) return slot.stage;
@@ -108,10 +109,10 @@ export function highlightCodes(slots: Slot[], query: string, mary: string[] | nu
   if (text) pool = pool.filter(slot => match(slot, text));
   if (mary) {
     const allowed = new Set(mary);
-    pool = pool.filter(slot => allowed.has(slot.code));
+    pool = pool.filter(slot => allowed.has(slotKey(slot)));
   }
   if (filtering) pool = pool.filter(slot => slotMatchesFilter(slot, filter, departureIds));
-  return pool.map(slot => slot.code);
+  return pool.map(slotKey);
 }
 
 export function pickFocus(current: string, hits: Hit[]): Aim | null {
@@ -128,17 +129,6 @@ export function compareSlots(a: Slot, b: Slot): number {
   if (block) return block;
   return String(a.code || '').localeCompare(String(b.code || ''), 'pt-BR', {numeric: true});
 }
-
-export function hullPaint(value: string | null): Paint {
-  if (!value || !value.trim()) return {label: 'Cor não informada', swatch: '#e6ebf1'};
-  const key = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  const pairs = ['branco', '#f4f7fb', 'branca', '#f4f7fb', 'azul', '#1d4ed8', 'azul marinho', '#183a75', 'vermelho', '#d64545', 'vermelha', '#d64545', 'preto', '#1f2933', 'preta', '#1f2933', 'amarelo', '#e6b325', 'amarela', '#e6b325', 'verde', '#2f9e6b', 'laranja', '#ef7d32', 'cinza', '#8b97a6', 'prata', '#c5ced8', 'bege', '#e6d3b3', 'marrom', '#8a5a3b', 'vinho', '#7a2348', 'bordo', '#6e2430', 'roxo', '#6d4aa8', 'rosa', '#e58ab0', 'dourado', '#c6a15b', 'dourada', '#c6a15b', 'grafite', '#4b5563', 'creme', '#f3ead7'];
-  for (let index = 0; index < pairs.length; index += 2) {
-    if (pairs[index] === key) return {label: value.trim(), swatch: pairs[index + 1] || '#d5dbe3'};
-  }
-  return {label: value.trim(), swatch: '#d5dbe3'};
-}
-// @garage-rules-end
 
 const STATUS_FILTERS = [
   {id: 'available', label: 'Livres'},
@@ -202,7 +192,7 @@ function described(slot: Slot): string {
 
 function previewStyle(rect?: DOMRect): {top: number; left: number} {
   const width = 288;
-  const height = 280;
+  const height = 345;
   if (typeof window === 'undefined') return {top: 16, left: 16};
   if (!rect) return {top: 76, left: Math.max(16, Math.round(window.innerWidth / 2 - width / 2))};
   let left = rect.right + 12;
@@ -223,8 +213,8 @@ function AlertNames({slot}: {slot: Slot}) {
 }
 
 function HullLine({slot}: {slot: Slot}) {
-  const paint = hullPaint(slot.hull_color);
-  return <span className="gm-hull"><i style={{background: paint.swatch}} aria-hidden /><span>{paint.label}</span></span>;
+  const paint = paintOf(slot.hull_color);
+  return <span className="gm-hull"><i style={{background: paint.hull}} aria-hidden /><span>{slot.hull_color || 'Cor não informada'}</span></span>;
 }
 
 function SlotFacts({slot}: {slot: Slot}) {
@@ -286,7 +276,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
   const [preview, setPreview] = useState<{code: string; rect?: DOMRect} | null>(null);
   const [drawerSlots, setDrawerSlots] = useState<Slot[] | null>(null);
   const [maryText, setMaryText] = useState('');
-  const [mary, setMary] = useState<{asked: string; message: string; codes: string[]} | null>(null);
+  const [asked, setAsked] = useState('');
   const [ask, setAsk] = useState<'block' | 'slip' | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [status, setStatus] = useState('');
@@ -294,21 +284,17 @@ export function GarageMap({initial}: {initial: GarageData}) {
   const [pending, start] = useTransition();
   const shellRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  const slipRef = useRef<Slot[]>([]);
-  const selectingRef = useRef(false);
-  const openRef = useRef<(slots: Slot[], source?: HTMLElement | null) => void>(() => {});
-  slipRef.current = slips;
-  selectingRef.current = selecting;
+  const opener = useRef<HTMLElement | SVGElement | null>(null);
   const blocks = useMemo(() => {
     const source = base?.blocks ?? [];
     return [...source, ...extra.filter(item => !source.some(block => block.code === item.code))];
   }, [base, extra]);
-  const departureIds = useMemo(() => new Set(schedule.filter(event => movementKind(event.label) === 'departure').map(event => event.vessel_id)), [schedule]);
-  const departureCount = useMemo(() => schedule.filter(event => movementKind(event.label) === 'departure').length, [schedule]);
+  const departureIds = useMemo(() => new Set(schedule.filter(event => event.label === 'Saída prevista').map(event => event.vessel_id)), [schedule]);
+  const departureCount = useMemo(() => schedule.filter(event => event.label === 'Saída prevista').length, [schedule]);
   const counts = useMemo(() => occupancy(slips, departureCount), [slips, departureCount]);
   const pool = useMemo(() => [...slips, ...unslotted], [slips, unslotted]);
-  const maryCodes = mary ? mary.codes : null;
+  const mary = useMemo(()=>asked ? askMary(asked,pool) : null,[pool,asked]);
+  const maryCodes = mary?.codes ?? null;
   const marks = useMemo(() => {
     const baseMarks = highlightCodes(pool, query, maryCodes, filter, departureIds, matches);
     if (pin && !baseMarks.includes(pin)) return [...baseMarks, pin];
@@ -316,10 +302,10 @@ export function GarageMap({initial}: {initial: GarageData}) {
   }, [pool, query, maryCodes, filter, departureIds, pin]);
   const active = level === 'A+B' || blocks.some(block => block.code === level) ? level : 'A+B';
   const pair = active === 'A+B';
+  const levelLabel = pair ? 'Bloco A + Bloco B' : blocks.find(block => block.code === active)?.label || active;
   const placed = useMemo(() => slips.filter(slot => slotOnLevel(slot.block, active)).sort(compareSlots), [slips, active]);
   const sceneMarks = marks.filter(code => placed.some(slot => slot.code === code));
-  const sceneSelected = selected.filter(code => placed.some(slot => slot.code === code));
-  const levelLabel = pair ? 'Bloco A + Bloco B' : blocks.find(block => block.code === active)?.label || active;
+  const sceneSelected = placed.filter(slot => slot.vessel_id && selected.includes(slot.vessel_id)).map(slot => slot.code);
   const preferredBlock = pair ? (blocks.some(block => block.code === 'A') ? 'A' : blocks[0]?.code || 'A') : active;
   const canCreate = !!(base?.manage || base?.admin);
   const stageFilters = useMemo(() => [
@@ -331,21 +317,17 @@ export function GarageMap({initial}: {initial: GarageData}) {
     if (!code) { setPreview(null); return; }
     setPreview({code, rect});
   }, []);
-  const openFromScene = useCallback((code: string) => {
-    const slot = slipRef.current.find(item => item.code === code);
-    if (!slot) return;
-    if (selectingRef.current) {
-      setSelected(current => current.includes(code) ? current.filter(item => item !== code) : [...current, code]);
-      return;
-    }
-    openRef.current([slot]);
-  }, []);
+  function openFromScene(code:string) {
+    const slot=placed.find(s=>s.code===code);
+    if(!slot)return;
+    if(selecting)toggle(slot);
+    else commitOpen([slot]);
+  }
   const commitOpen = useCallback((slots: Slot[], source?: HTMLElement | null) => {
     setPreview(null);
-    opener.current = source ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    opener.current = source ?? (document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement ? document.activeElement : null);
     setDrawerSlots(slots);
   }, []);
-  openRef.current = commitOpen;
   const closeDrawer = useCallback(() => {
     const back = opener.current;
     opener.current = null;
@@ -357,7 +339,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
   }, []);
 
   useEffect(() => {
-    const codes = new Set(pool.map(slot => slot.code));
+    const codes = new Set(pool.map(slot => slot.vessel_id));
     setSelected(current => {
       const next = current.filter(code => codes.has(code));
       return next.length === current.length ? current : next;
@@ -391,30 +373,22 @@ export function GarageMap({initial}: {initial: GarageData}) {
     node.focus({preventScroll: true});
   }, [reveal]);
 
-  useEffect(() => {
-    if (!drawerSlots) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      closeDrawer();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [drawerSlots, closeDrawer]);
-
   if (!base) return <BrokenMap />;
   const data: GarageData = {...base, blocks};
   const previewSlot = preview ? pool.find(slot => slot.code === preview.code) || null : null;
-  const chosen = pool.filter(slot => selected.includes(slot.code)).sort(compareSlots);
+  const chosen = pool.filter(slot => slot.vessel_id && selected.includes(slot.vessel_id)).sort(compareSlots);
+  // Keep each selection on the vessel, even if another operator reassigns its space.
+  const currentDrawer = drawerSlots?.map(old => pool.find(slot => old.vessel_id
+    ? slot.vessel_id === old.vessel_id
+    : slot.code === old.code && slot.occupied === old.occupied)).filter((slot):slot is Slot => !!slot);
 
   function aimAt(hits: Slot[]) {
     const ordered = [...hits].sort(compareSlots);
-    const aim = pickFocus(active, ordered.map(slot => ({code: slot.code, block: slot.block || ''})));
+    const aim = pickFocus(active, ordered.map(slot => ({code: slotKey(slot), block: slot.block || ''})));
     if (!aim) { setFocusCode(null); return; }
-    const target = ordered.find(slot => slot.code === aim.code && slotOnLevel(slot.block || '', aim.level)) || ordered.find(slot => slot.code === aim.code);
+    const target = ordered.find(slot => slotKey(slot) === aim.code);
     const onMap = !!target && slips.some(slot => slot.code === target.code && slot.block === target.block);
-    if (!onMap) { setView('list'); setReveal(value => value + 1); }
+    if (!onMap) setView('list');
     if (aim.level !== active) setLevel(aim.level);
     setFocusCode(aim.code);
   }
@@ -445,8 +419,8 @@ export function GarageMap({initial}: {initial: GarageData}) {
   }
 
   function locate(slot: Slot, list: boolean) {
-    setPin(slot.code);
-    setFocusCode(slot.code);
+    setPin(slotKey(slot));
+    setFocusCode(slotKey(slot));
     if (slot.block && slips.some(item => item.code === slot.code && item.block === slot.block)) setLevel(levelForBlock(slot.block));
     if (list) {
       setView('list');
@@ -467,24 +441,26 @@ export function GarageMap({initial}: {initial: GarageData}) {
     try {
       const result = askMary(asked, pool);
       const codes = Array.isArray(result.codes) ? result.codes.filter((code): code is string => typeof code === 'string') : [];
-      setMary({asked, message: typeof result.message === 'string' && result.message.trim() ? result.message : 'A Mary não devolveu uma regra.', codes});
-      const known = codes.map(code => pool.find(slot => slot.code === code)).filter((slot): slot is Slot => !!slot);
+      setAsked(asked);
+      setPin(null);
+      const known = codes.map(code => pool.find(slot => slotKey(slot) === code)).filter((slot): slot is Slot => !!slot);
       const first = known.find(slot => slot.block && slips.some(item => item.code === slot.code && item.block === slot.block));
       if (first) locate(first, false);
       else if (known[0]) locate(known[0], true);
     } catch {
-      setMary({asked, message: 'A Mary não conseguiu responder com os dados deste mapa.', codes: []});
+      setStatus('A Mary não conseguiu responder com os dados deste mapa.');
     }
   }
 
-  function toggle(code: string) {
-    setSelected(current => current.includes(code) ? current.filter(item => item !== code) : [...current, code]);
+  function toggle(slot:Slot) {
+    const id=slot.vessel_id;
+    if(!id)return;
+    setSelected(current => current.includes(id) ? current.filter(item => item!==id) : [...current,id]);
   }
 
   function selectVisible() {
-    const source = marks.length ? placed.filter(slot => marks.includes(slot.code)) : placed;
-    setSelected(current => [...new Set([...current, ...source.map(slot => slot.code)])]);
-    setSelecting(true);
+    const source = narrowing ? pool.filter(slot => marks.includes(slotKey(slot))) : placed;
+    setSelected(current => [...new Set([...current, ...source.flatMap(slot => slot.vessel_id ? [slot.vessel_id] : [])])]);
   }
 
   function resetView() {
@@ -521,7 +497,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
     {id: 'available', label: 'Livres', value: String(counts.available), hint: 'Ocupação restrita não entra como vaga livre.'},
     {id: 'percent', label: 'Ocupação', value: counts.percent + '%', hint: 'Ocupadas divididas pelo total de vagas.'},
     {id: 'navigating', label: 'Navegando', value: String(counts.navigating), hint: 'A vaga atribuída permanece ocupada.'},
-    {id: 'departures', label: 'Saídas', value: String(counts.departures), hint: 'Saídas da agenda de hoje.'},
+    {id: 'departures', label: 'Saídas', value: String(counts.departures), hint: 'Saídas previstas ainda não realizadas.'},
     {id: 'maintenance', label: 'Manutenção', value: String(counts.maintenance), hint: 'Manutenção é diferente da etapa de movimento.'},
     {id: 'issues', label: 'Pendências', value: String(counts.issues), hint: 'Alertas registrados. Leitura ausente não vira pendência.'}
   ];
@@ -532,7 +508,6 @@ export function GarageMap({initial}: {initial: GarageData}) {
     <GarageToolbar
       blocks={blocks}
       level={active}
-      levelLabel={levelLabel}
       onLevel={setLevel}
       query={query}
       onQuery={onQuery}
@@ -563,9 +538,9 @@ export function GarageMap({initial}: {initial: GarageData}) {
     <GarageStats items={stats} active={filter} onPick={onFilter} />
     {selecting || chosen.length ? <div className="gm-selection" aria-live="polite">
       <b>{qty(chosen.length, 'selecionada', 'selecionadas')}</b>
-      <span>{selecting ? 'No mapa, o clique marca a vaga.' : 'A seleção permanece até você limpar.'}</span>
-      <button type="button" onClick={selectVisible}>{marks.length ? 'Selecionar resultados' : 'Selecionar este nível'}</button>
-      <button type="button" className="gm-primary" disabled={!chosen.length} onClick={() => commitOpen(chosen)}>Abrir seleção</button>
+      <span>{selecting ? 'Selecione até 20 embarcações.' : 'A seleção permanece até você limpar.'}</span>
+      <button type="button" onClick={selectVisible}>{narrowing ? 'Selecionar resultados' : 'Selecionar este nível'}</button>
+      <button type="button" className="gm-primary" disabled={!chosen.length || chosen.length>20} onClick={() => commitOpen(chosen)}>Abrir seleção</button>
       <button type="button" onClick={() => setSelected([])} disabled={!chosen.length}>Limpar</button>
     </div> : null}
     {narrowing ? <div className="gm-results" aria-live="polite">
@@ -589,7 +564,6 @@ export function GarageMap({initial}: {initial: GarageData}) {
         </div> : null}
         {view === 'map' && !placed.length ? <div className="gm-floor-empty">
           <strong>Nenhuma vaga neste nível.</strong>
-          <p>O piso permanece vazio. Nenhuma posição é inventada.</p>
           {canCreate ? <button type="button" className="gm-primary" onClick={() => setAsk('slip')}>Nova vaga</button> : null}
         </div> : null}
         {view === 'map' ? <GarageZoom zoom={zoom} onStep={delta => setZoom(current => clampZoom(current + delta))} onReset={resetView} fullscreen={fullscreen} onFullscreen={toggleFullscreen} /> : null}
@@ -599,15 +573,15 @@ export function GarageMap({initial}: {initial: GarageData}) {
             {placed.map(slot => {
               const hit = marks.includes(slot.code);
               const quiet = narrowing && !hit;
-              const on = selected.includes(slot.code);
+              const on = !!slot.vessel_id && selected.includes(slot.vessel_id);
               return <li key={slot.block + slot.code} className={(quiet ? 'is-quiet ' : '') + (on ? 'is-selected' : '')}>
-                {selecting ? <input type="checkbox" checked={on} onChange={() => toggle(slot.code)} aria-label={'Selecionar ' + (slot.name || slot.code)} /> : null}
+                {selecting ? <input type="checkbox" disabled={!slot.vessel_id} checked={on} onChange={() => toggle(slot)} aria-label={'Selecionar ' + (slot.name || slot.code)} /> : null}
                 <button
                   type="button"
                   id={focusCode === slot.code ? 'gm-focus' : undefined}
                   className={hit ? 'is-hit' : undefined}
                   aria-label={described(slot)}
-                  onClick={event => selecting ? toggle(slot.code) : commitOpen([slot], event.currentTarget)}
+                  onClick={event => selecting ? toggle(slot) : commitOpen([slot], event.currentTarget)}
                   onMouseEnter={event => setPreview({code: slot.code, rect: event.currentTarget.getBoundingClientRect()})}
                   onMouseLeave={() => setPreview(current => current?.code === slot.code ? null : current)}
                   onFocus={event => setPreview({code: slot.code, rect: event.currentTarget.getBoundingClientRect()})}
@@ -637,12 +611,12 @@ export function GarageMap({initial}: {initial: GarageData}) {
         </div> : null}
       </div>
       <aside className="gm-aside">
-        <GarageSchedule events={schedule} slips={[...slips, ...unslotted]} onSelect={locateEvent} />
+        <GarageSchedule events={schedule} onSelect={locateEvent} />
         <section className="gm-card" aria-labelledby="gm-mary">
           <header className="gm-card-head">
             <div>
               <h2 id="gm-mary">Perguntar à Mary</h2>
-              <p>Sobre {levelLabel}: paradas, combustível, giros de hoje ou uma medida. A Mary destaca e explica. Ela não grava nada.</p>
+              <p>Consulte todos os níveis. A Mary destaca resultados sem alterar registros.</p>
             </div>
             <Sparkles size={18} aria-hidden />
           </header>
@@ -662,12 +636,12 @@ export function GarageMap({initial}: {initial: GarageData}) {
             {query.trim() ? <small>A busca também estreita o destaque no mapa.</small> : null}
             <ul>
               {mary.codes.map(code => {
-                const slot = pool.find(item => item.code === code);
+                const slot = pool.find(item => slotKey(item) === code);
                 if (!slot) return <li key={code}><span>{code}</span><small>Sem embarcação neste recorte</small></li>;
                 return <li key={slot.block + code}><button type="button" onClick={() => locate(slot, !slips.some(item => item.code === slot.code && item.block === slot.block))}><span>{slot.name || slot.code}</span><small>{slot.block ? (blocks.find(block => block.code === slot.block)?.label || slot.block) + ' · ' + slot.code : 'Sem vaga'}</small></button></li>;
               })}
             </ul>
-            <button type="button" onClick={() => setMary(null)}>Limpar resposta</button>
+            <button type="button" onClick={() => {setAsked('');setPin(null);}}>Limpar resposta</button>
           </div> : null}
         </section>
         {unslotted.length ? <section className="gm-card" aria-labelledby="gm-loose">
@@ -680,8 +654,8 @@ export function GarageMap({initial}: {initial: GarageData}) {
           </header>
           <ul className="gm-loose">
             {unslotted.map(slot => <li key={slot.vessel_id || slot.code}>
-              {selecting ? <input type="checkbox" checked={selected.includes(slot.code)} onChange={() => toggle(slot.code)} aria-label={'Selecionar ' + (slot.name || slot.code)} /> : null}
-              <button type="button" id={focusCode === slot.code ? 'gm-focus' : undefined} onClick={event => selecting ? toggle(slot.code) : commitOpen([slot], event.currentTarget)}>
+              {selecting ? <input type="checkbox" checked={!!slot.vessel_id && selected.includes(slot.vessel_id)} onChange={() => toggle(slot)} aria-label={'Selecionar ' + (slot.name || slot.code)} /> : null}
+              <button type="button" id={focusCode === slotKey(slot) ? 'gm-focus' : undefined} aria-pressed={selecting ? selected.includes(slot.vessel_id!) : undefined} className={marks.includes(slotKey(slot))?'is-hit':''} onClick={event => selecting ? toggle(slot) : commitOpen([slot], event.currentTarget)}>
                 <Brand name={slot.manufacturer} />
                 <span>{slot.name || 'Embarcação sem nome'}</span>
                 <small>{stageText(slot, stages)}</small>
@@ -692,8 +666,8 @@ export function GarageMap({initial}: {initial: GarageData}) {
         </section> : null}
       </aside>
     </div>
-    {previewSlot ? <SlotPreview slot={previewSlot} rect={preview?.rect} /> : null}
-    {drawerSlots ? <GarageDrawer data={data} slots={drawerSlots} onClose={closeDrawer} /> : null}
+    {previewSlot && !drawerSlots ? <SlotPreview slot={previewSlot} rect={preview?.rect} /> : null}
+    {currentDrawer?.length === drawerSlots?.length && currentDrawer ? <GarageDrawer data={data} slots={currentDrawer} onClose={closeDrawer} /> : null}
   </section>;
 }
 
@@ -714,7 +688,7 @@ function groupMarks(codes: string[], slips: Slot[], unslotted: Slot[], blocks: {
   };
   for (const code of codes) {
     const placed = slips.find(slot => slot.code === code);
-    const loose = unslotted.find(slot => slot.code === code);
+    const loose = unslotted.find(slot => slotKey(slot) === code);
     if (placed?.block) push(levelForBlock(placed.block), placed.block === 'A' || placed.block === 'B' ? 'Bloco A + Bloco B' : blocks.find(block => block.code === placed.block)?.label || placed.block, code, 'level');
     else if (loose || placed) push('unslotted', 'Sem vaga', code, 'loose');
     else push('missing', 'Fora do recorte', code, 'missing');
@@ -729,7 +703,7 @@ function groupMarks(codes: string[], slips: Slot[], unslotted: Slot[], blocks: {
 
 function jumpGroup(group: MarkGroup, slips: Slot[], unslotted: Slot[], locate: (slot: Slot, list: boolean) => void) {
   const code = group.codes[0];
-  const slot = slips.find(item => item.code === code) || unslotted.find(item => item.code === code);
+  const slot = slips.find(item => item.code === code) || unslotted.find(item => slotKey(item) === code);
   if (!slot) return;
   locate(slot, group.kind !== 'level');
 }

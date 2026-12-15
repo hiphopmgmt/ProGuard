@@ -79,7 +79,7 @@ export function askMary(query, slips, now = Date.now()) {
   const jet = /jet[\s-]*ski|moto\s*aquatica/.test(q);
   const rows = slips.filter(s => s.vessel_id && (!jet || vesselKind(s.vessel_type) === 'jet'));
   const answer = (items, rule, extra='') => ({
-    codes:items.map(s => s.code),
+    codes:items.map(s => s.code || s.vessel_id),
     message:`${rule}: ${items.length} resultado(s)${jet ? ' · Jet ski' : ''}.${extra}`
   });
   if (/\bvagas?\b|espaco|cabe/.test(q)) {

@@ -19,7 +19,7 @@ begin
       ) c on true
       where proguard_private.nautical_can_vessel(v.department_id,v.department_ids)
     ), schedule as (
-      select v.id vessel_id, v.name, v.code, e.time, e.label,
+      select v.id vessel_id, v.name, v.code, c.stage, e.time, e.label,
         e.planned, e.label='Retorno previsto' and e.time<now() and c.stage in ('navigating','ascent') as late
       from visible v join proguard_private.nautical_cycles c on c.vessel_id=v.id
       cross join lateral (values
