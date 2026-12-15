@@ -1,6 +1,6 @@
 /** Local 3D garage geometry: meshes, Portuguese paint, projection. No network and no GPU context. */
 
-const NEUTRAL = {hull: '#e4e8ee', neutral: true, label: ''};
+const NEUTRAL = {hull: '#e4e8ee', accent: null, neutral: true, label: ''};
 
 const PHRASES = [
   ['azul marinho', '#16325c'],
@@ -134,27 +134,45 @@ export function luminance(hex) {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
 
+function documentColors(text) {
+  const padded = ' ' + text + ' ';
+  const hits = [];
+  for (const [name, hex] of PHRASES) {
+    const needle = ' ' + name + ' ';
+    let from = 0;
+    while (from < padded.length) {
+      const at = padded.indexOf(needle, from);
+      if (at < 0) break;
+      hits.push({at, end: at + needle.length, hex, name});
+      from = at + 1;
+    }
+  }
+  hits.sort((a, b) => a.at - b.at || (b.end - b.at) - (a.end - a.at));
+  const chosen = [];
+  for (const hit of hits) {
+    if (chosen.some((item) => hit.at < item.end && item.at < hit.end)) continue;
+    chosen.push(hit);
+  }
+  return chosen;
+}
+
 export function paintOf(input) {
   const raw = String(input ?? '').trim();
-  if (/^#[0-9a-f]{6}$/i.test(raw)) return {hull: raw.toLowerCase(), neutral: false, label: raw};
+  if (/^#[0-9a-f]{6}$/i.test(raw)) return {hull: raw.toLowerCase(), accent: null, neutral: false, label: raw};
   const text = fold(raw);
   if (!text || /^(nao|sem|desconhec|indefinid|n a|na|null|none|outro|personaliz|variad|multicol|divers|especial|indefinida)/.test(text)) {
     return {...NEUTRAL};
   }
-  let hull = '';
-  let phrase = '';
-  for (const [name, hex] of PHRASES) {
-    if (hasPhrase(text, name)) {
-      hull = hex;
-      phrase = name;
-      break;
-    }
-  }
-  if (!hull) return {...NEUTRAL};
+  const colors = documentColors(text);
+  if (!colors.length) return {...NEUTRAL};
+  let hull = colors[0].hex;
+  const phrase = colors[0].name;
   if (!phrase.includes('claro') && hasPhrase(text, 'claro')) hull = mixHex(hull, '#ffffff', 0.34);
   if (!phrase.includes('escuro') && !phrase.includes('marinho') && hasPhrase(text, 'escuro')) hull = mixHex(hull, '#12151c', 0.32);
   if (hasPhrase(text, 'metalico') || hasPhrase(text, 'metalizado') || hasPhrase(text, 'perolizado')) hull = mixHex(hull, '#e7edf3', 0.22);
-  return {hull, neutral: false, label: raw};
+  const second = colors[1];
+  const accent = second && second.hex.toLowerCase() !== hull.toLowerCase() ? second.hex : null;
+  return {hull, accent, neutral: false, label: raw};
 }
 
 export function kindOf(type) {
@@ -393,43 +411,57 @@ function windshield(x, z0, z1, y, height, lean) {
 }
 
 function buildJetski() {
-  const length = 3.36;
+  const length = 3.48;
+  const deckAt = (t) => {
+    const rocker = 0.07 * Math.sin(Math.min(1, t) * Math.PI);
+    const bow = smoothstep(0.58, 0.98, t) * 0.2;
+    const foot = t > 0.14 && t < 0.46 ? -0.055 : 0;
+    return 0.48 + rocker + bow + foot;
+  };
   const faces = hullMesh({
     length,
-    beam: 1.28,
-    stations: 20,
-    deckOf: (t) => 0.56 + 0.08 * Math.sin(t * Math.PI) + smoothstep(0.65, 1, t) * 0.13,
-    keelOf: (t) => 0.17 + smoothstep(0.74, 1, t) * 0.47,
+    beam: 1.18,
+    stations: 26,
+    deckOf: deckAt,
+    keelOf: (t) => 0.12 + smoothstep(0.8, 1, t) * 0.4,
     beamOf: (t) => {
-      const nose = Math.pow(t,5);
-      const rise = smoothstep(0, 0.37, t);
-      const shoulder = 1 - smoothstep(0.5, 0.72, t) * 0.12;
-      return (0.7 + 0.3 * rise) * shoulder * (1 - 0.97 * nose);
+      const shoulder = Math.sin(Math.min(1, (t + 0.02) / 0.52) * Math.PI);
+      const tail = 0.58 + 0.42 * smoothstep(0, 0.14, t);
+      const nose = 1 - Math.pow(smoothstep(0.5, 1, t), 0.72);
+      return Math.max(0.045, tail * (0.34 + 0.66 * Math.pow(Math.max(0, shoulder), 0.55)) * nose);
     },
     matOf: (t, k) => {
-      if (k === 0 || k === 13) return t > 0.62 ? 'hood' : t > 0.16 ? 'traction' : 'hull';
-      if (k === 1 || k === 12) return t > 0.7 ? 'hood' : 'hull';
-      return k===3 || k===10 ? 'stripe' : k>=4 && k<=9 ? 'rubber' : 'hull';
+      if (k === 0 || k === 13) return t > 0.15 && t < 0.5 ? 'traction' : 'hood';
+      if (k === 3 || k === 10) return 'stripe';
+      if (k >= 5 && k <= 8) return 'bottom';
+      return 'hull';
     },
     cap: ['hull', 'hood'],
   });
-  const deckY = (t) => 0.56 + 0.08 * Math.sin(t * Math.PI) + smoothstep(0.65, 1, t) * 0.13;
   const xOf = (t) => -length / 2 + length * t;
-  faces.push(...cushion(xOf(0.1), xOf(0.61), 0.73, 0, 0.31, 0.17, 'seat'));
-  faces.push(...cushion(xOf(0.12), xOf(0.35), 0.88, 0, 0.3, 0.09, 'rubber'));
-  faces.push(...cushion(xOf(0.56), xOf(0.86), 0.72, 0, 0.32, 0.16, 'hood'));
-  for(const side of [-1,1]){
-    faces.push(...cylinder([-1.45,.59,side*.44],[.53,.64,side*.55],.035,'stripe',5));
-    faces.push(...cylinder([.53,.65,side*.55],[1.45,.69,side*.22],.025,'sheen',5));
+  faces.push(...cushion(xOf(0.2), xOf(0.56), deckAt(0.38) + 0.15, 0, 0.27, 0.12, 'seat'));
+  faces.push(...cushion(xOf(0.16), xOf(0.28), deckAt(0.22) + 0.18, 0, 0.24, 0.07, 'seat'));
+  faces.push(...cushion(xOf(0.6), xOf(0.88), deckAt(0.74) + 0.04, 0, 0.36, 0.09, 'hood'));
+  for (const side of [-1, 1]) {
+    faces.push(...cylinder(
+      [xOf(0.1), deckAt(0.18) + 0.03, side * 0.42],
+      [xOf(0.72), deckAt(0.64) + 0.05, side * 0.34],
+      0.03, 'stripe', 6,
+    ));
+    faces.push(...box(xOf(0.18), 0.28, side * 0.48, 0.62, 0.05, 0.08, 'hull'));
+    faces.push(...box(xOf(0.8), deckAt(0.78) + 0.07, side * 0.2, 0.07, 0.045, 0.09, 'metal'));
   }
-  faces.push(...sheenStrip(xOf(0.62), xOf(0.94), (t) => deckY(0.62 + t * 0.32) , 0.07));
-  faces.push(...cylinder([xOf(0.6), 0.56, 0], [xOf(0.6), 0.86, 0], 0.032, 'metalDark', 7));
-  faces.push(...cylinder([xOf(0.66), 0.86, -0.26], [xOf(0.66), 0.86, 0.26], 0.026, 'metal', 7));
-  faces.push(...cylinder([xOf(0.66), 0.86, 0.26], [xOf(0.5), 0.78, 0.4], 0.03, 'rubber', 6));
-  faces.push(...cylinder([xOf(0.66), 0.86, -0.26], [xOf(0.5), 0.78, -0.4], 0.03, 'rubber', 6));
-  faces.push(...box(xOf(0.7), 0.78, 0, 0.24, 0.08, 0.16, 'console'));
-  faces.push(...windshield(xOf(0.74), -0.22, 0.22, 0.7, 0.22, 0.08));
-  faces.push(...box(xOf(0.055), 0.58, 0, 0.27, 0.035, 0.72, 'traction', true));
+  const barY = deckAt(0.58) + 0.3;
+  faces.push(...cylinder([xOf(0.58), deckAt(0.58) + 0.04, 0], [xOf(0.58), barY, 0], 0.032, 'metalDark', 8));
+  faces.push(...cylinder([xOf(0.52), barY, -0.32], [xOf(0.64), barY, 0.32], 0.03, 'metal', 8));
+  faces.push(...cylinder([xOf(0.5), barY, -0.32], [xOf(0.44), barY - 0.04, -0.42], 0.036, 'rubber', 6));
+  faces.push(...cylinder([xOf(0.66), barY, 0.32], [xOf(0.72), barY - 0.04, 0.42], 0.036, 'rubber', 6));
+  faces.push(...box(xOf(0.63), deckAt(0.63) + 0.1, 0, 0.2, 0.07, 0.16, 'console'));
+  faces.push(...windshield(xOf(0.68), -0.14, 0.14, deckAt(0.68) + 0.06, 0.14, 0.04));
+  faces.push(...box(xOf(0.08), deckAt(0.08) + 0.015, 0, 0.38, 0.035, 0.62, 'hull', true));
+  faces.push(...cylinder([xOf(0.015), 0.26, 0], [xOf(-0.01), 0.26, 0], 0.065, 'metalDark', 8));
+  faces.push(...box(xOf(0.96), deckAt(0.94), 0, 0.05, 0.035, 0.07, 'metal'));
+  faces.push(...sheenStrip(xOf(0.64), xOf(0.9), (u) => deckAt(0.64 + u * 0.26) + 0.07, 0.05));
   faces.push(...box(0, 0.1, 0.24, 2.15, 0.07, 0.08, 'cradle'));
   faces.push(...box(0, 0.1, -0.24, 2.15, 0.07, 0.08, 'cradle'));
   faces.push(...box(-0.7, 0.08, 0.24, 0.08, 0.12, 0.1, 'cradle'));
@@ -774,13 +806,14 @@ function frontFacing(pts, cam) {
 function palette(paint) {
   const hull = paint.hull;
   const light = luminance(hull);
+  const accent = typeof paint.accent === 'string' ? paint.accent : '';
   return {
     hull,
-    hood: mixHex(hull, '#ffffff', light > 0.82 ? 0.08 : 0.16),
+    hood: mixHex(hull, '#ffffff', light > 0.82 ? 0.04 : 0.08),
     topside: light > 0.78 ? mixHex(hull, '#ffffff', 0.45) : mixHex('#fbfcfe', hull, 0.1),
     deck: '#f7f5f2',
-    bottom: mixHex(hull, '#141820', light > 0.8 ? 0.18 : 0.4),
-    stripe: light > 0.8 ? '#8ea0b4' : mixHex(hull, '#10141c', 0.28),
+    bottom: '#d5dde6',
+    stripe: accent || (light > 0.8 ? '#8ea0b4' : mixHex(hull, '#10141c', 0.28)),
     traction: '#1c2026',
     seat: '#24282e',
     upholstery: '#e7d3b1',
@@ -815,10 +848,11 @@ function shade(mat, normal, view, colors) {
   if (mat === 'floor' || mat === 'pad') return {color: colors[mat] || colors.pad, opacity: 1};
   const base = colors[mat] || colors.hull;
   const ndl = Math.max(0, dot(normal, LIGHT));
-  const wrap = Math.min(1, 0.49 + ndl * 0.51);
+  const body = mat === 'hull' || mat === 'hood' || mat === 'stripe';
+  const wrap = Math.min(1, (body ? 0.7 : 0.49) + ndl * (body ? 0.3 : 0.51));
   const half = norm(add(LIGHT, view));
   const glossy = mat === 'glass' || mat === 'screen' || mat === 'hull' || mat === 'hood' || mat === 'topside' || mat === 'metal';
-  const spec = Math.pow(Math.max(0, dot(normal, half)), glossy ? 36 : 18) * (glossy ? 0.42 : 0.08);
+  const spec = Math.pow(Math.max(0, dot(normal, half)), glossy ? 36 : 18) * (body ? 0.14 : glossy ? 0.42 : 0.08);
   let color = scaleLight(base, wrap);
   if (spec > 0.08) color = mixHex(color, '#ffffff', Math.min(0.62, spec));
   const opacity = mat === 'glass' || mat === 'screen' ? 0.5 : 1;

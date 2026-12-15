@@ -16,4 +16,4 @@ export function clampPan(x:number,y:number,viewW:number,viewH:number,width:numbe
 export function panToCenter(x:number,y:number,viewW:number,viewH:number,width:number,height:number,zoom:number):Point;
 export function clampZoom(value:number):number;
 export function baySummary(slot:Slot,flags?:{heat:boolean;selected:boolean;highlighted:boolean}):string;
-export function paintOf(value:string|null):{hull:string;label:string;neutral:boolean};
+export function paintOf(value:string|null):{hull:string;accent:string|null;label:string;neutral:boolean};
