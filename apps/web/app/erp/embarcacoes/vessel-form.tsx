@@ -20,11 +20,11 @@ export function CatalogInput({label,name,options,initial}:{label:string;name:str
  const [value,setValue]=useState(initial);
  return <CatalogField label={label} name={name} options={options} value={value} onChange={setValue}/>;
 }
-export function FuelSlider({initial}:{initial?:number|null}){
+export function FuelSlider({initial,onValue}:{initial?:number|null;onValue?:(value:string)=>void}){
  const known=initial!=null;
  const [touched,setTouched]=useState(known);
  const [value,setValue]=useState(known?initial:0);
- return <label className="nt-fuel">Nível de gasolina<input type="range" min={0} max={100} step={1} value={value} aria-valuemin={0} aria-valuemax={100} aria-valuenow={touched?value:undefined} aria-valuetext={touched?value+'%':'Não informado'} onChange={e=>{setTouched(true);setValue(Number(e.target.value));}}/><span>{touched?value+'%':'Não informado'}</span><input type="hidden" name="fuel_percent" value={touched?String(value):''}/></label>;
+ return <label className="nt-fuel">Nível de gasolina<input type="range" min={0} max={100} step={1} value={value} aria-valuemin={0} aria-valuemax={100} aria-valuenow={touched?value:undefined} aria-valuetext={touched?value+'%':'Não informado'} onChange={e=>{const next=Number(e.target.value);setTouched(true);setValue(next);onValue?.(String(next));}}/><span>{touched?value+'%':'Não informado'}</span><input type="hidden" name="fuel_percent" value={touched?String(value):''}/></label>;
 }
 export function DepartmentChecks({departments,selected,onChange,disabled}:{departments:{id:string;name:string}[];selected:string[];onChange:(ids:string[])=>void;disabled?:boolean}){
  const primary=selected[0]??'';

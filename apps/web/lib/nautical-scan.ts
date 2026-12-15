@@ -1,5 +1,5 @@
 import {mergeVesselReads,readVesselDocument,readVesselLayout} from './nautical-document.mjs';
-export type VesselRead={name:string;registration:string;vessel_type:string;manufacturer:string;model:string;build_year:string;capacity:string;hull_number:string;regulatory_regime:string;owner_name:string;owner_phone:string;owner_email:string};
+export type VesselRead={name:string;registration:string;vessel_type:string;manufacturer:string;model:string;build_year:string;capacity:string;hull_number:string;regulatory_regime:string;owner_name:string;owner_phone:string;owner_email:string;length_m:string;beam_m:string;gross_tonnage:string;passenger_limit:string;crew_limit:string;engine_count:string;propulsion:string;hull_material:string;navigation_area:string;activity:string;title_expiry:string;registration_date:string;jurisdiction:string;motor_1_brand:string;motor_1_serial:string;motor_2_brand:string;motor_2_serial:string;motor_3_brand:string;motor_3_serial:string;motor_4_brand:string;motor_4_serial:string};
 export async function scanVesselDocument(file:File,progress:(label:string)=>void):Promise<VesselRead>{
  if(file.size===0||file.size>10*1024*1024)throw Error('Use um documento de até 10 MB.');
  const bytes=await file.arrayBuffer();
@@ -51,10 +51,10 @@ export async function scanVesselDocument(file:File,progress:(label:string)=>void
  }else throw Error('Use JPG, PNG, WEBP ou PDF.');
 }
 async function recognize(images:(Blob|HTMLCanvasElement)[],progress:(label:string)=>void){
- const {createWorker}=await import('tesseract.js');
+ const {createWorker,PSM}=await import('tesseract.js');
  progress('Reconhecendo o texto neste aparelho…');
  const worker=await createWorker(['por','eng'],1,{workerPath:'/finance-assets/worker.min.js',corePath:'/finance-assets/core'});
- await worker.setParameters({user_defined_dpi:'300'});
+ await worker.setParameters({user_defined_dpi:'300',tessedit_pageseg_mode:PSM.SINGLE_COLUMN});
  try{
   const reads:VesselRead[]=[];
   for(const image of images){
@@ -64,7 +64,8 @@ async function recognize(images:(Blob|HTMLCanvasElement)[],progress:(label:strin
     if(!text)return [];
     return [{text,x:word.bbox.x0,y:word.bbox.y0,w:Math.max(1,word.bbox.x1-word.bbox.x0),h:Math.max(1,word.bbox.y1-word.bbox.y0)}];
    });
-   reads.push(words.length?readVesselLayout(words):readVesselDocument(r.data.text||''));
+   const layout=words.length?readVesselLayout(words):null;
+   reads.push(mergeVesselReads([layout,readVesselDocument(r.data.text||'')]));
   }
   return reads;
  }finally{await worker.terminate();}
