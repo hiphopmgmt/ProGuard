@@ -17,3 +17,8 @@ export function panToCenter(x:number,y:number,viewW:number,viewH:number,width:nu
 export function clampZoom(value:number):number;
 export function baySummary(slot:Slot,flags?:{heat:boolean;selected:boolean;highlighted:boolean}):string;
 export function paintOf(value:string|null):{hull:string;accent:string|null;label:string;neutral:boolean};
+export function kindOf(type:string|null):string;
+export type JetOverride={hull?:string;panel?:string;seat?:string;hood?:string};
+export function jetOverride(value:unknown):JetOverride|null;
+export function jetPaint(value:string|null,override?:JetOverride|null):{hull:string;panel:string;seat:string;hood:string;accent:string|null;label:string;neutral:boolean};
+export function renderCraft(kind:string,input:string|null|{document?:string|null;paint?:JetOverride|null},width:number,height:number,view?:string):{width:number;height:number;paths:Face[]};

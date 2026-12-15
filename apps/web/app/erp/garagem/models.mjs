@@ -175,6 +175,41 @@ export function paintOf(input) {
   return {hull, accent, neutral: false, label: raw};
 }
 
+const HEX6 = /^#[0-9a-f]{6}$/i;
+
+function pickHex(value, fallback) {
+  return typeof value === 'string' && HEX6.test(value.trim()) ? value.trim().toLowerCase() : fallback;
+}
+
+export function jetOverride(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const paint = {};
+  for (const key of ['hull', 'panel', 'seat', 'hood']) {
+    const hex = pickHex(raw[key], null);
+    if (hex) paint[key] = hex;
+  }
+  return Object.keys(paint).length ? paint : null;
+}
+
+export function jetPaint(input, override) {
+  const base = paintOf(input);
+  const extra = jetOverride(override);
+  const hull = extra?.hull || base.hull;
+  const panel = extra?.panel || base.accent || (base.neutral ? '#f4f6f8' : '#f5f7fb');
+  const seat = extra?.seat || (base.neutral ? '#2a2e34' : hull);
+  const hood = extra?.hood || hull;
+  return {
+    hull,
+    panel,
+    seat,
+    hood,
+    accent: panel,
+    bottom: mixHex(hull, '#10141c', base.neutral ? 0.02 : 0.07),
+    neutral: base.neutral && !extra,
+    label: base.label,
+  };
+}
+
 export function kindOf(type) {
   const text = fold(type);
   if (!text) return 'unknown';
@@ -381,9 +416,8 @@ function hullMesh({length, beam, stations, deckOf, keelOf, beamOf, matOf, cap}) 
   return loft(rings,matOf,cap).map(face=>face.pts.length===4 ? {...face,pts:face.pts.reverse()} : face);
 }
 
-function windshield(x, z0, z1, y, height, lean) {
+function windshield(x, z0, z1, y, height, lean, segs = 9) {
   const frames = [];
-  const segs = 9;
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;
     const z = z0 + (z1 - z0) * t;
@@ -422,78 +456,148 @@ function curveAt(samples, t) {
   return samples[samples.length - 1][1];
 }
 
+function roundedSection(sample) {
+  const {x, y, z, halfW, height} = sample;
+  const h = height;
+  const w = halfW;
+  return [
+    [x, y + h * 0.18, z - w],
+    [x, y + h * 0.76, z - w * 0.95],
+    [x, y + h, z - w * 0.48],
+    [x, y + h, z + w * 0.48],
+    [x, y + h * 0.76, z + w * 0.95],
+    [x, y + h * 0.18, z + w],
+    [x, y + h * 0.03, z + w * 0.42],
+    [x, y + h * 0.03, z - w * 0.42],
+  ];
+}
+
+function sculpt(samples, mat) {
+  const rings = samples.map(roundedSection);
+  const mid = samples[Math.floor(samples.length / 2)] || samples[0];
+  return orient(loft(rings, () => mat, [mat, mat]), [mid.x, mid.y + mid.height * 0.35, mid.z]).map((face) => ({...face, cast: true}));
+}
+
 function buildJetski() {
-  // Sea-Doo GTI 130 is 3.32 m × 1.25 m × 1.14 m. Yamaha VX is 3.37 × 1.24 × 1.20.
-  // Both have a square swim platform, a moderate-V bow, deep footwells and a two-piece seat.
+  // Side profile of a current personal watercraft: square swim platform,
+  // deep lower hull, horizontal side band, long seat, raised hood and low bars.
   const length = 3.32;
-  const beam = 1.25;
-  const stations = 22;
+  const beam = 1.24;
+  const stations = 32;
   const x0 = -length / 2;
-  const beamFrac = [[0, 0.9], [0.08, 0.98], [0.28, 1], [0.48, 0.9], [0.68, 0.58], [0.84, 0.28], [1, 0.06]];
-  const deckLine = [[0, 0.4], [0.16, 0.48], [0.48, 0.52], [0.66, 0.58], [0.82, 0.66], [1, 0.74]];
-  const keelLine = [[0, 0.18], [0.35, 0.12], [0.72, 0.18], [0.9, 0.36], [1, 0.52]];
+  const beamFrac = [[0, 0.9], [0.05, 0.98], [0.16, 1], [0.4, 0.98], [0.58, 0.9], [0.72, 0.68], [0.84, 0.4], [0.92, 0.2], [1, 0.07]];
+  const deckLine = [[0, 0.48], [0.08, 0.46], [0.28, 0.48], [0.5, 0.51], [0.66, 0.56], [0.8, 0.64], [0.92, 0.62], [1, 0.56]];
+  const keelLine = [[0, 0.18], [0.14, 0.1], [0.38, 0.06], [0.58, 0.055], [0.74, 0.1], [0.86, 0.18], [0.94, 0.28], [1, 0.36]];
+  const bandBotF = [[0, 0.4], [0.16, 0.46], [0.5, 0.48], [0.74, 0.56], [0.9, 0.66], [1, 0.74]];
+  const bandTopF = [[0, 0.64], [0.16, 0.7], [0.5, 0.72], [0.74, 0.78], [0.9, 0.86], [1, 0.92]];
   const rings = [];
   for (let i = 0; i <= stations; i++) {
     const t = i / stations;
     const x = x0 + length * t;
-    const b = Math.max(0.035, curveAt(beamFrac, t) * (beam / 2));
+    const b = Math.max(0.04, curveAt(beamFrac, t) * (beam / 2));
     const yd = curveAt(deckLine, t);
     const yk = curveAt(keelLine, t);
-    const foot = t > 0.16 && t < 0.6;
-    const yFoot = yd - (foot ? 0.1 : 0.012);
-    const yBreak = yk + (yd - yk) * 0.46;
+    const span = Math.max(0.08, yd - yk);
+    const yBandT = yk + span * curveAt(bandTopF, t);
+    const yBandB = yk + span * curveAt(bandBotF, t);
+    const yChine = yk + span * 0.2;
+    const yBelly = yk + span * 0.06;
     const half = [
-      [x, yd + (foot ? 0.02 : 0.008), 0],
-      [x, yFoot, b * (foot ? 0.28 : 0.34)],
-      [x, yd - 0.015, b * 0.72],
-      [x, yd + 0.01, b],
-      [x, yd - 0.07, b * 0.98],
-      [x, yBreak, b * 0.9],
-      [x, (yBreak + yk) * 0.5, b * 0.42],
+      [x, yd + 0.012, 0],
+      [x, yd + 0.004, b * 0.3],
+      [x, yd - 0.012, b * 0.66],
+      [x, yd + 0.004, b * 0.97],
+      [x, yd - 0.012, b],
+      [x, yBandT, b * 0.99],
+      [x, (yBandT + yBandB) / 2, b * 0.984],
+      [x, yBandB, b * 0.968],
+      [x, (yBandB + yChine) / 2, b * 0.92],
+      [x, yChine, b * 0.76],
+      [x, yBelly, b * 0.38],
       [x, yk, 0],
     ];
-    const mirror = half.slice(1, 7).reverse().map((p) => [p[0], p[1], -p[2]]);
+    const mirror = half.slice(1, 11).reverse().map((p) => [p[0], p[1], -p[2]]);
     rings.push(half.concat(mirror));
   }
   const faces = loft(rings, (t, k) => {
-    const foot = t > 0.16 && t < 0.6;
-    const bow = t > 0.58;
-    if (k === 0 || k === 13) return foot ? 'traction' : bow ? 'hood' : 'hull';
-    if (k === 1 || k === 12) return foot ? 'traction' : bow ? 'hood' : 'hull';
-    if (k === 5 || k === 8) return 'stripe';
-    if (k >= 6 && k <= 7) return 'bottom';
-    return bow ? 'hood' : 'hull';
-  }, ['hull', 'hood']).map((face) => face.pts.length === 4 ? {...face, pts: [...face.pts].reverse()} : face);
+    const s = k <= 11 ? k : 21 - k;
+    const rear = t < 0.14;
+    const bow = t > 0.6;
+    const nose = t > 0.9;
+    if (s <= 2) return rear ? 'rubber' : bow ? 'hood' : 'hull';
+    if (s === 3) return rear ? 'rubber' : 'hull';
+    if (s >= 4 && s <= 6) {
+      if (t < 0.05) return 'rubber';
+      if (nose) return 'hood';
+      return 'panel';
+    }
+    return 'hull';
+  }, ['rubber', 'hood']).map((face) => face.pts.length === 4 ? {...face, pts: [...face.pts].reverse()} : face);
   const xOf = (t) => x0 + length * t;
   const deckAt = (t) => curveAt(deckLine, t);
-  faces.push(...cushion(xOf(0.36), xOf(0.55), deckAt(0.46) + 0.14, 0, 0.13, 0.075, 'seat'));
-  faces.push(...cushion(xOf(0.17), xOf(0.35), deckAt(0.26) + 0.18, 0, 0.16, 0.1, 'seat'));
+  faces.push(...box(xOf(0.055), deckAt(0.06) + 0.02, 0, 0.3, 0.02, 0.92, 'traction', true));
+  faces.push(...cylinder([xOf(-0.012), 0.36, -0.3], [xOf(-0.012), 0.36, 0.3], 0.016, 'rubber', 6));
+  faces.push(...cylinder([xOf(-0.012), 0.36, -0.3], [xOf(0.04), 0.28, -0.3], 0.014, 'rubber', 5));
+  faces.push(...cylinder([xOf(-0.012), 0.36, 0.3], [xOf(0.04), 0.28, 0.3], 0.014, 'rubber', 5));
+  faces.push(...cylinder([xOf(0.03), 0.18, 0], [xOf(-0.045), 0.17, 0], 0.05, 'metalDark', 8));
+  faces.push(...sculpt([
+    {x: xOf(0.17), y: deckAt(0.17) + 0.015, z: 0, halfW: 0.2, height: 0.13},
+    {x: xOf(0.26), y: deckAt(0.26) + 0.02, z: 0, halfW: 0.22, height: 0.12},
+    {x: xOf(0.4), y: deckAt(0.4) + 0.025, z: 0, halfW: 0.19, height: 0.1},
+    {x: xOf(0.52), y: deckAt(0.52) + 0.02, z: 0, halfW: 0.15, height: 0.08},
+    {x: xOf(0.61), y: deckAt(0.61) + 0.015, z: 0, halfW: 0.11, height: 0.055},
+  ], 'seat'));
+  const grabY = deckAt(0.19) + 0.2;
+  faces.push(...cylinder([xOf(0.175), grabY, -0.1], [xOf(0.175), grabY, 0.1], 0.012, 'rubber', 6));
+  faces.push(...cylinder([xOf(0.175), grabY, -0.1], [xOf(0.21), deckAt(0.21) + 0.12, -0.1], 0.01, 'rubber', 5));
+  faces.push(...cylinder([xOf(0.175), grabY, 0.1], [xOf(0.21), deckAt(0.21) + 0.12, 0.1], 0.01, 'rubber', 5));
   for (const side of [-1, 1]) {
-    faces.push(...box(xOf(0.38), deckAt(0.38) - 0.04, side * 0.34, 1.15, 0.05, 0.2, 'traction', true));
-    faces.push(...cylinder(
-      [xOf(0.12), deckAt(0.2) + 0.02, side * 0.52],
-      [xOf(0.7), deckAt(0.62) + 0.03, side * 0.36],
-      0.028, 'stripe', 6,
-    ));
-    faces.push(...box(xOf(0.14), 0.3, side * 0.58, 0.5, 0.05, 0.1, 'hull'));
+    faces.push(...box(xOf(0.4), deckAt(0.4) + 0.02, side * 0.34, 0.82, 0.018, 0.14, 'traction', true));
+    faces.push(...box(xOf(0.08), deckAt(0.08) - 0.01, side * 0.52, 0.16, 0.05, 0.05, 'rubber'));
+    faces.push(...box(xOf(0.16), deckAt(0.16) - 0.09, side * 0.58, 0.09, 0.028, 0.02, 'marker'));
+    faces.push(...box(xOf(0.84), deckAt(0.84) - 0.07, side * 0.24, 0.08, 0.026, 0.018, 'marker'));
   }
-  const barX = xOf(0.54);
-  const barY = 0.8;
-  faces.push(...cylinder([barX + 0.08, deckAt(0.58) + 0.1, 0], [barX, barY, 0], 0.028, 'metalDark', 8));
-  faces.push(...cylinder([barX - 0.06, barY, -0.24], [barX + 0.02, barY + 0.015, 0.24], 0.026, 'metal', 8));
-  faces.push(...cylinder([barX - 0.06, barY, -0.24], [barX - 0.14, barY - 0.02, -0.32], 0.034, 'rubber', 6));
-  faces.push(...cylinder([barX + 0.02, barY, 0.24], [barX - 0.06, barY - 0.02, 0.32], 0.034, 'rubber', 6));
   for (const side of [-1, 1]) {
-    faces.push(...cylinder([barX - 0.02, barY, side * 0.12], [barX - 0.06, barY + 0.07, side * 0.26], 0.012, 'metalDark', 5));
-    faces.push(...box(barX - 0.06, barY + 0.08, side * 0.28, 0.035, 0.045, 0.06, 'metal'));
+    let prev = null;
+    for (let i = 3; i <= 26; i++) {
+      const t = i / stations;
+      const next = [xOf(t), deckAt(t) + 0.008, side * curveAt(beamFrac, t) * (beam / 2)];
+      if (prev) faces.push(...cylinder(prev, next, 0.011, 'rubber', 5));
+      prev = next;
+    }
   }
-  faces.push(...cylinder([xOf(0.2), deckAt(0.22) + 0.26, -0.12], [xOf(0.2), deckAt(0.22) + 0.26, 0.12], 0.016, 'metalDark', 5));
-  faces.push(...box(xOf(0.62), deckAt(0.64) + 0.08, 0, 0.18, 0.06, 0.24, 'console'));
-  faces.push(...box(xOf(0.66), deckAt(0.66) + 0.13, 0, 0.015, 0.05, 0.1, 'screen'));
-  faces.push(...box(xOf(0.08), deckAt(0.08) + 0.02, 0, 0.46, 0.045, 1.02, 'traction', true));
-  faces.push(...box(xOf(0.02), 0.28, 0, 0.1, 0.08, 0.22, 'rubber'));
-  faces.push(...cylinder([xOf(0.01), 0.24, 0], [xOf(-0.02), 0.24, 0], 0.07, 'metalDark', 8));
-  faces.push(...box(xOf(0.97), deckAt(0.97) + 0.01, 0, 0.05, 0.025, 0.05, 'metal'));
+  faces.push(...sculpt([
+    {x: xOf(0.63), y: deckAt(0.63) + 0.005, z: 0, halfW: 0.14, height: 0.05},
+    {x: xOf(0.72), y: deckAt(0.72) - 0.005, z: 0, halfW: 0.18, height: 0.09},
+    {x: xOf(0.82), y: deckAt(0.82) - 0.01, z: 0, halfW: 0.13, height: 0.1},
+    {x: xOf(0.91), y: deckAt(0.91) - 0.015, z: 0, halfW: 0.07, height: 0.06},
+    {x: xOf(0.97), y: deckAt(0.97) - 0.01, z: 0, halfW: 0.03, height: 0.03},
+  ], 'hood'));
+  for (const side of [-1, 1]) {
+    const z = side * 0.16;
+    for (let i = 0; i < 2; i++) {
+      const x = xOf(0.76) + i * 0.05;
+      const y = deckAt(0.78) + 0.05 + i * 0.012;
+      faces.push(...orient([{
+        pts: [[x, y, z], [x + 0.09, y + 0.045, z + side * 0.012], [x + 0.085, y + 0.062, z + side * 0.012], [x - 0.006, y + 0.016, z]],
+        mat: 'rubber',
+        cast: false,
+      }], [x, y, 0]).map((face) => ({...face, cast: false})));
+    }
+  }
+  faces.push(...windshield(xOf(0.66), -0.18, 0.18, deckAt(0.66) + 0.07, 0.14, 0.18, 2));
+  faces.push(...box(xOf(0.7), deckAt(0.7) + 0.1, 0, 0.012, 0.045, 0.09, 'screen'));
+  const barX = xOf(0.59);
+  const barY = deckAt(0.59) + 0.24;
+  faces.push(...cylinder([barX + 0.045, deckAt(0.62) + 0.07, 0], [barX, barY, 0], 0.018, 'metalDark', 8));
+  faces.push(...cylinder([barX - 0.02, barY, -0.18], [barX + 0.012, barY + 0.01, 0.18], 0.016, 'metalDark', 8));
+  faces.push(...cylinder([barX - 0.02, barY, -0.18], [barX - 0.055, barY - 0.01, -0.27], 0.024, 'rubber', 6));
+  faces.push(...cylinder([barX + 0.012, barY, 0.18], [barX - 0.02, barY - 0.01, 0.27], 0.024, 'rubber', 6));
+  for (const side of [-1, 1]) {
+    faces.push(...cylinder([barX, barY, side * 0.08], [barX - 0.015, barY + 0.055, side * 0.16], 0.008, 'metalDark', 5));
+    faces.push(...box(barX - 0.02, barY + 0.065, side * 0.17, 0.02, 0.028, 0.04, 'metal'));
+  }
+  faces.push(...box(xOf(0.985), deckAt(0.985), 0, 0.05, 0.035, 0.06, 'rubber'));
   faces.push(...box(0, 0.1, 0.28, 2.2, 0.06, 0.07, 'cradle'));
   faces.push(...box(0, 0.1, -0.28, 2.2, 0.06, 0.07, 'cradle'));
   faces.push(...box(-0.85, 0.08, 0.28, 0.07, 0.1, 0.09, 'cradle'));
@@ -678,6 +782,61 @@ export function craftMesh(kind) {
   }));
 }
 
+function fitProjection(faces, cam, paint, width, height) {
+  const viewW = Math.max(1, Number(width) || 1);
+  const viewH = Math.max(1, Number(height) || 1);
+  const colors = palette(paint && typeof paint === 'object' ? paint : NEUTRAL);
+  const drawn = [];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const face of faces) {
+    const normal = faceNormal(face.pts);
+    if (dot(normal, norm(sub(cam.pos, centroid(face.pts)))) <= 0) continue;
+    const pts = face.pts.map((p) => projectPoint(p, cam));
+    if (pts.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y) || p.depth < 0.2)) continue;
+    for (const p of pts) {
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+    }
+    const shaded = shade(face.mat, normal, norm(sub(cam.pos, centroid(face.pts))), colors);
+    drawn.push({
+      pts,
+      fill: shaded.color,
+      opacity: shaded.opacity,
+      depth: pts.reduce((sum, p) => sum + p.depth, 0) / pts.length,
+      layer: layerOf(face.mat),
+    });
+  }
+  if (!drawn.length) return {width: viewW, height: viewH, paths: []};
+  const boundsW = Math.max(1, maxX - minX);
+  const boundsH = Math.max(1, maxY - minY);
+  const margin = 12;
+  const scale = Math.min((viewW - margin * 2) / boundsW, (viewH - margin * 2) / boundsH);
+  const ox = (viewW - boundsW * scale) / 2 - minX * scale;
+  const oy = (viewH - boundsH * scale) / 2 - minY * scale;
+  const paths = drawn.sort((a, b) => {
+    const delta = b.depth - a.depth;
+    return Math.abs(delta) > 0.05 ? delta : a.layer - b.layer || delta;
+  }).map((face) => ({
+    d: pathFrom(face.pts.map((p) => ({x: p.x * scale + ox, y: p.y * scale + oy}))),
+    fill: face.fill,
+    opacity: face.opacity,
+  }));
+  return {width: viewW, height: viewH, paths};
+}
+
+export function renderCraft(kind, input, width, height, view = 'side') {
+  const documentColor = input && typeof input === 'object' ? input.document : input;
+  const override = input && typeof input === 'object' ? input.paint : null;
+  const paint = kind === 'jetski' ? jetPaint(documentColor, override) : paintOf(documentColor);
+  const faces = craftMesh(kind).filter((face) => face.mat !== 'cradle');
+  const cam = view === 'three'
+    ? makeCamera([0, 0.42, 0], 0.62, 0.42, 7.2, 9.4)
+    : makeCamera([0, 0.46, 0], 0, 0.14, 11, 18);
+  return fitProjection(faces, cam, paint, width, height);
+}
+
 export function culledCount(kind) {
   const mesh = MESHES[kind] || MESHES.unknown;
   const cam = makeCamera([0, 0.5, 0], -0.25, 0.95, 16, 18);
@@ -698,6 +857,7 @@ function cleanSlot(raw) {
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : null,
     vessel_type: typeof raw.vessel_type === 'string' && raw.vessel_type.trim() ? raw.vessel_type.trim() : null,
     hull_color: typeof raw.hull_color === 'string' && raw.hull_color.trim() ? raw.hull_color.trim() : null,
+    paint: jetOverride(raw.paint),
     stage: typeof raw.stage === 'string' && raw.stage.trim() ? raw.stage.trim() : null,
     heat: heatStep(raw.heat),
     warning: raw.warning === true,
@@ -846,15 +1006,17 @@ function palette(paint) {
   const hull = paint.hull;
   const light = luminance(hull);
   const accent = typeof paint.accent === 'string' ? paint.accent : '';
+  const stripe = typeof paint.panel === 'string' ? paint.panel : (accent || (light > 0.8 ? '#8ea0b4' : mixHex(hull, '#10141c', 0.28)));
   return {
     hull,
-    hood: mixHex(hull, '#ffffff', light > 0.82 ? 0.04 : 0.08),
+    hood: typeof paint.hood === 'string' ? paint.hood : mixHex(hull, '#ffffff', light > 0.82 ? 0.04 : 0.08),
     topside: light > 0.78 ? mixHex(hull, '#ffffff', 0.45) : mixHex('#fbfcfe', hull, 0.1),
     deck: '#f7f5f2',
-    bottom: '#d5dde6',
-    stripe: accent || (light > 0.8 ? '#8ea0b4' : mixHex(hull, '#10141c', 0.28)),
+    bottom: typeof paint.bottom === 'string' ? paint.bottom : '#d5dde6',
+    stripe,
+    panel: stripe,
     traction: '#1c2026',
-    seat: '#24282e',
+    seat: typeof paint.seat === 'string' ? paint.seat : '#24282e',
     upholstery: '#e7d3b1',
     glass: '#40677d',
     screen: '#9fd0ea',
@@ -873,6 +1035,7 @@ function palette(paint) {
     sheen: '#ffffff',
     shadow: '#6a7586',
     ao: '#1c2430',
+    marker: '#ef7a1a',
   };
 }
 
@@ -887,10 +1050,10 @@ function shade(mat, normal, view, colors) {
   if (mat === 'floor' || mat === 'pad') return {color: colors[mat] || colors.pad, opacity: 1};
   const base = colors[mat] || colors.hull;
   const ndl = Math.max(0, dot(normal, LIGHT));
-  const body = mat === 'hull' || mat === 'hood' || mat === 'stripe';
+  const body = mat === 'hull' || mat === 'hood' || mat === 'stripe' || mat === 'panel' || mat === 'seat' || mat === 'marker';
   const wrap = Math.min(1, (body ? 0.7 : 0.49) + ndl * (body ? 0.3 : 0.51));
   const half = norm(add(LIGHT, view));
-  const glossy = mat === 'glass' || mat === 'screen' || mat === 'hull' || mat === 'hood' || mat === 'topside' || mat === 'metal';
+  const glossy = mat === 'glass' || mat === 'screen' || mat === 'hull' || mat === 'hood' || mat === 'panel' || mat === 'topside' || mat === 'metal';
   const spec = Math.pow(Math.max(0, dot(normal, half)), glossy ? 36 : 18) * (body ? 0.14 : glossy ? 0.42 : 0.08);
   let color = scaleLight(base, wrap);
   if (spec > 0.08) color = mixHex(color, '#ffffff', Math.min(0.62, spec));
@@ -1075,7 +1238,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
       const stats = meshStats(slot.kind);
       const shiftX = slot.bowX - column.facing * stats.maxX;
       const faces = placeFaces(slot.kind, column.facing, shiftX, slot.cz);
-      const paint = paintOf(slot.hull_color);
+      const paint = slot.kind === 'jetski' ? jetPaint(slot.hull_color, slot.paint) : paintOf(slot.hull_color);
       for (const face of faces) solids.push({...face, paint});
       const hullShadow = shadowOf(faces);
       if (hullShadow.length >= 3) shadows.push({pts: hullShadow, mat: 'shadow', paint: null});
