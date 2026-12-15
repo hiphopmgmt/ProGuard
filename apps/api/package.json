@@ -12,7 +12,8 @@
     "ops:tick": "node --env-file-if-exists=.env dist/ops-worker.mjs",
     "runtime:check": "node --env-file-if-exists=.env dist/runtime-worker.mjs --check",
     "runtime:worker": "node --env-file-if-exists=.env dist/runtime-worker.mjs",
-    "storage:setup": "node --env-file-if-exists=.env dist/setup-document-bucket.mjs"
+    "storage:setup": "node --env-file-if-exists=.env dist/setup-document-bucket.mjs",
+    "mary:release-check": "node dist/mary-release-check.mjs"
   },
   "dependencies": {
     "@nestjs/common": "11.1.6",

@@ -1,0 +1,40 @@
+
+do $test$
+declare d uuid;a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();t uuid:=gen_random_uuid();v uuid:=gen_random_uuid();cy uuid:=gen_random_uuid();e uuid:=gen_random_uuid();owner uuid:=gen_random_uuid();other uuid:=gen_random_uuid();link uuid:=gen_random_uuid();job uuid;out_id uuid;acct text;rec text;
+begin
+ select department_id,provider_account_id,provider_recipient_id into d,acct,rec from proguard_private.meta_channel_accounts where channel='whatsapp' and active and outbound_enabled limit 1;
+ if d is null then raise exception 'Configured channel needed';end if;
+ insert into auth.users(id,email) values(a,a::text||'@example.invalid'),(b,b::text||'@example.invalid');
+ insert into public.memberships(user_id,role,department_id) values(a,'admin',null),(b,'manager',d);
+ insert into public.customers(id,department_id,name) values(owner,d,'Synthetic owner'),(other,d,'Synthetic other owner');
+ insert into proguard_private.mary_threads(id,department_id,channel,account_ref,recipient_ref,sender_ref) values(t,d,'whatsapp',acct,rec,'fixture-'||t::text);
+ insert into proguard_private.channel_inbox(channel,provider_event_id,body_sha256,provider_account_id,provider_recipient_id,department_id,sender_ref,message_kind,message_text,provider_event_at,status) values('whatsapp',gen_random_uuid()::text,repeat('a',64),acct,rec,d,'fixture-'||t::text,'text','fixture',now()-interval '1 second','review_required');
+ insert into proguard_private.mary_customer_links(id,thread_id,customer_id,state,evidence_ref,proposed_by,reviewed_by,verified_at,expires_at) values(link,t,owner,'verified','synthetic link',a,b,now()-interval '1 day',now()+interval '1 day');
+ insert into proguard_private.nautical_vessels(id,department_id,owner_id,name,registration) values(v,d,owner,'Synthetic owner vessel','TEST-'||left(v::text,8));
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated','aal','aal2')::text,true);
+ begin perform public.mary_owner_notice_route_set(v,'nautical_launch_requested',link,true,'synthetic consent');raise exception 'Missing consent accepted';exception when insufficient_privilege then null;end;
+ insert into proguard_private.mary_customer_consents(customer_id,channel,purpose,status,evidence_ref,notice_version,source,recorded_by,recorded_at,expires_at) values(owner,'whatsapp','service_updates','granted','synthetic consent','test','customer_request',a,now()-interval '1 day',now()+interval '1 day');
+ if not public.mary_owner_notice_route_set(v,'nautical_launch_requested',link,true,'synthetic opt-in') then raise exception 'Owner enrollment failed';end if;
+ update proguard_private.mary_owner_notification_routes set updated_at=now()-interval '3 seconds' where vessel_id=v;
+ insert into proguard_private.nautical_cycles(id,vessel_id,stage) values(cy,v,'requested');
+ insert into proguard_private.nautical_events(id,vessel_id,cycle_id,actor_id,source,operation,next_stage,created_at) values(e,v,cy,a,'erp','request','requested',now()-interval '1 second');
+ perform set_config('request.jwt.claims','{"role":"service_role"}',true);
+ perform proguard_private.mary_proactive_tick();
+ select id into job from proguard_private.mary_proactive_jobs where source_event_id=e;
+ select id into out_id from proguard_private.meta_outbound where auto_proactive_id=job and thread_id=t;
+ if out_id is null or not proguard_private.mary_proactive_eligible(out_id) then raise exception 'Owner outbox eligibility failed';end if;
+ if exists(select 1 from proguard_private.meta_outbound where id=out_id and (body like '%/mary%' or body like '%ERP%' or body not like '%Synthetic owner vessel%')) then raise exception 'Internal or incorrect owner payload';end if;
+ perform proguard_private.mary_proactive_tick();
+ if (select count(*) from proguard_private.meta_outbound where auto_proactive_id=job and thread_id=t)<>1 then raise exception 'Duplicate owner send';end if;
+ update proguard_private.mary_customer_consents set status='revoked' where customer_id=owner and channel='whatsapp' and purpose='service_updates';
+ if proguard_private.mary_proactive_eligible(out_id) then raise exception 'Revoked consent allowed';end if;
+ update proguard_private.mary_customer_consents set status='granted' where customer_id=owner and channel='whatsapp' and purpose='service_updates';
+ update proguard_private.nautical_vessels set owner_id=other where id=v;
+ if proguard_private.mary_proactive_eligible(out_id) then raise exception 'Former owner eligible';end if;
+ update proguard_private.nautical_vessels set owner_id=owner where id=v;
+ update proguard_private.nautical_cycles set stage='preparing' where id=cy;
+ if proguard_private.mary_proactive_eligible(out_id) then raise exception 'Stale stage eligible';end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',b,'role','authenticated','aal','aal2')::text,true);
+ begin perform public.mary_owner_notice_routes_read();raise exception 'Non-admin read accepted';exception when insufficient_privilege then null;end;
+ if has_table_privilege('authenticated','proguard_private.mary_owner_notification_routes','SELECT') or has_function_privilege('anon','public.mary_owner_notice_route_set(uuid,text,uuid,boolean,text)','EXECUTE') then raise exception 'Unexpected privileges';end if;
+end;$test$;
