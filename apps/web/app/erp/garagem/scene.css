@@ -1,0 +1,133 @@
+.gs-scene {
+  --gs-zoom: 1;
+  position: relative;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 500px;
+  max-height: 800px;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 38%, #eef2f6 0%, #e5ebf1 68%, #dde4ec 100%);
+  color: #17304a;
+  font-family: Geist, ui-sans-serif, system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.gs-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.gs-scene.is-dragging .gs-view,
+.gs-scene.is-dragging .gs-bay { cursor: grabbing; }
+
+.gs-pan {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  will-change: transform;
+}
+
+.gs-pan.is-moving { transition: transform 200ms cubic-bezier(.2, .8, .2, 1); }
+
+.gs-zoom {
+  transform-origin: center center;
+  transition: transform 180ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.gs-svg { display: block; overflow: visible; }
+
+.gs-bay { cursor: pointer; }
+.gs-bay:focus { outline: none; }
+
+.gs-outline {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: calc(3px / var(--gs-zoom));
+  stroke-linejoin: round;
+}
+
+.gs-bay.is-selected .gs-outline {
+  fill: rgba(24, 58, 117, 0.14);
+  stroke: #183a75;
+}
+
+.gs-bay.is-highlighted .gs-outline {
+  fill: rgba(24, 58, 117, 0.08);
+  stroke: #183a75;
+  stroke-width: calc(4px / var(--gs-zoom));
+  stroke-dasharray: calc(9px / var(--gs-zoom)) calc(5px / var(--gs-zoom));
+}
+
+.gs-bay.is-selected.is-highlighted .gs-outline {
+  fill: rgba(24, 58, 117, 0.16);
+  stroke-dasharray: none;
+  stroke-width: calc(4px / var(--gs-zoom));
+}
+
+.gs-bay:focus-visible .gs-outline {
+  stroke: #183a75;
+  stroke-width: calc(3.5px / var(--gs-zoom));
+  fill: rgba(24, 58, 117, 0.1);
+}
+
+.gs-code {
+  fill: #41566c;
+  font-weight: 680;
+  stroke: #f4f7fa;
+  stroke-width: 3px;
+  paint-order: stroke;
+  font-family: inherit;
+}
+
+.gs-pill { fill: #fff; stroke: #d5dee8; stroke-width: 1; }
+.gs-pill-text, .gs-free, .gs-icon-text { font-family: inherit; font-size: 10px; font-weight: 650; }
+.gs-pill-text { fill: #17304a; }
+.gs-free { fill: #5c6e82; }
+.gs-icon { fill: none; stroke: #17304a; stroke-width: 1.4; }
+.gs-icon-text { fill: #17304a; font-size: 9px; font-weight: 750; stroke: none; }
+
+.gs-empty {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 8px 24px rgba(23, 48, 74, 0.08);
+  color: #41566c;
+  font-size: 14px;
+  font-weight: 650;
+  pointer-events: none;
+}
+
+.gs-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-pan.is-moving,
+  .gs-zoom { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .gs-bay:focus-visible .gs-outline,
+  .gs-bay.is-selected .gs-outline,
+  .gs-bay.is-highlighted .gs-outline { stroke: Highlight; }
+}
