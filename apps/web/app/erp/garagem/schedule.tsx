@@ -20,7 +20,7 @@ export function fortalezaLabel(value: string | null): string {
 export function GarageSchedule({events, onSelect}: {events: GarageEvent[]; onSelect: (event: GarageEvent) => void}) {
   return <details className="gm-card" open>
     <summary className="gm-card-head">
-      <strong>Agenda de hoje · Fortaleza</strong>
+      <strong>Agenda de hoje</strong>
       <b>{events.length}</b>
     </summary>
     {events.length ? <ol className="gm-agenda">

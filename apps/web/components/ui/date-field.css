@@ -1,0 +1,31 @@
+.pg-date { position: relative; display: grid; gap: 4px; }
+.pg-date-button, .pg-date-pop button, .pg-date-pop input { font: inherit; }
+.pg-date-button {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  width: 100% !important; height: auto !important; min-height: 38px !important; padding: 7px 10px !important;
+  border: 1px solid #d5deea !important; border-radius: 10px; background: #fff !important; color: #102647 !important;
+  cursor: pointer; white-space: normal !important;
+}
+.pg-date-button small { color: #5c6b82; }
+.pg-date-pop {
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: min(280px, 78vw);
+  display: grid; gap: 8px; padding: 10px; border: 1px solid #d5deea; border-radius: 14px;
+  background: #fff; box-shadow: 0 16px 40px #16324a24;
+}
+.pg-date-shortcuts, .pg-date-nav { display: flex; gap: 6px; align-items: center; }
+.pg-date-shortcuts button, .pg-date-nav button, .pg-date-grid button {
+  border: 1px solid #d5deea !important; background: #f4f7fb !important; color: #16325c !important;
+  border-radius: 8px; cursor: pointer; height: auto !important; min-height: 30px !important;
+  width: auto !important; padding: 4px 6px !important; white-space: normal !important; font-weight: 700;
+}
+.pg-date-shortcuts button { flex: 1; min-height: 30px; padding: 4px; font-size: 12px; font-weight: 700; }
+.pg-date-nav { justify-content: space-between; }
+.pg-date-nav button { width: 28px !important; height: 28px !important; }
+.pg-date-nav strong { font-size: 13px; text-transform: capitalize; }
+.pg-date-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.pg-date-grid span, .pg-date-grid i { text-align: center; color: #7b8ba3; font-size: 11px; }
+.pg-date-grid button { width: 100% !important; min-height: 30px !important; background: #fff !important; }
+.pg-date-grid button[aria-pressed="true"] { background: #155eef !important; border-color: #155eef !important; color: #fff !important; }
+.pg-date-grid button:disabled { opacity: .35; cursor: default; }
+.pg-date-pop label { display: grid; gap: 4px; color: #16325c; font-size: 12px; font-weight: 700; }
+.pg-date-pop input { min-height: 34px; border: 1px solid #d5deea; border-radius: 8px; padding: 4px 8px; }

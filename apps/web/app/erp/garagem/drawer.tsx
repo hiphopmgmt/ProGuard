@@ -3,7 +3,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import dynamic from 'next/dynamic';
-import {Anchor, ArrowRight, ClipboardList, Droplets, Fuel, MapPin, RotateCw, Ship, Wrench, X} from 'lucide-react';
+import {Anchor, ArrowRight, ClipboardList, Download, Droplets, FileText, Fuel, MapPin, RotateCw, Ship, Wrench, X} from 'lucide-react';
 import {technicalFields} from '../../../lib/nautical-technical-fields';
 import {nauticalForm,type NauticalResult} from '../embarcacoes/actions';
 import {garageDetail,type Detail} from './actions';
@@ -12,6 +12,10 @@ import {Brand} from './brand';
 import {JetPaintStudio} from './jet-paint';
 import {kindOf, type JetOverride} from './models.mjs';
 import {Placement} from './placement';
+import {DateField} from '../../../components/ui/date-field';
+import {FuelGauge} from '../../../components/ui/fuel-gauge';
+import {useToast} from '../../../components/ui/toaster';
+import {uploadVesselFiles} from '../embarcacoes/vessel-form';
 import './drawer.css';
 
 const Care=dynamic(()=>import('./care').then(m=>m.GarageCare),{loading:()=> <p>Carregando zeladoria…</p>});
@@ -30,7 +34,44 @@ function Info({rows}:{rows:[string,string|number|null][]}){
   return <dl className="gd-grid">{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'—'}</dd></div>)}</dl>;
 }
 
-function RecordInfo({detail:d,slot:s}:{detail:Detail;slot:Slot}){
+function isImage(file:{kind:string;filename:string}){
+  return file.kind==='photo'||/\.(jpe?g|png|gif|webp)$/i.test(file.filename);
+}
+function Attachments({vesselId,version,files,onUploaded}:{vesselId:string;version:number;files:Detail['files'];onUploaded:()=>void}){
+  const toast=useToast();
+  const [busy,setBusy]=useState(false);
+  async function send(list:File[]){
+    if(!list.length||busy)return;
+    setBusy(true);
+    const saved=await uploadVesselFiles(vesselId,version,[],list.slice(0,6));
+    setBusy(false);
+    if(!saved.ok)toast.error(saved.message.replace(/^A embarcação foi cadastrada\. /,''));
+    else {toast.success('Arquivos anexados.');onUploaded();}
+  }
+  async function download(file:Detail['files'][number]){
+    const response=await fetch('/api/nautica/file?id='+file.id);
+    if(!response.ok){toast.error('Não foi possível baixar o arquivo.');return;}
+    const blob=await response.blob();
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');
+    link.href=url;link.download=file.filename;link.click();
+    URL.revokeObjectURL(url);
+  }
+  return <section className="gd-files">
+    <div className="gd-drop" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();void send([...event.dataTransfer.files]);}}>
+      <strong>Anexos</strong>
+      <label>Enviar arquivos<input type="file" multiple disabled={busy} onChange={event=>{const list=[...(event.target.files??[])];event.target.value='';void send(list);}}/></label>
+      <small>Arraste arquivos para esta área ou escolha no botão.</small>
+    </div>
+    {files.length?<ul>{files.map(file=><li key={file.id}>
+      {isImage(file)?<img src={'/api/nautica/file?id='+file.id} alt=""/>:<FileText size={28} aria-hidden/>}
+      <span>{file.filename}</span>
+      <a href={'/api/nautica/file?id='+file.id} target="_blank" rel="noopener">Abrir</a>
+      <button type="button" onClick={()=>void download(file)}><Download size={14}/>Baixar</button>
+    </li>)}</ul>:<p>Nenhum anexo enviado.</p>}
+  </section>;
+}
+function RecordInfo({detail:d,slot:s,onUploaded}:{detail:Detail;slot:Slot;onUploaded:()=>void}){
   const populated=technicalFields.filter(f=>d.technical_profile[f.key]!=null && d.technical_profile[f.key]!=='');
   return <>
     <Info rows={[
@@ -50,9 +91,7 @@ function RecordInfo({detail:d,slot:s}:{detail:Detail;slot:Slot}){
     <details><summary>Ficha técnica · {populated.length} campos</summary>
       <Info rows={populated.map(f=>[f.label,String(d.technical_profile[f.key])])}/>
     </details>
-    <details><summary>Anexos · {d.files.length}</summary>
-      {d.files.map(f=><p key={f.id}><a href={`/api/nautica/file?id=${f.id}`} target="_blank" rel="noopener">{f.filename}</a></p>)}
-    </details>
+    <Attachments vesselId={s.vessel_id!} version={d.version} files={d.files} onUploaded={onUploaded}/>
     <details><summary>Histórico recente · {d.history.length}</summary>
       {d.history.map((h,i)=><article key={i}>
         <small>{time(h.created_at)}</small>
@@ -74,6 +113,7 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
   const [action,setAction]=useState('');
   const [detail,setDetail]=useState<Detail|null|undefined>();
   const [result,setResult]=useState<NauticalResult|null>(null);
+  const toast=useToast();
   const [busy,setBusy]=useState(false);
   const key=useRef<string|null>(null);
   const refresh=useCallback(()=>router.refresh(),[router]);
@@ -95,6 +135,15 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
     garageDetail(vesselId).then(d=>{if(active)setDetail(d);}).catch(()=>{if(active)setDetail(null);});
     return ()=>{active=false;};
   },[vesselId,s.version]);
+  useEffect(()=>{
+    if(!result)return;
+    if(result.ok)toast.success(result.message);
+    else toast.error(result.message);
+  },[result,toast]);
+  const reloadDetail=useCallback(()=>{
+    if(!vesselId)return;
+    void garageDetail(vesselId).then(next=>{if(next)setDetail(next);});
+  },[vesselId]);
 
   async function submit(run:(key:string)=>Promise<NauticalResult>){
     if(busy)return;
@@ -141,14 +190,13 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
       </>}
       <div className="gd-body">
         {s.restricted?<p>A vaga está ocupada. A ficha não está disponível no seu departamento.</p>:<>
-          {result&&<p role={result.ok?'status':'alert'}>{result.message}</p>}
           {tab==='care'&&records.length>0&&<Care vessels={records} onChange={refresh} initialKind={kind}/>}
           {tab==='place'&&<fieldset disabled={busy}><Placement slot={s} data={data} submit={submit}/></fieldset>}
           {tab==='info'&&vesselId&&<>
             {kindOf(s.vessel_type)==='jetski'&&<JetPaintStudio key={`${vesselId}:${s.hull_color??''}`} vesselId={vesselId} hullColor={s.hull_color} onChange={onPaint??(()=>undefined)}/>}
             {s.has_photo&&<img className="gd-photo" src={`/api/nautica/photo?id=${vesselId}&v=${s.version}`} alt={s.name??'Embarcação'}/>}
             <div className="gd-stats"><span><Anchor size={15}/>{stages[s.stage??'']??'Guardada'}</span>
-              <span><Fuel size={15}/>{s.fuel_percent==null?'Nível não informado':`${s.fuel_percent}%`}</span></div>
+              <FuelGauge value={s.fuel_percent} size={92}/></div>
             {s.warning&&<ul>{alerts(s).map(({label,icon:Icon})=><li key={label}><Icon size={15}/>{label}</li>)}</ul>}
             <fieldset disabled={busy}>
               <div className="gd-buttons">
@@ -170,8 +218,8 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
                 void submit(id=>{form.set('key',id);return nauticalForm(form);});
               }}>
                 {action==='request'?<>
-                  <label>Saída prevista · Fortaleza<input type="datetime-local" name="planned_departure"/></label>
-                  <label>Retorno previsto · Fortaleza<input type="datetime-local" name="planned_return"/></label>
+                  <label>Saída prevista<DateField name="planned_departure" aria-label="Saída prevista"/></label>
+                  <label>Retorno previsto<DateField name="planned_return" aria-label="Retorno previsto"/></label>
                   <label>Ocupação<input type="number" name="occupancy" min={0} max={detail?.capacity??500}/></label>
                   <label>Marinheiro / responsável<input name="responsible" maxLength={160}/></label>
                   <label>Destino<input name="destination" maxLength={240}/></label>
@@ -185,7 +233,7 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
                   <button type="button" onClick={()=>setAction('')}>Cancelar</button></div>
               </form>}
             </fieldset>
-            {detail===undefined?<p>Carregando ficha…</p>:detail?<RecordInfo detail={detail} slot={s}/>:<p role="alert">Ficha indisponível. Atualize o mapa.</p>}
+            {detail===undefined?<p>Carregando ficha…</p>:detail?<RecordInfo detail={detail} slot={s} onUploaded={reloadDetail}/>:<p role="alert">Ficha indisponível. Atualize o mapa.</p>}
           </>}
         </>}
       </div>

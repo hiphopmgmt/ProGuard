@@ -23,7 +23,7 @@ const money=v=>{try{return cents(v);}catch{throw new MaryErpError('Informe o val
 const count=(v,min,max,label)=>{try{return intBetween(v,min,max);}catch{throw new MaryErpError('Confira '+label+'.');}};
 const version=v=>count(v,1,1000000,'a versão');
 const optionalDay=v=>v==='-'?null:day(v);
-const when=v=>{const local=parseLocal(v);if(local)return local;if(typeof v==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(v)&&Number.isFinite(Date.parse(v)))return new Date(v).toISOString();throw new MaryErpError('Use AAAA-MM-DDTHH:MM no horário de Fortaleza, ou um instante ISO com fuso.');};
+const when=v=>{const local=parseLocal(v);if(local)return local;if(typeof v==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(v)&&Number.isFinite(Date.parse(v)))return new Date(v).toISOString();throw new MaryErpError('Use AAAA-MM-DDTHH:MM, ou um instante ISO com fuso.');};
 const optionalWhen=v=>v==='-'?null:when(v);
 const need=(fields,n,help)=>{if(fields.length!==n||fields.some(v=>!v))throw new MaryErpError(help);return fields;};
 const confirm=v=>{if(v!=='sim')throw new MaryErpError('Repita o comando terminando com sim para confirmar.');};
@@ -178,7 +178,7 @@ async tarefas(ctx){allow(ctx.role,CRM);return present('Tarefas',await read(ctx.d
 async conhecimento(ctx){allow(ctx.role,CRM);return present('Conhecimento',await read(ctx.db.from('mary_knowledge').select('id,title,status,audience').order('created_at',{ascending:false}).limit(30)),'/erp/conhecimento');},
 async serviços(ctx){allow(ctx.role,CRM);return present('Serviços',await call(ctx.db,'list_staff_services'),'/erp/catalogo');},
 async 'catálogo'(ctx){allow(ctx.role,MANAGE);return present('Catálogo',await call(ctx.db,'catalog_management_snapshot'),'/erp/catalogo');},
-async agenda(ctx){allow(ctx.role,CRM);const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=k=>parts.find(x=>x.type===k).value;const today=get('year')+'-'+get('month')+'-'+get('day');const from=new Date(today+'T00:00:00-03:00').toISOString();const to=new Date(Date.parse(from)+86400000).toISOString();return present('Agenda de hoje · Fortaleza',await call(ctx.db,'list_staff_bookings',{p_from:from,p_to:to}),'/erp/calendario');},
+async agenda(ctx){allow(ctx.role,CRM);const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=k=>parts.find(x=>x.type===k).value;const today=get('year')+'-'+get('month')+'-'+get('day');const from=new Date(today+'T00:00:00-03:00').toISOString();const to=new Date(Date.parse(from)+86400000).toISOString();return present('Agenda de hoje',await call(ctx.db,'list_staff_bookings',{p_from:from,p_to:to}),'/erp/calendario');},
 async espera(ctx){allow(ctx.role,CRM);return present('Lista de espera',await call(ctx.db,'staff_booking_waitlist'),'/erp/reservas/espera');},
 async propostas(ctx){allow(ctx.role,CRM);const [customer]=need(ctx.fields.slice(1),1,'Consultar | propostas | ID cliente');return present('Propostas',await call(ctx.db,'mary_sales_quotes_read',{p_customer:id(customer,'ID do cliente'),p_thread:null}),'/erp/reservas/comercial');},
 async inbox(ctx){allow(ctx.role,ALL);const rows=await call(ctx.db,'staff_channel_inbox');const safe=Array.isArray(rows)?rows.map(r=>({id:r.id,title:r.channel,status:r.status})):[];return present('Inbox',safe,'/erp/inbox');},

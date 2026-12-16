@@ -43,6 +43,6 @@ export function LiveGarage({initial}:{initial:GarageData|null}){
   },[router]);
   return <>
     {initial?<GarageMap initial={initial}/>:<p role="alert">Mapa indisponível. Não foi possível confirmar a ocupação. <button type="button" onClick={()=>router.refresh()}>Tentar novamente</button></p>}
-    {initial&&<small>{live?'Sincronização em tempo real':'Atualização periódica'} · Horário de Fortaleza</small>}
+    {initial&&<small>{live?'Sincronização em tempo real':'Atualização periódica'}</small>}
   </>;
 }
