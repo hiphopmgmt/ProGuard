@@ -1,6 +1,8 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { createPortal } from "react-dom"
+import { alignFixed } from "./pop-place"
 import "./date-field.css"
 
 function fortalezaDay(date = new Date()) {
@@ -51,8 +53,9 @@ export function DateField({ name, mode = "datetime", value, defaultValue, onChan
   const [time, setTime] = useState(initial.slice(11, 16) || fortalezaTime())
   const [open, setOpen] = useState(false)
   const [cursor, setCursor] = useState(day.slice(0, 7))
-  const [place, setPlace] = useState<{top: number; left: number; width: number} | null>(null)
+  const [host, setHost] = useState<HTMLElement | null>(null)
   const root = useRef<HTMLDivElement>(null)
+  const pop = useRef<HTMLDivElement>(null)
   const submitted = mode === "date" ? day : day + "T" + time
   useEffect(() => {
     if (value == null) return
@@ -64,12 +67,27 @@ export function DateField({ name, mode = "datetime", value, defaultValue, onChan
   useEffect(() => {
     if (!open) return
     function close(event: MouseEvent) {
-      if (event.target instanceof Node && root.current?.contains(event.target)) return
+      const target = event.target
+      if (target instanceof Node && (root.current?.contains(target) || pop.current?.contains(target))) return
       setOpen(false)
     }
     document.addEventListener("mousedown", close)
     return () => document.removeEventListener("mousedown", close)
   }, [open])
+  useLayoutEffect(() => {
+    if (!open) return
+    const button = root.current?.querySelector("button")
+    const panel = pop.current
+    if (!button || !panel) return
+    const place = () => alignFixed(button, panel, 280)
+    place()
+    window.addEventListener("resize", place)
+    window.addEventListener("scroll", place, true)
+    return () => {
+      window.removeEventListener("resize", place)
+      window.removeEventListener("scroll", place, true)
+    }
+  }, [open, cursor, mode])
   const month = useMemo(() => {
     const [year, monthNumber] = cursor.split("-").map(Number)
     const first = new Date(Date.UTC(year, monthNumber - 1, 1))
@@ -85,17 +103,7 @@ export function DateField({ name, mode = "datetime", value, defaultValue, onChan
   }
   function reveal() {
     const button = root.current?.querySelector("button")
-    const rect = button?.getBoundingClientRect()
-    const host = button?.closest("dialog")?.getBoundingClientRect()
-    if (!rect) return
-    const width = Math.min(280, window.innerWidth - 16)
-    const originTop = host?.top ?? 0
-    const originLeft = host?.left ?? 0
-    let left = rect.left - originLeft
-    if (rect.left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - 8 - width) - originLeft
-    let top = rect.bottom - originTop + 6
-    if (rect.bottom + 340 > window.innerHeight) top = Math.max(8, rect.top - originTop - 340)
-    setPlace({top, left, width})
+    setHost(button?.closest("dialog") ?? document.body)
     setOpen(current => !current)
   }
   function chooseTime(next: string) {
@@ -112,7 +120,7 @@ export function DateField({ name, mode = "datetime", value, defaultValue, onChan
       <strong>{labelOf(day)}</strong>
       {mode === "datetime" && <small>{time}</small>}
     </button>
-    {open && <div className="pg-date-pop" role="dialog" aria-label="Calendário" style={place ? {position: "fixed", top: place.top, left: place.left, width: place.width} : undefined}>
+    {open && host && createPortal(<div ref={pop} className="pg-date-pop" role="dialog" aria-label="Calendário">
       <div className="pg-date-shortcuts">
         <button type="button" onClick={() => choose(today)}>Hoje</button>
         <button type="button" onClick={() => choose(shiftDay(today, 1))}>Amanhã</button>
@@ -130,7 +138,7 @@ export function DateField({ name, mode = "datetime", value, defaultValue, onChan
           : <i key={"empty" + index} />)}
       </div>
       {mode === "datetime" && <label>Hora<input type="time" value={time} onChange={event => chooseTime(event.target.value)} /></label>}
-    </div>}
+    </div>, host)}
     <input type="hidden" name={name} value={submitted} required={required} />
   </div>
 }

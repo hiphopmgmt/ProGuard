@@ -1,4 +1,5 @@
-.gauge-root { position: relative; display: inline-block; color: #102647; line-height: 1; container-type: inline-size; }
+.gauge-root { position: relative; display: inline-grid; width: var(--gauge-size, 112px); height: var(--gauge-size, 112px); flex: none; color: #102647; line-height: 1; container-type: inline-size; }
+.gauge-root > svg { width: 100%; height: 100%; display: block; }
 .gauge-readout {
   position: absolute; inset: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 1px; pointer-events: none;
@@ -7,3 +8,5 @@
 .gauge-readout small { color: #5c6b82; font-size: 12cqi; font-weight: 700; }
 .gauge-readout svg { color: #155eef; }
 .fuel-gauge-empty { color: #5c6b82; font-size: 12px; }
+.nt-metrics > div:has(.gauge-root),
+.nt-compact-metrics > div:has(.gauge-root) { grid-template-columns: 1fr; }

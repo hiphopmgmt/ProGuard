@@ -1,8 +1,10 @@
 'use client';
-import {useEffect,useRef,useState,type SyntheticEvent} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {Battery,ClipboardList,Droplets,Fuel,RotateCw,Search,Ship,Sparkles,Tent,Waves,Wrench,type LucideIcon} from 'lucide-react';
 import {inspectBytes} from '../../../lib/nautical-sheet.mjs';
 import {DateField} from '../../../components/ui/date-field';
+import {alignFixed} from '../../../components/ui/pop-place';
 import {useToast} from '../../../components/ui/toaster';
 import {uploadVesselFiles} from '../embarcacoes/vessel-form';
 import {garageCareAssign,garageCareChecklist,garageCareRead,garageCareSchedule,garageCareTransition,garageInspectionSave} from './care-actions';
@@ -282,33 +284,46 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
 function CareMenu({kind,jobs,onPick}:{kind:GarageCareKind;jobs:CareJob[];onPick:(kind:GarageCareKind)=>void}){
  const Icon=KIND_ICONS[kind];
  const menu=useRef<HTMLDetailsElement>(null);
+ const panel=useRef<HTMLDivElement>(null);
+ const [open,setOpen]=useState(false);
+ const [host,setHost]=useState<HTMLElement|null>(null);
  const count=(item:GarageCareKind)=>jobs.filter(job=>job.kind===item&&openStatus(job.status)).length;
  const current=count(kind);
- function place(event:SyntheticEvent<HTMLDetailsElement>){
-  const panel=event.currentTarget.querySelector('div');
-  const summary=event.currentTarget.querySelector('summary');
-  if(!panel||!summary||!event.currentTarget.open)return;
-  const rect=summary.getBoundingClientRect();
-  const host=summary.closest('dialog')?.getBoundingClientRect();
-  panel.style.position='fixed';
-  panel.style.top=(rect.bottom-(host?.top??0)+6)+'px';
-  panel.style.left=(rect.left-(host?.left??0))+'px';
-  panel.style.width=rect.width+'px';
-  panel.style.maxHeight='min(360px, 60vh)';
-  panel.style.overflow='auto';
-  panel.style.zIndex='40';
- }
- return <details className="pg-care-menu" ref={menu} onToggle={place}>
+ useEffect(()=>{
+  if(!open)return;
+  function close(event:MouseEvent){
+   const target=event.target;
+   if(target instanceof Node && (menu.current?.contains(target)||panel.current?.contains(target)))return;
+   menu.current?.removeAttribute('open');
+   setOpen(false);
+  }
+  document.addEventListener('mousedown',close);
+  return ()=>document.removeEventListener('mousedown',close);
+ },[open]);
+ useLayoutEffect(()=>{
+  const summary=menu.current?.querySelector('summary');
+  if(!open||!summary||!panel.current)return;
+  const place=()=>alignFixed(summary,panel.current!,summary.getBoundingClientRect().width);
+  place();
+  window.addEventListener('resize',place);
+  window.addEventListener('scroll',place,true);
+  return ()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);};
+ },[open,kind]);
+ return <details className="pg-care-menu" ref={menu} onToggle={event=>{
+  const next=event.currentTarget.open;
+  setHost(event.currentTarget.closest('dialog')??document.body);
+  setOpen(next);
+ }}>
   <summary><Icon size={16}/><span>{KIND_LABELS[kind]}</span><b data-empty={current===0}>{current}</b></summary>
-  <div role="listbox" aria-label="Submódulos de zeladoria">
+  {open&&host&&createPortal(<div ref={panel} className="pg-care-menu-panel" role="listbox" aria-label="Submódulos de zeladoria">
    {GARAGE_CARE_KINDS.map(item=>{
     const ItemIcon=KIND_ICONS[item];
-    const open=count(item);
-    return <button key={item} type="button" role="option" aria-selected={kind===item} onClick={event=>{onPick(item);event.currentTarget.closest('details')?.removeAttribute('open');}}>
-     <ItemIcon size={16}/><span>{KIND_LABELS[item]}</span><b data-empty={open===0}>{open}</b>
+    const countOpen=count(item);
+    return <button key={item} type="button" role="option" aria-selected={kind===item} onClick={()=>{onPick(item);menu.current?.removeAttribute('open');setOpen(false);}}>
+     <ItemIcon size={16}/><span>{KIND_LABELS[item]}</span><b data-empty={countOpen===0}>{countOpen}</b>
     </button>;
    })}
-  </div>
+  </div>,host)}
  </details>;
 }
 function Job({job,data,checked,onToggle}:{job:CareJob;data:CareSnapshot;checked:boolean;onToggle:(id:string)=>void}){
