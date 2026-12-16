@@ -596,6 +596,14 @@ function buildUnknown() {
   return faces;
 }
 
+const JET_MARK = [
+  {mat: 'hull', cast: false, pts: [[-1.62, 0.38, -0.5], [-1.62, 0.38, 0.5], [0.25, 0.42, 0.58], [1.62, 0.5, 0.06], [1.62, 0.5, -0.06], [0.25, 0.42, -0.58]]},
+  {mat: 'panel', cast: false, pts: [[-1.45, 0.34, -0.6], [-1.45, 0.34, -0.42], [0.9, 0.4, -0.16], [0.15, 0.38, -0.62]]},
+  {mat: 'panel', cast: false, pts: [[-1.45, 0.34, 0.6], [-1.45, 0.34, 0.42], [0.9, 0.4, 0.16], [0.15, 0.38, 0.62]]},
+  {mat: 'seat', cast: false, pts: [[-1.2, 0.52, -0.16], [-0.15, 0.54, -0.14], [0.2, 0.5, -0.08], [0.2, 0.5, 0.08], [-0.15, 0.54, 0.14], [-1.2, 0.52, 0.16]]},
+  {mat: 'hood', cast: false, pts: [[0.4, 0.52, -0.2], [0.4, 0.52, 0.2], [1.4, 0.58, 0.05], [1.4, 0.58, -0.05]]},
+];
+
 const MESHES = {
   jetski: buildJetski(),
   boat: buildBoat(),
@@ -842,10 +850,10 @@ export function arrangeSlots(slots, pair, compact=false) {
     const right = groups.get('B') || [];
     const leftSize = columnSize(left, true);
     const rightSize = columnSize(right, true);
-    // Two jet cradles fit side by side in a wide bay. Never synthesize a
-    // second space in the final row or squeeze an existing boat into one.
+    // Each jet side of the aisle is two columns. A boat keeps one deep
+    // column. Never synthesize a space or squeeze that boat into a jet lane.
     for (const [side, block, facing, size] of [[left,'A',1,leftSize],[right,'B',-1,rightSize]]) {
-      const lanes = !compact && side.length >= 6 && size.depth === 5.05 ? 2 : 1;
+      const lanes = !compact && side.length >= 2 && size.depth === 5.05 ? 2 : 1;
       if(lanes===2) size.pitch=3.55;
       for (let lane=0;lane<lanes;lane++) {
         const row=side.filter((_,i)=>i%lanes===lane);
@@ -1018,11 +1026,13 @@ function layerOf(mat) {
   return 5;
 }
 
-function placeFaces(kind, facing, shiftX, cz, eye) {
+function placeFaces(kind, facing, shiftX, cz, eye, quality = 'full') {
   const stats = meshStats(kind);
   const midZ = (stats.minZ + stats.maxZ) / 2;
   const mesh = kind === 'jetski'
-    ? orderedJet([facing * (eye[0] - shiftX), eye[1], facing * (eye[2] - cz) + midZ])
+    ? (quality === 'full'
+      ? orderedJet([facing * (eye[0] - shiftX), eye[1], facing * (eye[2] - cz) + midZ])
+      : JET_MARK)
     : MESHES[kind] || MESHES.unknown;
   return mesh.map((face) => ({
     mat: face.mat,
@@ -1139,7 +1149,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
   const cam = makeCamera(target, 0, 0.88, dist, dist * 1.28);
   const ground = [];
   const shadows = [];
-  const solids = [], vessels = [];
+  const solids = [], vessels = [], craft = [], probes = [];
   const floor = [
     [plan.world.x0, 0, plan.world.z0],
     [plan.world.x1, 0, plan.world.z0],
@@ -1177,15 +1187,9 @@ export function composeScene(slots, pair, width, height, options = {}) {
       if (!slot.occupied) continue;
       const stats = meshStats(slot.kind);
       const shiftX = slot.bowX - column.facing * stats.maxX;
-      const faces = placeFaces(slot.kind, column.facing, shiftX, slot.cz, cam.pos);
       const paint = slot.kind === 'jetski' ? jetPaint(slot.hull_color, slot.paint) : paintOf(slot.hull_color);
-      const group = faces.map(face => ({...face, paint}));
-      solids.push(...group);
-      vessels.push({group, jet: slot.kind === 'jetski', depth: projectPoint([(slot.bowX + slot.sternX) / 2, 0, slot.cz], cam).depth});
-      const hullShadow = shadowOf(faces);
-      if (hullShadow.length >= 3) shadows.push({pts: hullShadow, mat: 'shadow', paint: null});
-      const reach = slot.kind === 'jetski' ? [1.15, 0.48] : slot.kind === 'catamaran' ? [2.4, 1.15] : [2.1, 0.8];
-      shadows.push({pts: ellipse((slot.bowX + slot.sternX) / 2, slot.cz, reach[0], reach[1]), mat: 'shadow', paint: null});
+      craft.push({slot, column, shiftX, paint, kind: slot.kind});
+      probes.push([(slot.bowX + slot.sternX) / 2, 1.25, slot.cz]);
     }
   }
   if (!plan.columns.length) {
@@ -1194,7 +1198,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
     ground.push(...wallRun(plan.world.x1 - 0.4, 4, 0.22, 6).map((face) => ({...face, paint: null})));
   }
 
-  const samples = [];
+  const samples = [...probes];
   const remember = (pts) => { for (const p of pts) samples.push(p); };
   for (const bucket of [ground, shadows, solids]) {
     for (const face of bucket) remember(face.pts);
@@ -1246,6 +1250,33 @@ export function composeScene(slots, pair, width, height, options = {}) {
     const raw = rawOf.get(p) || projectPoint(p, cam);
     return {x: raw.x * scale + ox, y: raw.y * scale + oy, depth: raw.depth};
   };
+  const zoom = clampZoom(options.view?.zoom ?? 1);
+  const focusX = stageW / 2 - (Number(options.view?.x) || 0) / zoom;
+  const focusY = stageH / 2 - (Number(options.view?.y) || 0) / zoom;
+  const halfW = viewW / (2 * zoom);
+  const halfH = viewH / (2 * zoom);
+  const many = craft.length > 6;
+  const ranked = craft.map((item) => {
+    const at = mapPoint([(item.slot.bowX + item.slot.sternX) / 2, 0.4, item.slot.cz]);
+    const outside = Math.hypot(Math.max(0, Math.abs(at.x - focusX) - halfW), Math.max(0, Math.abs(at.y - focusY) - halfH));
+    return {item, at, outside};
+  }).sort((a, b) => a.outside - b.outside || a.at.depth - b.at.depth);
+  const full = new Set(ranked.filter((row) => row.outside < 140).slice(0, many ? 2 : ranked.length).map((row) => row.item));
+  for (const row of ranked) {
+    const item = row.item;
+    const detailed = item.kind !== 'jetski' || full.has(item);
+    const fog = item.kind === 'jetski' && many && row.outside > 90 ? 0.34 : 1;
+    const faces = placeFaces(item.kind, item.column.facing, item.shiftX, item.slot.cz, cam.pos, detailed ? 'full' : 'mark')
+      .map((face) => ({...face, paint: item.paint, fog}));
+    const group = faces;
+    solids.push(...group);
+    vessels.push({group, jet: item.kind === 'jetski', depth: row.at.depth});
+    if (!detailed) continue;
+    const hullShadow = shadowOf(faces);
+    if (hullShadow.length >= 3) shadows.push({pts: hullShadow, mat: 'shadow', paint: null});
+    const reach = item.kind === 'jetski' ? [1.15, 0.48] : item.kind === 'catamaran' ? [2.4, 1.15] : [2.1, 0.8];
+    shadows.push({pts: ellipse((item.slot.bowX + item.slot.sternX) / 2, item.slot.cz, reach[0], reach[1]), mat: 'shadow', paint: null});
+  }
   const emit = (face) => {
     if (face.mat !== 'floor' && face.mat !== 'pad' && face.mat !== 'line' && face.mat !== 'shadow' && face.mat !== 'ao' && !frontFacing(face.pts, cam)) return null;
     const pts = face.pts.map(mapPoint);
@@ -1257,7 +1288,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
     return {
       d: pathFrom(pts),
       fill: face.mat === 'floor' ? '@floor' : shaded.color,
-      opacity: shaded.opacity,
+      opacity: shaded.opacity * (typeof face.fog === 'number' ? face.fog : 1),
       depth: pts.reduce((sum, p) => sum + p.depth, 0) / pts.length,
       layer: layerOf(face.mat),
     };

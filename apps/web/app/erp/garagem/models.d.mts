@@ -11,7 +11,7 @@ export type Scene={
   ground:Face[]; shadows:Face[]; solids:Face[]; empty:boolean;
 };
 
-export function composeScene(slots:Slot[],pair:boolean,width:number,height:number,options:{heat:boolean}):Scene;
+export function composeScene(slots:Slot[],pair:boolean,width:number,height:number,options?:{heat?:boolean;view?:{x:number;y:number;zoom:number}}):Scene;
 export function clampPan(x:number,y:number,viewW:number,viewH:number,width:number,height:number,zoom:number):Point;
 export function panToCenter(x:number,y:number,viewW:number,viewH:number,width:number,height:number,zoom:number):Point;
 export function clampZoom(value:number):number;

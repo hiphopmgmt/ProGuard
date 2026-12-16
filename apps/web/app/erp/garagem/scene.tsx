@@ -44,9 +44,11 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
   const list = Array.isArray(slots) ? slots : [];
   const selectedSet = useMemo(() => new Set(selected || []), [selected]);
   const highlightedSet = useMemo(() => new Set(highlighted || []), [highlighted]);
+  const viewX = Math.round(pan.x / 64) * 64;
+  const viewY = Math.round(pan.y / 64) * 64;
   const scene = useMemo(
-    () => size.w >= 40 && size.h >= 40 ? composeScene(list, pair, size.w, size.h, {heat}) : null,
-    [list, pair, heat, size.w, size.h],
+    () => size.w >= 40 && size.h >= 40 ? composeScene(list, pair, size.w, size.h, {heat, view: {x: viewX, y: viewY, zoom: scale}}) : null,
+    [list, pair, heat, size.w, size.h, viewX, viewY, scale],
   );
 
   useEffect(() => {
@@ -171,6 +173,10 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
         suppressRef.current = false;
       }}
     >
+      {scene && scene.bays.length > 12 ? <>
+        <div className="gs-fog gs-fog-top" aria-hidden/>
+        <div className="gs-fog gs-fog-bottom" aria-hidden/>
+      </> : null}
       {scene && <div className={'gs-pan' + (moving && !reduced ? ' is-moving' : '')} style={{transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px))`}}>
         <div className="gs-zoom" style={{width: scene.width, height: scene.height, transform: `scale(${scale})`}}>
           <svg className="gs-svg" width={scene.width} height={scene.height} viewBox={`0 0 ${scene.width} ${scene.height}`} role="presentation">
