@@ -12,6 +12,7 @@ import {paintOf} from './models.mjs';
 import {readJetPaints} from './jet-paint';
 import type {JetOverride} from './models.mjs';
 import {GarageSchedule, type GarageEvent} from './schedule';
+import {FuelGauge} from '../../../components/ui/fuel-gauge';
 import {GarageStats, GarageToolbar, GarageZoom} from './toolbar';
 import './map.css';
 
@@ -194,7 +195,7 @@ function described(slot: Slot): string {
 
 function previewStyle(rect?: DOMRect): {top: number; left: number} {
   const width = 288;
-  const height = 345;
+  const height = 430;
   if (typeof window === 'undefined') return {top: 16, left: 16};
   if (!rect) return {top: 76, left: Math.max(16, Math.round(window.innerWidth / 2 - width / 2))};
   let left = rect.right + 12;
@@ -232,7 +233,7 @@ function SlotFacts({slot}: {slot: Slot}) {
       {slot.maintenance > 0 ? <em className="gm-work">Manutenção · {slot.maintenance}</em> : null}
       {slot.restricted ? <em>Restrita</em> : null}
     </span>
-    {occupied ? <span>Combustível: {fuelText(slot.fuel_percent)}</span> : <span>Sem embarcação nesta vaga.</span>}
+    {occupied ? <FuelGauge value={slot.fuel_percent} size={84} /> : <span>Sem embarcação nesta vaga.</span>}
     {occupied && slot.owner_name ? <span>{slot.owner_name}</span> : null}
     <AlertNames slot={slot} />
     {slot.restricted ? <span>Ocupação restrita não é vaga livre.</span> : null}
@@ -603,7 +604,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
                     <span className="gm-meta">{isOccupied(slot) ? <Brand name={slot.manufacturer} /> : 'Sem embarcação'}{slot.model ? ' · ' + slot.model : ''}</span>
                     <span className="gm-chips">
                       <em className="gm-stage">{stageText(slot, stages)}</em>
-                      {isOccupied(slot) ? <em>Combustível: {fuelText(slot.fuel_percent)}</em> : null}
+                      {isOccupied(slot) ? <FuelGauge value={slot.fuel_percent} size={58} /> : null}
                       {slot.pending > 0 ? <em className="gm-care">Cuidado · {slot.pending}</em> : null}
                       {slot.maintenance > 0 ? <em className="gm-work">Manutenção · {slot.maintenance}</em> : null}
                       {slot.restricted ? <em>Restrita</em> : null}

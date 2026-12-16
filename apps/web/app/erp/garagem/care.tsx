@@ -1,11 +1,21 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type SyntheticEvent} from 'react';
+import {Battery,ClipboardList,Droplets,Fuel,RotateCw,Search,Ship,Sparkles,Tent,Waves,Wrench,type LucideIcon} from 'lucide-react';
 import {inspectBytes} from '../../../lib/nautical-sheet.mjs';
+import {DateField} from '../../../components/ui/date-field';
+import {useToast} from '../../../components/ui/toaster';
+import {uploadVesselFiles} from '../embarcacoes/vessel-form';
 import {garageCareAssign,garageCareChecklist,garageCareRead,garageCareSchedule,garageCareTransition,garageInspectionSave} from './care-actions';
 import {careCounts,CATEGORY_LABELS,formatChecklist,GARAGE_CARE_KINDS,GARAGE_INSPECTION_CATEGORIES,KIND_LABELS,normalizeCategory,normalizeKind,previewSchedule,STATUS_LABELS,staffForVessels,validateVessels,type CareJob,type CareSnapshot,type GarageCareKind,type GarageInspectionCategory} from './care-model';
 import './care.css';
 export {GARAGE_CARE_KINDS,GARAGE_INSPECTION_CATEGORIES};
 const roles:Record<string,string>={admin:'Administrador',manager:'Gestor',operator:'Operador'};
+const KIND_ICONS:Record<GarageCareKind,LucideIcon>={washing:Droplets,polishing:Sparkles,battery:Battery,cover:Tent,hull:Ship,rinse:Waves,engine:RotateCw,inspection:Search,maintenance:Wrench,work:ClipboardList,fuel:Fuel};
+function todayStamp(){
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const time=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Fortaleza',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
+ return {day,time,stamp:day+'T'+time};
+}
 const openStatus=(status:string)=>status==='scheduled'||status==='assigned'||status==='in_progress';
 function when(value:string|null){if(!value)return 'Sem prazo';const date=new Date(value);return Number.isNaN(date.getTime())?value:date.toLocaleString('pt-BR',{timeZone:'America/Fortaleza',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
 function selectionLabel(vessels:{name:string}[]){if(vessels.length<=1)return vessels[0]?.name||'Nenhuma embarcação';if(vessels.length===2)return vessels[0].name+' e '+vessels[1].name;return vessels[0].name+' e mais '+(vessels.length-1);}
@@ -41,10 +51,13 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
  const [data,setData]=useState<CareSnapshot|null>(null);
  const [loading,setLoading]=useState(false);
  const [busy,setBusy]=useState(false);
- const [error,setError]=useState('');
- const [notice,setNotice]=useState('');
- const [whenValue,setWhenValue]=useState('');
- const [dueValue,setDueValue]=useState('');
+ const toast=useToast();
+ const [whenValue,setWhenValue]=useState(()=>todayStamp().stamp);
+ const [dueValue,setDueValue]=useState(()=>todayStamp().stamp);
+ const [spent,setSpent]=useState('');
+ const [liters,setLiters]=useState('');
+ const [fuelDate,setFuelDate]=useState(()=>todayStamp().day);
+ const [receipt,setReceipt]=useState<File|null>(null);
  const [note,setNote]=useState('');
  const [title,setTitle]=useState('');
  const [priority,setPriority]=useState('normal');
@@ -68,21 +81,21 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
  useEffect(()=>{
   if(!vesselsRef.current.length)return;
   let cancel=false;
-  setLoading(true);setData(null);setError('');setPicked([]);
+  setLoading(true);setData(null);setPicked([]);
   void garageCareRead(vesselsRef.current).then(result=>{
    if(cancel)return;
    setLoading(false);
-   if(!result.ok){setError(result.message);return;}
+   if(!result.ok){toast.error(result.message);return;}
    setData(result.data);
-   if(result.data.authorized===0)setError('Nenhuma das embarcações selecionadas está autorizada.');
+   if(result.data.authorized===0)toast.error('Nenhuma das embarcações selecionadas está autorizada.');
   });
   return ()=>{cancel=true;};
  },[vesselKey]);
  async function reload(){
   const result=await garageCareRead(vesselsRef.current);
-  if(!result.ok){setError(result.message);return;}
+  if(!result.ok){toast.error(result.message);return;}
   setData(result.data);
-  setError(result.data.authorized===0?'Nenhuma das embarcações selecionadas está autorizada.':'');
+  if(result.data.authorized===0)toast.error('Nenhuma das embarcações selecionadas está autorizada.');
  }
  function confirmation(name:string,sig:string){
   const current=holds.current[name];
@@ -91,14 +104,14 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
   return next.key;
  }
  function deny(){
-  if(!data){setError('Aguarde o carregamento dos cuidados.');return true;}
-  if(data.authorized===0){setError('Nenhuma das embarcações selecionadas está autorizada.');return true;}
+  if(!data){toast.error('Aguarde o carregamento dos cuidados.');return true;}
+  if(data.authorized===0){toast.error('Nenhuma das embarcações selecionadas está autorizada.');return true;}
   return false;
  }
- function fresh(){holds.current={};setNotice('A próxima gravação será uma nova solicitação.');}
+ function fresh(){holds.current={};toast.info('A próxima gravação será uma nova solicitação.');}
  async function run(task:()=>Promise<void>){
   if(lock.current)return;
-  lock.current=true;setBusy(true);setError('');
+  lock.current=true;setBusy(true);
   try{await task();}finally{lock.current=false;setBusy(false);}
  }
  const blocked=!data||data.authorized===0;
@@ -115,71 +128,88 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
  const needsEngine=kind==='engine'&&action==='complete';
  async function schedule(){
   await run(async()=>{
-   if(!preview.ok){setError(preview.message);return;}
+   if(!preview.ok){toast.error(preview.message);return;}
    if(deny())return;
-   if(!whenValue){setError('Informe data e hora.');return;}
-   if(title.trim()&&title.trim().length<2){setError('O título precisa de pelo menos 2 caracteres.');return;}
-   if(kind==='work'&&note.trim().length<2){setError('Descreva o serviço com pelo menos 2 caracteres.');return;}
-   const sig=JSON.stringify({kind,ids:vessels.map(vessel=>vessel.id),whenValue,dueValue,note,title,priority,assignee:assigneeId,category});
-   const result=await garageCareSchedule({key:confirmation('schedule',sig),kind,vessels,scheduled_for:whenValue,due_at:dueValue,assignee_id:assigneeId,note,priority,title,category:kind==='inspection'?category:''});
-   if(!result.ok){setError(result.message);return;}
-   const success=kind==='fuel'?'Pedido de abastecimento registrado. O nível do tanque não foi alterado.':kind==='work'?'Ordem de serviço aberta para cada embarcação.':kind==='maintenance'?'Pedido de manutenção registrado. Nenhuma ordem do ERP foi aberta.':kind==='engine'?'Giro agendado. O motor não foi acionado.':'Agendamento registrado.';
-   setNotice(result.replayed?'Esta confirmação já estava registrada.':success);
+   if(!whenValue){toast.error('Informe data e hora.');return;}
+   if(title.trim()&&title.trim().length<2){toast.error('O título precisa de pelo menos 2 caracteres.');return;}
+   if(kind==='work'&&note.trim().length<2){toast.error('Descreva o serviço com pelo menos 2 caracteres.');return;}
+   const amount=Number(String(spent).replace(',','.'));
+   const volume=Number(String(liters).replace(',','.'));
+   if(kind==='fuel'&&(!Number.isFinite(amount)||amount<0)){toast.error('Informe o valor gasto no abastecimento.');return;}
+   if(kind==='fuel'&&(!Number.isFinite(volume)||volume<=0)){toast.error('Informe a quantidade de combustível usado.');return;}
+   if(kind==='fuel'&&!fuelDate){toast.error('Informe a data do abastecimento.');return;}
+   const fuelNote=kind==='fuel'?[note.trim(),'Valor gasto: R$ '+amount.toLocaleString('pt-BR',{minimumFractionDigits:2}),'Combustível usado: '+volume+' L','Data do abastecimento: '+fuelDate].filter(Boolean).join('\n'):note;
+   const sig=JSON.stringify({kind,ids:vessels.map(vessel=>vessel.id),whenValue,dueValue,note:fuelNote,title,priority,assignee:assigneeId,category,spent,liters,fuelDate,receipt:receipt?.name||''});
+   const result=await garageCareSchedule({key:confirmation('schedule',sig),kind,vessels,scheduled_for:kind==='fuel'?fuelDate+'T'+whenValue.slice(11,16):whenValue,due_at:dueValue,assignee_id:assigneeId,note:fuelNote,priority,title,category:kind==='inspection'?category:''});
+   if(!result.ok){toast.error(result.message);return;}
+   if(kind==='fuel'&&receipt){
+    if(!data)toast.error('Atualize a lista antes de anexar o comprovante.');
+    else {
+     for(const vessel of vessels){
+      const version=data.vessels.find(item=>item.id===vessel.id)?.version;
+      if(typeof version!=='number'){toast.error('Atualize a lista antes de anexar o comprovante.');continue;}
+      const saved=await uploadVesselFiles(vessel.id,version,[],[receipt]);
+      if(!saved.ok)toast.error(saved.message.replace(/^A embarcação foi cadastrada\. /,''));
+     }
+    }
+   }
+   const success=kind==='fuel'?'Abastecimento registrado com valor, quantidade e data.':kind==='work'?'Ordem de serviço aberta para cada embarcação.':kind==='maintenance'?'Pedido de manutenção registrado. Nenhuma ordem do ERP foi aberta.':kind==='engine'?'Giro agendado. O motor não foi acionado.':'Agendamento registrado.';
+   toast.success(result.replayed?'Esta confirmação já estava registrada.':success);
    onChangeRef.current();await reload();
   });
  }
  async function apply(){
   await run(async()=>{
    if(deny()||!data)return;
-   if(!checked.length){setError('Marque ao menos um item.');return;}
+   if(!checked.length){toast.error('Marque ao menos um item.');return;}
    const evidence=actionNote.trim();
-   if(needsEngine&&(!confirmed||evidence.length<3||evidence.length>500)){setError('Confirme o giro e descreva a evidência, de 3 a 500 caracteres.');return;}
-   if(!needsEngine&&action!=='start'&&evidence.length<2){setError('Escreva uma nota de pelo menos 2 caracteres.');return;}
+   if(needsEngine&&(!confirmed||evidence.length<3||evidence.length>500)){toast.error('Confirme o giro e descreva a evidência, de 3 a 500 caracteres.');return;}
+   if(!needsEngine&&action!=='start'&&evidence.length<2){toast.error('Escreva uma nota de pelo menos 2 caracteres.');return;}
    const jobs:{id:string;version:number;vessel_version:number}[]=[];
    for(const job of checked){
     const version=data.vessels.find(vessel=>vessel.id===job.vessel_id)?.version;
-    if(typeof version!=='number'){setError('Atualize a lista antes de continuar.');return;}
+    if(typeof version!=='number'){toast.error('Atualize a lista antes de continuar.');return;}
     jobs.push({id:job.id,version:job.version,vessel_version:version});
    }
    const sig=JSON.stringify({action,actionNote,confirmed,jobs});
    const result=await garageCareTransition({key:confirmation('transition',sig),event:action,note:actionNote,confirmed,jobs});
-   if(!result.ok){setError(result.message);return;}
+   if(!result.ok){toast.error(result.message);return;}
    const success=needsEngine?'Giro registrado no fluxo náutico.':kind==='fuel'&&action==='complete'?'Abastecimento concluído. O nível do tanque não foi alterado.':kind==='fuel'&&action==='cancel'?'Pedido de abastecimento cancelado. O nível do tanque não foi alterado.':action==='start'?'Itens iniciados.':action==='cancel'?'Itens cancelados.':'Itens concluídos.';
-   setNotice(result.replayed?'Esta confirmação já estava registrada.':success);
+   toast.success(result.replayed?'Esta confirmação já estava registrada.':success);
    setPicked([]);onChangeRef.current();await reload();
   });
  }
  async function assign(){
   await run(async()=>{
    if(deny())return;
-   if(!checked.length||!ownerId){setError('Marque os itens e escolha um responsável elegível.');return;}
+   if(!checked.length||!ownerId){toast.error('Marque os itens e escolha um responsável elegível.');return;}
    const sig=JSON.stringify({owner:ownerId,jobs:checked.map(job=>[job.id,job.version])});
    const result=await garageCareAssign({key:confirmation('assign',sig),assignee_id:ownerId,jobs:checked.map(job=>({id:job.id,version:job.version}))});
-   if(!result.ok){setError(result.message);return;}
-   setNotice(result.replayed?'Esta confirmação já estava registrada.':'Responsável atribuído.');
+   if(!result.ok){toast.error(result.message);return;}
+   toast.success(result.replayed?'Esta confirmação já estava registrada.':'Responsável atribuído.');
    onChangeRef.current();await reload();
   });
  }
  async function savePhoto(file:File|null){
   await run(async()=>{
-   if(vessels.length!==1){setError('Registre a foto em uma embarcação por vez.');return;}
+   if(vessels.length!==1){toast.error('Registre a foto em uma embarcação por vez.');return;}
    if(deny())return;
-   if(!file){setError('Escolha uma foto JPEG ou PNG.');return;}
+   if(!file){toast.error('Escolha uma foto JPEG ou PNG.');return;}
    const prepared=await asPhoto(file);
-   if('error' in prepared){setError(prepared.error);return;}
+   if('error' in prepared){toast.error(prepared.error);return;}
    const sig=JSON.stringify({vessel:vessels[0].id,photoCategory,observation,base64:prepared.base64});
    const result=await garageInspectionSave({key:confirmation('photo',sig),vessel_id:vessels[0].id,category:photoCategory,observation,mime:prepared.mime,base64:prepared.base64});
-   if(!result.ok){setError(result.message);return;}
+   if(!result.ok){toast.error(result.message);return;}
    if(photoRef.current)photoRef.current.value='';
    setObservation('');
-   setNotice(result.replayed?'Esta confirmação já estava registrada.':'Inspeção registrada. A foto da embarcação não foi substituída.');
+   toast.success(result.replayed?'Esta confirmação já estava registrada.':'Inspeção registrada. A foto da embarcação não foi substituída.');
    onChangeRef.current();await reload();
   });
  }
  async function exportList(){
   await run(async()=>{
    const result=await garageCareChecklist(vessels);
-   if(!result.ok){setError(result.message);return;}
+   if(!result.ok){toast.error(result.message);return;}
    const text=formatChecklist(result.data);
    setChecklist(text);
    const blob=new Blob([text],{type:'text/plain;charset=utf-8'});
@@ -192,14 +222,12 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
  }
  if(!vessels.length)return <section className="pg-care"><h2>Cuidados</h2><p>Selecione uma embarcação.</p></section>;
  return <section className="pg-care" aria-busy={busy||loading}>
-  <div className="pg-care-head"><div><h2>Cuidados</h2><p className="pg-care-muted">{selectionLabel(vessels)} · {vessels.length===1?'1 embarcação':vessels.length+' embarcações'}</p></div><button type="button" onClick={()=>void run(()=>reload())} disabled={busy||loading}>Atualizar</button></div>
+  <div className="pg-care-head"><div><h2>Cuidados</h2><p className="pg-care-muted">{selectionLabel(vessels)} · {vessels.length===1?'1 embarcação':vessels.length+' embarcações'}</p></div><div className="pg-care-row"><button type="button" onClick={fresh}>Nova confirmação</button><button type="button" onClick={()=>void run(()=>reload())} disabled={busy||loading}>Atualizar</button></div></div>
   {loading&&!data&&<p className="pg-care-muted">Carregando cuidados…</p>}
   {counts&&<div className="pg-care-counts" aria-label="Resumo dos itens abertos"><div><span>Pendentes</span><strong>{counts.pending}</strong></div><div><span>Manutenção</span><strong>{counts.maintenance}</strong></div><div><span>Atrasados</span><strong>{counts.overdue}</strong></div></div>}
   {data&&data.authorized<data.requested&&data.authorized>0&&<p className="pg-care-warn" role="status">{data.authorized} de {data.requested} embarcações autorizadas. As demais ficaram de fora.</p>}
   {data&&data.jobs_truncated&&data.authorized>0&&<p className="pg-care-warn" role="status">A lista de itens abertos está parcial.</p>}
-  {error&&<p className="pg-care-error" role="alert">{error}</p>}
-  {notice&&<p className="pg-care-note" role="status">{notice} <button type="button" onClick={fresh}>Nova confirmação</button></p>}
-  <div className="pg-care-kinds" role="radiogroup" aria-label="Tipo de lançamento">{GARAGE_CARE_KINDS.map(item=><button key={item} type="button" role="radio" aria-checked={kind===item} onClick={()=>{setKind(item);setPicked([]);}}>{KIND_LABELS[item]}</button>)}</div>
+  <CareMenu kind={kind} jobs={data?.jobs||[]} onPick={item=>{setKind(item);setPicked([]);}}/>
   {kind==='engine'&&<p className="pg-care-muted">Agendar não liga o motor. Concluir grava a evidência no fluxo náutico. {vessels.length===1&&<a href={'/erp/embarcacoes?view='+vessels[0].id}>Abrir Giro Motor no fluxo náutico</a>}</p>}
   {kind==='fuel'&&<p className="pg-care-muted">O pedido de abastecimento é único para a mesma confirmação. O nível do tanque não muda aqui.</p>}
   {kind==='maintenance'&&<p className="pg-care-muted">Isto é um pedido de manutenção. Não abre ordem no ERP nem reserva recurso.</p>}
@@ -216,7 +244,12 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
    <h3>Agendar {KIND_LABELS[kind]}</h3>
    <p className="pg-care-preview">{preview.ok?previewSchedule(preview.count,kind):preview.message}</p>
    {kind==='inspection'&&<label>Categoria do agendamento<select aria-label="Categoria do agendamento" value={category} onChange={event=>{const next=normalizeCategory(event.target.value);if(next)setCategory(next);}}>{GARAGE_INSPECTION_CATEGORIES.map(item=><option key={item} value={item}>{CATEGORY_LABELS[item]}</option>)}</select></label>}
-   <div className="pg-care-row"><label>Quando<input aria-label="Data e hora" type="datetime-local" value={whenValue} onChange={event=>setWhenValue(event.target.value)} required/></label><label>Prazo<input aria-label="Prazo" type="datetime-local" value={dueValue} onChange={event=>setDueValue(event.target.value)}/></label></div>
+   {kind==='fuel'&&<>
+    <div className="pg-care-row"><label>Valor gasto<input aria-label="Valor gasto" inputMode="decimal" value={spent} placeholder="0,00" onChange={event=>setSpent(event.target.value)} required/></label><label>Combustível usado (L)<input aria-label="Quantidade de combustível" inputMode="decimal" value={liters} placeholder="0" onChange={event=>setLiters(event.target.value)} required/></label></div>
+    <label>Data do abastecimento<DateField mode="date" aria-label="Data do abastecimento" value={fuelDate} onChange={setFuelDate} required/></label>
+    <label className={'pg-care-drop'+(receipt?' has-file':'')} onDragOver={event=>{event.preventDefault();}} onDrop={event=>{event.preventDefault();const file=event.dataTransfer.files?.[0];if(file)setReceipt(file);}}>Comprovante de pagamento<input aria-label="Comprovante de pagamento" type="file" accept="image/jpeg,image/png,application/pdf" onChange={event=>setReceipt(event.target.files?.[0]??null)}/>{receipt?<small>{receipt.name}</small>:<small>Arraste a foto ou o PDF, ou clique para escolher.</small>}</label>
+   </>}
+   <div className="pg-care-row"><label>Quando<DateField aria-label="Data e hora" value={whenValue} onChange={setWhenValue} required/></label><label>Prazo<DateField aria-label="Prazo" value={dueValue} onChange={setDueValue}/></label></div>
    <label>Título<input aria-label="Título" value={title} maxLength={160} placeholder={KIND_LABELS[kind]} onChange={event=>setTitle(event.target.value)}/></label>
    <label>Nota<textarea aria-label="Nota" maxLength={1000} value={note} onChange={event=>setNote(event.target.value)}/></label>
    {(kind==='work'||kind==='maintenance')&&<label>Prioridade<select aria-label="Prioridade" value={priority} onChange={event=>setPriority(event.target.value)}><option value="low">Baixa</option><option value="normal">Normal</option><option value="high">Alta</option><option value="critical">Crítica</option></select></label>}
@@ -245,6 +278,38 @@ export function GarageCare({vessels,onChange,initialKind}:{vessels:{id:string;na
   <div className="pg-care-row"><button type="button" onClick={()=>void exportList()} disabled={busy}>Exportar lista</button></div>
   {checklist&&<pre aria-label="Lista autorizada">{checklist}</pre>}
  </section>;
+}
+function CareMenu({kind,jobs,onPick}:{kind:GarageCareKind;jobs:CareJob[];onPick:(kind:GarageCareKind)=>void}){
+ const Icon=KIND_ICONS[kind];
+ const menu=useRef<HTMLDetailsElement>(null);
+ const count=(item:GarageCareKind)=>jobs.filter(job=>job.kind===item&&openStatus(job.status)).length;
+ const current=count(kind);
+ function place(event:SyntheticEvent<HTMLDetailsElement>){
+  const panel=event.currentTarget.querySelector('div');
+  const summary=event.currentTarget.querySelector('summary');
+  if(!panel||!summary||!event.currentTarget.open)return;
+  const rect=summary.getBoundingClientRect();
+  const host=summary.closest('dialog')?.getBoundingClientRect();
+  panel.style.position='fixed';
+  panel.style.top=(rect.bottom-(host?.top??0)+6)+'px';
+  panel.style.left=(rect.left-(host?.left??0))+'px';
+  panel.style.width=rect.width+'px';
+  panel.style.maxHeight='min(360px, 60vh)';
+  panel.style.overflow='auto';
+  panel.style.zIndex='40';
+ }
+ return <details className="pg-care-menu" ref={menu} onToggle={place}>
+  <summary><Icon size={16}/><span>{KIND_LABELS[kind]}</span><b data-empty={current===0}>{current}</b></summary>
+  <div role="listbox" aria-label="Submódulos de zeladoria">
+   {GARAGE_CARE_KINDS.map(item=>{
+    const ItemIcon=KIND_ICONS[item];
+    const open=count(item);
+    return <button key={item} type="button" role="option" aria-selected={kind===item} onClick={event=>{onPick(item);event.currentTarget.closest('details')?.removeAttribute('open');}}>
+     <ItemIcon size={16}/><span>{KIND_LABELS[item]}</span><b data-empty={open===0}>{open}</b>
+    </button>;
+   })}
+  </div>
+ </details>;
 }
 function Job({job,data,checked,onToggle}:{job:CareJob;data:CareSnapshot;checked:boolean;onToggle:(id:string)=>void}){
  const person=data.staff.find(item=>item.id===job.assignee_id);

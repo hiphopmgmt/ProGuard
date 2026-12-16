@@ -166,7 +166,7 @@ function stamp(value: string) {
 export function formatChecklist(list: Checklist) {
  const when = new Date(list.generated_at);
  const generated = Number.isNaN(when.getTime()) ? list.generated_at : when.toLocaleString('pt-BR', {timeZone:'America/Fortaleza', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'});
- const lines = ['Lista autorizada da garagem', 'Gerada em '+generated+' (Fortaleza)', 'Embarcações autorizadas: '+list.authorized+' de '+list.requested, ''];
+ const lines = ['Lista autorizada da garagem', 'Gerada em '+generated, 'Embarcações autorizadas: '+list.authorized+' de '+list.requested, ''];
  if (list.authorized < list.requested) lines.push('As embarcações sem autorização não entram nesta lista.', '');
  if (!list.items.length) lines.push('Nenhum item aberto nas embarcações autorizadas.');
  for (const item of list.items) {

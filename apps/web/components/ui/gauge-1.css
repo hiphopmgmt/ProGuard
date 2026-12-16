@@ -1,0 +1,9 @@
+.gauge-root { position: relative; display: inline-block; color: #102647; line-height: 1; container-type: inline-size; }
+.gauge-readout {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 1px; pointer-events: none;
+}
+.gauge-readout strong { font-size: 22cqi; font-weight: 750; letter-spacing: -.03em; }
+.gauge-readout small { color: #5c6b82; font-size: 12cqi; font-weight: 700; }
+.gauge-readout svg { color: #155eef; }
+.fuel-gauge-empty { color: #5c6b82; font-size: 12px; }
