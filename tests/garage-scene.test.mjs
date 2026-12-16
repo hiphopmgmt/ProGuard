@@ -301,3 +301,18 @@ test('white deck never paints through the dark foot pads on either side of the a
     }
   }
 });
+
+test('launch uses registered hull paint while preserving fixed fittings and existing bays', () => {
+  const scene = (hull_color, vessel_type = 'Lancha') => composeScene([
+    slot('C1','C',{occupied:true, vessel_type, hull_color})
+  ], false, 1100, 680);
+  const blue = scene('azul marinho'), red = scene('vermelho');
+  assert.deepEqual(blue.bays, red.bays);
+  assert.ok(blue.solids.some(p => p.opacity < 1));
+  assert.ok(blue.solids.some(p => p.fill === red.solids.find(r => r.d === p.d)?.fill));
+  assert.ok(blue.solids.some(p => {
+    const [r,,b] = hexToRgb(p.fill);
+    return b > r + 30 && red.solids.some(q => q.d === p.d && hexToRgb(q.fill)[0] > 120);
+  }));
+  assert.notEqual(blue.solids.length, scene('azul marinho','Veleiro').solids.length);
+});

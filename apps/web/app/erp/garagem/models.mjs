@@ -1,3 +1,4 @@
+import * as launch from './lancha.mjs';
 import {points, triangles} from './jet-sport.mjs';
 /** Local 3D garage geometry: meshes, Portuguese paint, projection. No network and no GPU context. */
 
@@ -607,6 +608,10 @@ const JET_MARK = [
 const MESHES = {
   jetski: buildJetski(),
   boat: buildBoat(),
+  // Keep the established boat footprint and placement coordinates.
+  launch: launch.triangles.map(([mat, ...indices]) => ({
+    mat, pts: indices.map(i => launch.points[i].map(n => n * 0.0008075)),
+  })),
   catamaran: buildCatamaran(),
   unknown: buildUnknown(),
 };
@@ -698,9 +703,9 @@ function partition(faces) {
   return {...plane, on, back: partition(back), front: partition(front)};
 }
 
-let jetTree;
-function orderedJet(eye) {
-  jetTree ??= partition(MESHES.jetski);
+const trees = new Map();
+function orderedMesh(kind, eye) {
+  if (!trees.has(kind)) trees.set(kind, partition(MESHES[kind]));
   const faces = [];
   function visit(node) {
     if (!node) return;
@@ -709,12 +714,12 @@ function orderedJet(eye) {
     faces.push(...node.on);
     visit(nearFront ? node.front : node.back);
   }
-  visit(jetTree);
+  visit(trees.get(kind));
   return faces;
 }
 
 // Coalesce adjacent opaque fragments without changing painter order.
-function compactJet(paths) {
+function compactMesh(paths) {
   const result = [];
   for (const path of paths) {
     const last = result.at(-1);
@@ -766,7 +771,7 @@ function fitProjection(faces, cam, paint, width, height, ordered) {
     fill: face.fill,
     opacity: face.opacity,
   }));
-  return {width: viewW, height: viewH, paths: ordered ? compactJet(paths) : paths};
+  return {width: viewW, height: viewH, paths: ordered ? compactMesh(paths) : paths};
 }
 
 export function renderCraft(kind, input, width, height, view = 'side') {
@@ -778,7 +783,7 @@ export function renderCraft(kind, input, width, height, view = 'side') {
     ? makeCamera([0, 0.42, 0], 0.62, 0.42, 7.2, 9.4)
     : makeCamera([0, 0.46, 0], 0, 0.14, 11, 18);
   const jet = kind === 'jetski';
-  const faces = (jet ? orderedJet(cam.pos) : craftMesh(kind)).filter(face => face.mat !== 'cradle');
+  const faces = (jet ? orderedMesh(kind, cam.pos) : craftMesh(kind)).filter(face => face.mat !== 'cradle');
   return fitProjection(faces, cam, paint, width, height, jet);
 }
 
@@ -1029,9 +1034,9 @@ function layerOf(mat) {
 function placeFaces(kind, facing, shiftX, cz, eye, quality = 'full') {
   const stats = meshStats(kind);
   const midZ = (stats.minZ + stats.maxZ) / 2;
-  const mesh = kind === 'jetski'
+  const mesh = kind === 'jetski' || kind === 'launch'
     ? (quality === 'full'
-      ? orderedJet([facing * (eye[0] - shiftX), eye[1], facing * (eye[2] - cz) + midZ])
+      ? orderedMesh(kind, [facing * (eye[0] - shiftX), eye[1], facing * (eye[2] - cz) + midZ])
       : JET_MARK)
     : MESHES[kind] || MESHES.unknown;
   return mesh.map((face) => ({
@@ -1188,7 +1193,8 @@ export function composeScene(slots, pair, width, height, options = {}) {
       const stats = meshStats(slot.kind);
       const shiftX = slot.bowX - column.facing * stats.maxX;
       const paint = slot.kind === 'jetski' ? jetPaint(slot.hull_color, slot.paint) : paintOf(slot.hull_color);
-      craft.push({slot, column, shiftX, paint, kind: slot.kind});
+      const kind = slot.kind === 'boat' && /lancha/i.test(slot.vessel_type) ? 'launch' : slot.kind;
+      craft.push({slot, column, shiftX, paint, kind});
       probes.push([(slot.bowX + slot.sternX) / 2, 1.25, slot.cz]);
     }
   }
@@ -1264,13 +1270,14 @@ export function composeScene(slots, pair, width, height, options = {}) {
   const full = new Set(ranked.filter((row) => row.outside < 140).slice(0, many ? 2 : ranked.length).map((row) => row.item));
   for (const row of ranked) {
     const item = row.item;
+    const model = item.kind === 'launch' && many && !full.has(item) ? 'boat' : item.kind;
     const detailed = item.kind !== 'jetski' || full.has(item);
     const fog = item.kind === 'jetski' && many && row.outside > 90 ? 0.34 : 1;
-    const faces = placeFaces(item.kind, item.column.facing, item.shiftX, item.slot.cz, cam.pos, detailed ? 'full' : 'mark')
+    const faces = placeFaces(model, item.column.facing, item.shiftX, item.slot.cz, cam.pos, detailed ? 'full' : 'mark')
       .map((face) => ({...face, paint: item.paint, fog}));
     const group = faces;
     solids.push(...group);
-    vessels.push({group, jet: item.kind === 'jetski', depth: row.at.depth});
+    vessels.push({group, ordered: model === 'jetski' || model === 'launch', depth: row.at.depth});
     if (!detailed) continue;
     const hullShadow = shadowOf(faces);
     if (hullShadow.length >= 3) shadows.push({pts: hullShadow, mat: 'shadow', paint: null});
@@ -1345,7 +1352,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
     ground: sortFaces(ground).sort((a,b)=>a.layer-b.layer),
     shadows: sortFaces(shadows),
     solids: vessels.sort((a, b) => b.depth - a.depth)
-      .flatMap(({group, jet}) => jet ? compactJet(group.map(emit).filter(Boolean)) : sortFaces(group)),
+      .flatMap(({group, ordered}) => ordered ? compactMesh(group.map(emit).filter(Boolean)) : sortFaces(group)),
     bays,
     columns,
     plan,
