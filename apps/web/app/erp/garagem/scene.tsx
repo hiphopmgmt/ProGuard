@@ -1,7 +1,8 @@
 'use client';
 
 import {memo, useEffect, useId, useMemo, useRef, useState} from 'react';
-import {baySummary, clampPan, clampZoom, composeScene, panToCenter, type Scene, type SceneBay} from './models.mjs';
+import {baySummary, clampPan, clampZoom, composeScene, panToCenter, type JetStamp, type Scene, type SceneBay} from './models.mjs';
+import {jetBitmap, peekJetBitmap} from './jet-bitmap.mjs';
 import './scene.css';
 
 import {alerts, stages, type Slot} from './data';
@@ -44,12 +45,34 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
   const list = Array.isArray(slots) ? slots : [];
   const selectedSet = useMemo(() => new Set(selected || []), [selected]);
   const highlightedSet = useMemo(() => new Set(highlighted || []), [highlighted]);
-  const viewX = Math.round(pan.x / 64) * 64;
-  const viewY = Math.round(pan.y / 64) * 64;
   const scene = useMemo(
-    () => size.w >= 40 && size.h >= 40 ? composeScene(list, pair, size.w, size.h, {heat, view: {x: viewX, y: viewY, zoom: scale}}) : null,
-    [list, pair, heat, size.w, size.h, viewX, viewY, scale],
+    () => size.w >= 40 && size.h >= 40 ? composeScene(list, pair, size.w, size.h, {heat}) : null,
+    [list, pair, heat, size.w, size.h],
   );
+  const stampPaints = useMemo(() => {
+    const seen = new Map();
+    for (const stamp of scene?.stamps ?? []) if (!seen.has(stamp.key)) seen.set(stamp.key, stamp.paint);
+    return [...seen.entries()];
+  }, [scene]);
+  const [bitmapsReady, setBitmapsReady] = useState(0);
+  useEffect(() => {
+    let stop = false;
+    let index = 0;
+    const draw = () => {
+      if (stop) return;
+      const started = performance.now();
+      let made = 0;
+      while (index < stampPaints.length && performance.now() - started < 12) {
+        jetBitmap(stampPaints[index][1]);
+        index += 1;
+        made += 1;
+      }
+      if (made) setBitmapsReady(index);
+      if (index < stampPaints.length) requestAnimationFrame(draw);
+    };
+    draw();
+    return () => { stop = true; };
+  }, [stampPaints]);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -173,10 +196,6 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
         suppressRef.current = false;
       }}
     >
-      {scene && scene.bays.length > 12 ? <>
-        <div className="gs-fog gs-fog-top" aria-hidden/>
-        <div className="gs-fog gs-fog-bottom" aria-hidden/>
-      </> : null}
       {scene && <div className={'gs-pan' + (moving && !reduced ? ' is-moving' : '')} style={{transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px))`}}>
         <div className="gs-zoom" style={{width: scene.width, height: scene.height, transform: `scale(${scale})`}}>
           <svg className="gs-svg" width={scene.width} height={scene.height} viewBox={`0 0 ${scene.width} ${scene.height}`} role="presentation">
@@ -189,7 +208,7 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
                 <feGaussianBlur stdDeviation="7"/>
               </filter>
             </defs>
-            <Geometry scene={scene} uid={uid}/>
+            <Geometry scene={scene} uid={uid} bitmapsReady={bitmapsReady}/>
             {scene.bays.map((bay: SceneBay) => {
               const slot = list.find(s=>s.code===bay.code)!;
               const chosen = selectedSet.has(bay.code);
@@ -250,15 +269,26 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
 }
 
 // Camera transforms and hover highlights should not reconcile thousands of mesh faces.
-const Geometry=memo(function Geometry({scene,uid}:{scene:Scene;uid:string}){
+const Geometry=memo(function Geometry({scene,uid,bitmapsReady}:{scene:Scene;uid:string;bitmapsReady:number}){
   return <g className="gs-draw" pointerEvents="none">
               {scene.ground.map((path, index) => <path key={'g' + index} d={path.d} fill={path.fill === '@floor' ? `url(#${uid}-floor)` : path.fill} fillOpacity={path.opacity}/>)}
               <g filter={`url(#${uid}-shadow)`}>
                 {scene.shadows.map((path, index) => <path key={'s' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity}/>)}
               </g>
               {scene.solids.map((path, index) => <path key={'v' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity} stroke={path.fill} strokeWidth=".62" strokeLinejoin="round" strokeOpacity={path.opacity}/>)}
+              {(scene.stamps ?? []).map((stamp: JetStamp, index) => <JetStampImage key={stamp.key + ':' + index} stamp={stamp} ready={bitmapsReady}/>)}
             </g>;
 });
+
+function JetStampImage({stamp, ready}:{stamp:JetStamp;ready:number}){
+  const href = ready >= 0 ? peekJetBitmap(stamp.key) : '';
+  const flip = stamp.facing < 0;
+  return <g transform={flip ? `translate(${stamp.x + stamp.w} ${stamp.y}) scale(-1 1)` : `translate(${stamp.x} ${stamp.y})`}>
+    {href
+      ? <image href={href} width={stamp.w} height={stamp.h} preserveAspectRatio="xMidYMid meet"/>
+      : <rect width={stamp.w} height={stamp.h * 0.42} y={stamp.h * 0.4} rx={Math.min(8, stamp.h * 0.12)} fill={stamp.hull}/>}
+  </g>;
+}
 
 function BayChips({bay,slot,zoom,heat,compact}:{bay:SceneBay;slot:Slot;zoom:number;heat:boolean;compact:boolean}){
   const state=slot.restricted?'Restrita':!slot.occupied?'Livre':stages[slot.stage??'']??'Guardada';
