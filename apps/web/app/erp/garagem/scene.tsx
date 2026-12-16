@@ -250,7 +250,7 @@ const Geometry=memo(function Geometry({scene,uid}:{scene:Scene;uid:string}){
               <g filter={`url(#${uid}-shadow)`}>
                 {scene.shadows.map((path, index) => <path key={'s' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity}/>)}
               </g>
-              {scene.solids.map((path, index) => <path key={'v' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity} stroke={path.fill} strokeWidth=".42" strokeOpacity={path.opacity}/>)}
+              {scene.solids.map((path, index) => <path key={'v' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity} stroke={path.fill} strokeWidth=".62" strokeLinejoin="round" strokeOpacity={path.opacity}/>)}
             </g>;
 });
 

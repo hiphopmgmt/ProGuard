@@ -80,7 +80,7 @@ export function JetPaintStudio({vesselId, hullColor, onChange}: Props) {
     </div>
     <svg viewBox={`0 0 ${art.width} ${art.height}`} role="img" aria-label={view === 'side' ? 'Jet ski visto de lado' : 'Jet ski em três quartos'}>
       <rect width={art.width} height={art.height} fill="#f4f7fb"/>
-      {art.paths.map((path, index) => <path key={index} d={path.d} fill={path.fill} fillOpacity={path.opacity} stroke={path.fill} strokeWidth="0.7" strokeOpacity={path.opacity}/>)}
+      {art.paths.map((path, index) => <path key={index} d={path.d} fill={path.fill} fillOpacity={path.opacity} stroke={path.fill} strokeWidth="1" strokeLinejoin="round" strokeOpacity={path.opacity}/>)}
     </svg>
     <div className="gd-jet-colors">
       {FIELDS.map(([key, label]) => <label key={key}>{label}

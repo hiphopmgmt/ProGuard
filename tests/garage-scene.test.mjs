@@ -251,3 +251,26 @@ test('Jet Sport uses the registered paint in both A and B', () => {
     assert.notDeepEqual(render('vermelho'), render('azul'));
   }
 });
+
+test('white deck never paints through the dark foot pads on either side of the aisle', () => {
+  const {solids} = composeScene(['A', 'B'].map(block => slot(block+'1', block,
+    {occupied: true, vessel_type: 'Jet ski', hull_color: 'branco'})), true, 1400, 800);
+  const faces = solids.flatMap(({d, fill}) => d.split('M').slice(1).map(path => ({
+    fill, pts: path.replace(/Z$/, '').split('L').map(pair => pair.trim().split(' ').map(Number)),
+  })));
+  const points = faces.flatMap(face => face.pts);
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  const left = Math.min(...xs), right = Math.max(...xs);
+  const y = Math.min(...ys) + 0.78 * (Math.max(...ys) - Math.min(...ys));
+  // Sample the final visible fill, not merely the presence of a dark path.
+  for (const side of [1, -1]) {
+    for (const t of [0.07, 0.09, 0.11, 0.13, 0.15]) {
+      const x = (side === 1 ? left : right) + side * t * (right - left);
+      const top = faces.findLast(({pts}) => pts.reduce((inside, [a,b], i) => {
+        const [c,d] = pts[(i+1) % pts.length];
+        return (b > y) !== (d > y) && x < a + (c-a)*(y-b)/(d-b) ? !inside : inside;
+      }, false));
+      assert.ok(top && luminance(top.fill) < 0.3, 'continuous foot pad');
+    }
+  }
+});
