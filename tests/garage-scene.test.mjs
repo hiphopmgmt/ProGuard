@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {
   paintOf, jetPaint, jetOverride, kindOf, stageLabel, heatStep, baySummary, luminance, hexToRgb,
   meshStats, craftMesh, culledCount, renderCraft,
-  arrangeSlots, composeScene, clampPan, panToCenter, clampZoom,
+  arrangeSlots, composeScene, clampPan, panToCenter, clampZoom, jetPicture,
 } from '../apps/web/app/erp/garagem/models.mjs';
 
 const slot = (code, block, extra = {}) => ({
@@ -246,21 +246,24 @@ test('a fitted floor stays centered and phone layouts keep both blocks in view',
   }
 });
 
-test('a twenty-row jet floor keeps detail near the view and fades the rest', () => {
+test('a twenty-row jet floor stamps the full model instead of rebuilding every face', () => {
   const colors = ['amarelo', 'azul', 'vermelho', 'verde', 'laranja', 'turquesa', 'branco e azul', 'vinho'];
   const slots = ['A', 'B'].flatMap((block) => Array.from({length: 40}, (_, i) => slot(block + (i + 1), block, {
     occupied: true, vessel_type: 'Jet ski', hull_color: colors[i % colors.length], name: colors[i % colors.length] + ' ' + block + (i + 1),
   })));
   const started = Date.now();
-  const scene = composeScene(slots, true, 1100, 680, {heat: false, view: {x: 0, y: 0, zoom: 1}});
-  assert.ok(Date.now() - started < 1500);
+  const scene = composeScene(slots, true, 1100, 680, {heat: false});
+  assert.ok(Date.now() - started < 800);
   assert.equal(scene.bays.length, 80);
+  assert.equal(scene.stamps.length, 80);
+  assert.ok(scene.stamps.every((stamp) => stamp.w > 2 && stamp.h > 2));
+  assert.ok(new Set(scene.stamps.map((stamp) => stamp.key)).size > 6);
   assert.equal(scene.columns.filter((column) => column[0]?.startsWith('A')).length, 2);
   assert.ok(scene.columns.filter((column) => column[0]?.startsWith('A')).every((column) => column.length === 20));
-  assert.ok(scene.solids.length > 200 && scene.solids.length < 6500);
-  const fills = new Set(scene.solids.map((path) => path.fill));
-  assert.ok(fills.size > 6);
-  assert.ok(scene.solids.some((path) => path.opacity < 0.5));
+  assert.ok(scene.solids.length < 50);
+  const picture = jetPicture('amarelo');
+  assert.ok(picture.paths.length > 400);
+  assert.equal(jetPicture('amarelo'), picture);
 });
 
 test('scene sources stay local', () => {

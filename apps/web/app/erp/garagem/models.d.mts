@@ -6,9 +6,14 @@ export type SceneBay={
   code:string; block:string; kind:string; anchor:'start'|'end';
   label:Point; center:Point; outline:string; codePx:number;
 };
+export type JetStamp={
+  key:string; facing:number; hull:string;
+  paint:{hull:string;panel:string;seat:string;hood:string};
+  x:number; y:number; w:number; h:number;
+};
 export type Scene={
   width:number; height:number; columns:string[][]; bays:SceneBay[];
-  ground:Face[]; shadows:Face[]; solids:Face[]; empty:boolean;
+  ground:Face[]; shadows:Face[]; solids:Face[]; stamps:JetStamp[]; empty:boolean;
 };
 
 export function composeScene(slots:Slot[],pair:boolean,width:number,height:number,options?:{heat?:boolean;view?:{x:number;y:number;zoom:number}}):Scene;
@@ -22,3 +27,4 @@ export type JetOverride={hull?:string;panel?:string;seat?:string;hood?:string};
 export function jetOverride(value:unknown):JetOverride|null;
 export function jetPaint(value:string|null,override?:JetOverride|null):{hull:string;panel:string;seat:string;hood:string;accent:string|null;label:string;neutral:boolean};
 export function renderCraft(kind:string,input:string|null|{document?:string|null;paint?:JetOverride|null},width:number,height:number,view?:string):{width:number;height:number;paths:Face[]};
+export function jetPicture(input:string|null|{hull:string;panel:string;seat:string;hood:string}):{width:number;height:number;paths:Face[];key:string};
