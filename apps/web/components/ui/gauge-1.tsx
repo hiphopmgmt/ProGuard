@@ -13,6 +13,7 @@ export interface GaugeProps extends Omit<SVGProps<SVGSVGElement>, "className"> {
   equal?: boolean
   showValue?: boolean
   showPercentage?: boolean
+  readout?: string
   icon?: ReactNode
   primary?: "danger" | "warning" | "success" | "info" | string | { [key: number]: string }
   secondary?: "danger" | "warning" | "success" | "info" | string | { [key: number]: string }
@@ -47,6 +48,7 @@ export function Gauge({
   equal = false,
   showValue = true,
   showPercentage = false,
+  readout,
   icon,
   primary,
   secondary,
@@ -164,7 +166,7 @@ export function Gauge({
     return <line key={i} x1={circleSize / 2 + (tickRadius - tickLength) * Math.cos(rad)} y1={circleSize / 2 + (tickRadius - tickLength) * Math.sin(rad)} x2={circleSize / 2 + tickRadius * Math.cos(rad)} y2={circleSize / 2 + tickRadius * Math.sin(rad)} stroke="currentColor" strokeWidth="1" opacity="0.3" />
   }) : null
   return (
-    <div className={cn("gauge-root", typeof className === "string" ? className : undefined)}>
+    <div className={cn("gauge-root", typeof className === "string" ? className : undefined)} style={{["--gauge-size" as string]: typeof size === "number" ? size + "px" : size}}>
       <svg xmlns="http://www.w3.org/2000/svg" viewBox={gaugeConfig.viewBox} width={size} height={gaugeType === "half" ? Number(size) / 2 : size} fill="none" style={{ userSelect: "none", ...glowStyles }} className={cn(typeof className === "object" ? className?.svgClassName : undefined)} {...props}>
         {gradient && <defs><linearGradient id="primaryGradient" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stopColor={primaryStroke} stopOpacity="0.3" /><stop offset="100%" stopColor={primaryStroke} stopOpacity="1" /></linearGradient></defs>}
         {ticks}
@@ -184,7 +186,7 @@ export function Gauge({
       </svg>
       {showValue && <div className="gauge-readout">
         {icon}
-        <strong className={cn(typeof className === "object" ? className.textClassName : undefined)}>{animatedValue}</strong>
+        <strong className={cn(typeof className === "object" ? className.textClassName : undefined)}>{readout ?? animatedValue}</strong>
         {showPercentage && <small>{unit}</small>}
       </div>}
     </div>
@@ -202,16 +204,16 @@ export function useNumberCounter({
   delay?: number
   decimalPlaces?: number
 }) {
-  const [displayValue, setDisplayValue] = useState(direction === "down" ? value : 0)
-  const [rawValue, setRawValue] = useState(direction === "down" ? value : 0)
+  const [displayValue, setDisplayValue] = useState(value)
+  const [rawValue, setRawValue] = useState(value)
   const [isInView, setIsInView] = useState(false)
-  const motionValue = useMotionValue(direction === "down" ? value : 0)
+  const motionValue = useMotionValue(value)
   const springValue = useSpring(motionValue, { damping: 60, stiffness: 100 })
   useEffect(() => {
-    const initialValue = direction === "down" ? value : 0
-    setDisplayValue(initialValue)
-    setRawValue(initialValue)
-  }, [direction, value])
+    setDisplayValue(value)
+    setRawValue(value)
+    motionValue.set(value)
+  }, [motionValue, value])
   useEffect(() => {
     const timer = setTimeout(() => setIsInView(true), 100)
     return () => clearTimeout(timer)
