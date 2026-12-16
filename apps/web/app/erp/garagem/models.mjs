@@ -842,10 +842,10 @@ export function arrangeSlots(slots, pair, compact=false) {
     const right = groups.get('B') || [];
     const leftSize = columnSize(left, true);
     const rightSize = columnSize(right, true);
-    // Two jet cradles fit side by side in a wide bay. Never synthesize a
-    // second space in the final row or squeeze an existing boat into one.
+    // Each jet side of the aisle is two columns. A boat keeps one deep
+    // column. Never synthesize a space or squeeze that boat into a jet lane.
     for (const [side, block, facing, size] of [[left,'A',1,leftSize],[right,'B',-1,rightSize]]) {
-      const lanes = !compact && side.length >= 6 && size.depth === 5.05 ? 2 : 1;
+      const lanes = !compact && side.length >= 2 && size.depth === 5.05 ? 2 : 1;
       if(lanes===2) size.pitch=3.55;
       for (let lane=0;lane<lanes;lane++) {
         const row=side.filter((_,i)=>i%lanes===lane);

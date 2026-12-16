@@ -134,14 +134,24 @@ test('paired blocks face the aisle and scale with the slot count', () => {
     slot('B1', 'B'),
     slot('B2', 'B', {occupied: true, vessel_type: 'Lancha', restricted: true, hull_color: 'azul marinho'}),
   ], true);
-  assert.equal(plan.columns[0].block, 'A');
-  assert.equal(plan.columns[1].block, 'B');
-  assert.deepEqual(plan.columns[0].slots.map((item) => item.code), ['A2', 'A10']);
+  const sideA = plan.columns.filter((column) => column.block === 'A');
+  const sideB = plan.columns.filter((column) => column.block === 'B');
+  assert.equal(sideA.length, 2);
+  assert.equal(sideB.length, 1);
+  assert.deepEqual(sideA.flatMap((column) => column.slots.map((item) => item.code)).sort(), ['A10', 'A2']);
+  assert.deepEqual(sideB[0].slots.map((item) => item.code), ['B1', 'B2']);
   for (const column of plan.columns) {
     for (const bay of column.slots) {
       assert.ok(Math.abs(bay.bowX - column.xAisle) < Math.abs(bay.sternX - column.xAisle));
     }
   }
+  const filled = arrangeSlots([
+    ...Array.from({length: 8}, (_, i) => slot('A' + (i + 1), 'A', {occupied: true, vessel_type: 'Jet ski'})),
+    ...Array.from({length: 8}, (_, i) => slot('B' + (i + 1), 'B', {occupied: true, vessel_type: 'Jet ski'})),
+  ], true);
+  assert.equal(filled.columns.filter((column) => column.block === 'A').length, 2);
+  assert.equal(filled.columns.filter((column) => column.block === 'B').length, 2);
+  assert.equal(arrangeSlots(filled.columns.flatMap((column) => column.slots), true, true).columns.length, 2);
   const jets = arrangeSlots([slot('A1', 'A'), slot('A2', 'A')], true);
   const many = arrangeSlots(Array.from({length: 8}, (_, i) => slot('A' + (i + 1), 'A')), true);
   assert.ok(many.world.z1 - many.world.z0 > jets.world.z1 - jets.world.z0);
