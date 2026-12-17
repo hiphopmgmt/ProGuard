@@ -485,10 +485,12 @@ export function GarageMap({initial}: {initial: GarageData}) {
     }
   }
 
-  function locateEvent(event: GarageEvent) {
+  function locateEvent(event: GarageEvent, open = false) {
     const slot = slips.find(item => item.vessel_id && item.vessel_id === event.vessel_id) || (event.code ? slips.find(item => item.code === event.code) : undefined) || unslotted.find(item => item.vessel_id === event.vessel_id);
     if (!slot) { setStatus('Essa embarcação não está nas vagas autorizadas.'); return; }
     setStatus('');
+    if (open) { commitOpen([slot]); return; }
+    setView("map");
     locate(slot, !slips.some(item => item.code === slot.code && item.block === slot.block));
   }
 

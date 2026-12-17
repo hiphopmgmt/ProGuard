@@ -1,66 +1,72 @@
 'use client';
 
 import {useEffect, useMemo, useState} from 'react';
+import {ArrowDownLeft, ArrowUpRight, ChevronDown, Clock3, FileText, LocateFixed, CalendarDays} from 'lucide-react';
 import type {GarageEvent} from './schedule';
 
-function hoursOf(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  const parts = new Intl.DateTimeFormat('en-GB', {timeZone: 'America/Fortaleza', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(date);
-  const hour = Number(parts.find(part => part.type === 'hour')?.value);
-  const minute = Number(parts.find(part => part.type === 'minute')?.value);
-  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return null;
-  return hour + minute / 60;
-}
-function clock(hours: number) {
-  const total = Math.round(hours * 60);
-  const hour = Math.floor(total / 60) % 24;
-  const minute = total % 60;
-  return String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
-}
-function fortalezaNow() {
-  const parts = new Intl.DateTimeFormat('en-GB', {timeZone: 'America/Fortaleza', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).formatToParts(new Date());
-  const hour = Number(parts.find(part => part.type === 'hour')?.value);
-  const minute = Number(parts.find(part => part.type === 'minute')?.value);
-  const second = Number(parts.find(part => part.type === 'second')?.value);
-  return hour + minute / 60 + second / 3600;
-}
-function todayLabel() {
-  return new Intl.DateTimeFormat('pt-BR', {timeZone: 'America/Fortaleza', weekday: 'long', day: '2-digit', month: 'long'}).format(new Date());
+const format = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('pt-BR', {timeZone: 'America/Fortaleza', ...options});
+const month = format({month: 'short'});
+const weekday = format({weekday: 'short'});
+const day = format({day: '2-digit'});
+const clock = format({hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+
+function DateSheet({date}: {date: Date}) {
+  return <div className="ga-sheet" aria-hidden="true">
+    <b>{month.format(date).replace('.', '')}</b>
+    <strong>{day.format(date)}</strong>
+    <span>{weekday.format(date).replace('.', '')}</span>
+  </div>;
 }
 
-export function GarageAgenda({events, onSelect}: {events: GarageEvent[]; onSelect: (event: GarageEvent) => void}) {
-  const [now, setNow] = useState(fortalezaNow);
+type Props = {
+  events: GarageEvent[];
+  onSelect: (event: GarageEvent, open?: boolean) => void;
+};
+
+export function GarageAgenda({events, onSelect}: Props) {
+  const [now, setNow] = useState<Date | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(fortalezaNow()), 1000);
+    setNow(new Date());
+    const timer = window.setInterval(() => setNow(new Date()), 15000);
     return () => window.clearInterval(timer);
   }, []);
   const rows = useMemo(() => events.flatMap(event => {
-    const start = hoursOf(event.time);
-    if (start == null) return [];
-    return [{event, start, color: event.late ? '#c75c7a' : event.label.startsWith('Retorno') ? '#c98a3a' : '#2a8a80'}];
-  }).sort((a, b) => a.start - b.start), [events]);
-  const left = rows.filter(row => row.start > now).length;
+    const date = new Date(event.time);
+    if (!Number.isFinite(date.getTime())) return [];
+    return [{event, date, id: [event.vessel_id,event.time,event.label,event.code].join('|')}];
+  }).sort((a,b) => a.date.getTime() - b.date.getTime()), [events]);
+  const next = now ? rows.find(row => !row.event.late && row.date >= now) : null;
   return <section className="ga-card" aria-label="Agenda de hoje">
     <header>
-      <div>
-        <h2>Hoje</h2>
-        <p>{todayLabel()} · {left ? left + (left === 1 ? ' movimento restante' : ' movimentos restantes') : 'Nenhum movimento restante'}</p>
+      {now ? <DateSheet key={day.format(now)} date={now}/> : <CalendarDays size={32}/>}
+      <div><h2>Agenda de hoje</h2>
+        <p>{rows.length} {rows.length === 1 ? 'movimento' : 'movimentos'} · {now ? clock.format(now) : '–:–'}</p>
       </div>
-      <b><i />{clock(now)}</b>
     </header>
-    {rows.length ? <ol className="ga-flow">
-      {rows.map(({event,start,color}, i) => {
-        const next = start >= now && (i === 0 || rows[i-1].start < now);
-        return <li key={[event.vessel_id,event.time,event.label,i].join(':')}>
-          <button type="button" className={next ? 'is-next' : ''} onClick={() => onSelect(event)}>
-            <time dateTime={event.time}>{clock(start)}</time>
-            <span style={{borderColor: color}}>
-              <small>{event.late ? 'Atrasado · ' : next ? 'Próximo · ' : ''}{event.label}</small>
+    {rows.length ? <ol className="ga-feed">
+      {rows.map(({event, date, id}, index) => {
+        const returning = event.label.startsWith('Retorno');
+        const Icon = event.late ? Clock3 : returning ? ArrowDownLeft : ArrowUpRight;
+        const open = (expanded ?? next?.id ?? rows[0].id) === id;
+        const label = event.late ? 'Atrasado' : next?.id === id ? 'Próximo' : '';
+        return <li key={id} data-kind={event.late ? 'late' : returning ? 'return' : 'departure'}
+          style={{animationDelay: Math.min(index,5) * 55 + 'ms'}}>
+          <button type="button" className="ga-summary" aria-expanded={open} onClick={() => setExpanded(open ? '' : id)}>
+            <i><Icon size={18} aria-hidden/></i>
+            <span>
+              <small>{event.label}</small>
               <strong>{event.name}</strong>
+              <small>{event.code ? 'Vaga ' + event.code : 'Sem vaga'}{label && <em> · {label}</em>}</small>
             </span>
-            <b>{event.code || 'Sem vaga'}</b>
+            <time dateTime={event.time}>{clock.format(date)}</time>
+            <ChevronDown size={15} aria-hidden/>
           </button>
+          {open && <div className="ga-actions">
+            {event.code && <button type="button" onClick={() => onSelect(event)}><LocateFixed size={14}/>Na planta</button>}
+            <button type="button" onClick={() => onSelect(event,true)}><FileText size={14}/>Abrir ficha</button>
+          </div>}
         </li>;
       })}
     </ol> : <p className="ga-empty">Nenhuma saída ou retorno na agenda de hoje.</p>}
