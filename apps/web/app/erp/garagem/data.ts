@@ -2,6 +2,11 @@ import {Clock, Droplets, FileWarning, Fuel, RotateCw, TriangleAlert, Wallet, Wre
 import type {Slot} from '../../../lib/garage.mjs';
 export * from '../../../lib/garage.mjs';
 
+export function noticeCount(s:Slot) {
+  return (s.pending || 0) + (s.maintenance || 0) + (s.overdue || 0) + (s.expired || 0) + (s.finance_pending || 0)
+    + (s.fuel_alert ? 1 : 0) + (s.engine_due ? 1 : 0) + (s.incompatible ? 1 : 0);
+}
+
 export function alerts(s:Slot) {
   const items:{icon:LucideIcon;label:string}[]=[];
   if(s.incompatible) items.push({icon:TriangleAlert,label:s.incompatible});

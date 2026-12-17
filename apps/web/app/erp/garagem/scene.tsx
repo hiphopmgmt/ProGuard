@@ -5,9 +5,8 @@ import {baySummary, clampPan, clampZoom, composeScene, panToCenter, type JetStam
 import {jetBitmap, peekJetBitmap} from './jet-bitmap.mjs';
 import './scene.css';
 
-import {alerts, stages, type Slot} from './data';
-import {markFor} from './brand';
-import {Anchor, LockKeyhole, Plus} from 'lucide-react';
+import {noticeCount, type Slot} from './data';
+import {ArrowDownToLine, LockKeyhole, Plus, Ship, Warehouse} from 'lucide-react';
 
 type SceneProps = {
   slots: Slot[];
@@ -283,31 +282,39 @@ const Geometry=memo(function Geometry({scene,uid,bitmapsReady}:{scene:Scene;uid:
 function JetStampImage({stamp, ready}:{stamp:JetStamp;ready:number}){
   const href = ready >= 0 ? peekJetBitmap(stamp.key) : '';
   const flip = stamp.facing < 0;
-  return <g transform={flip ? `translate(${stamp.x + stamp.w} ${stamp.y}) scale(-1 1)` : `translate(${stamp.x} ${stamp.y})`}>
+  return <g opacity={stamp.opacity ?? 1} transform={flip ? `translate(${stamp.x + stamp.w} ${stamp.y}) scale(-1 1)` : `translate(${stamp.x} ${stamp.y})`}>
     {href
       ? <image href={href} width={stamp.w} height={stamp.h} preserveAspectRatio="xMidYMid meet"/>
       : <rect width={stamp.w} height={stamp.h * 0.42} y={stamp.h * 0.4} rx={Math.min(8, stamp.h * 0.12)} fill={stamp.hull}/>}
   </g>;
 }
 
-function BayChips({bay,slot,zoom,heat,compact}:{bay:SceneBay;slot:Slot;zoom:number;heat:boolean;compact:boolean}){
-  const state=slot.restricted?'Restrita':!slot.occupied?'Livre':stages[slot.stage??'']??'Guardada';
-  const issue=alerts(slot)[0];
-  const Icon=slot.restricted?LockKeyhole:!slot.occupied?Plus:issue?.icon??Anchor;
-  const color=slot.restricted?'#566381':!slot.occupied?'#087661':issue?'#b95210':slot.stage==='navigating'?'#0069a7':'#1d4ed8';
-  const caption=heat && slot.occupied ? `${slot.trips} saídas` : state;
-  const show=!compact && zoom>=1.35 && slot.occupied && !slot.restricted;
-  const logo=slot.manufacturer && zoom>=(compact?1.95:1) ? markFor(slot.manufacturer) : null;
-  const width=28+slot.code.length*7+(show?caption.length*5.9+8:0)+(logo?37:0);
+function firstName(value:string|null){
+  const name=(value||'').trim().split(/\s+/)[0]||'';
+  return name.length>12?name.slice(0,11)+'…':name;
+}
+function BayChips({bay,slot,zoom,compact}:{bay:SceneBay;slot:Slot;zoom:number;heat:boolean;compact:boolean}){
+  const known=slot.occupied && !slot.restricted;
+  const navigating=known && slot.stage==='navigating';
+  const requested=known && slot.stage==='requested';
+  const Icon=slot.restricted?LockKeyhole:!slot.occupied?Plus:navigating?Ship:requested?ArrowDownToLine:Warehouse;
+  const color=slot.restricted?'#566381':!slot.occupied?'#087661':navigating?'#0069a7':requested?'#9a6700':'#1d4ed8';
+  const name=known?firstName(slot.owner_name):'';
+  const notices=known?noticeCount(slot):0;
+  const codeW=slot.code.length*6.6;
+  const nameW=name?name.length*5.5+6:0;
+  const badgeW=notices>0?Math.max(14,String(Math.min(notices,99)).length*7+8):0;
+  const width=22+codeW+nameW+badgeW+6;
   const unit=(compact ? .76 : 1)/Math.max(1,zoom);
+  const nameX=22+codeW;
   return <g className="gs-chips" transform={`translate(${bay.label.x} ${bay.label.y}) scale(${unit}) translate(${bay.anchor==='end'?-width:0} -9)`} aria-hidden>
     <rect width={width} height={18} rx={6} fill="white" opacity=".96"/>
-    <Icon x={5} y={3} width={12} height={12} stroke={color} strokeWidth={2.3}/>
-    <text x={20} y={12.8} fill="#122c4e" fontSize={11} fontWeight={700}>{slot.code}</text>
-    {show&&<text x={26+slot.code.length*7} y={12.5} fontSize={10} fill={color}>{caption}</text>}
-    {logo&&<>
-      {logo.plate&&<rect x={width-37} y={2} width={35} height={14} rx={3} fill="#183450"/>}
-      <image href={logo.src} x={width-35} y={3} width={31} height={12} preserveAspectRatio="xMidYMid meet"/>
+    <Icon x={4} y={3} width={12} height={12} stroke={color} strokeWidth={2.2}/>
+    <text x={19} y={12.7} fill="#122c4e" fontSize={11} fontWeight={700}>{slot.code}</text>
+    {name&&<text x={nameX} y={12.6} fill="#3d5270" fontSize={10} fontWeight={650}>{name}</text>}
+    {notices>0&&<>
+      <rect x={width-badgeW-3} y={2} width={badgeW} height={14} rx={7} fill="#155eef"/>
+      <text x={width-badgeW/2-3} y={12.3} textAnchor="middle" fill="white" fontSize={9} fontWeight={700}>{notices>99?'99+':notices}</text>
     </>}
   </g>;
 }

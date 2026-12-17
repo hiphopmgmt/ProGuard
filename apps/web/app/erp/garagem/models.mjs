@@ -245,6 +245,8 @@ export function baySummary(slot, flags = {}) {
   }
   const stage = stageLabel(slot.stage);
   if (stage) parts.push(stage);
+  const owner = String(slot.owner_name || '').trim().split(/\s+/)[0];
+  if (slot.occupied && owner) parts.push(owner);
   if (slot.warning) parts.push('com alerta');
   if (slot.restricted) parts.push('ocupação restrita');
   if (flags.heat && slot.occupied) parts.push('uso ' + heatStep(slot.heat) + ' de 4');
@@ -1333,6 +1335,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
   const stampJets = craft.filter((item) => item.kind === 'jetski').length > 8;
   for (const item of craft) {
     const at = mapPoint([(item.slot.bowX + item.slot.sternX) / 2, 0.4, item.slot.cz]);
+    const away = item.slot.stage === 'navigating' ? 0.34 : 1;
     if (stampJets && item.kind === 'jetski') {
       const box = jetScreenBox(item.column.facing, item.shiftX, item.slot.cz, mapPoint);
       stamps.push({
@@ -1341,19 +1344,20 @@ export function composeScene(slots, pair, width, height, options = {}) {
         hull: item.paint.hull,
         paint: item.paint,
         ...box,
+        opacity: away,
       });
       const reach = [1.15, 0.48];
-      shadows.push({pts: ellipse((item.slot.bowX + item.slot.sternX) / 2, item.slot.cz, reach[0], reach[1]), mat: 'shadow', paint: null});
+      shadows.push({pts: ellipse((item.slot.bowX + item.slot.sternX) / 2, item.slot.cz, reach[0], reach[1]), mat: 'shadow', paint: null, fog: away});
       continue;
     }
     const faces = placeFaces(item.kind, item.column.facing, item.shiftX, item.slot.cz, cam.pos)
-      .map((face) => ({...face, paint: item.paint}));
+      .map((face) => ({...face, paint: item.paint, fog: away}));
     solids.push(...faces);
     vessels.push({group: faces, ordered: item.kind === 'jetski' || item.kind === 'launch', depth: at.depth});
     const hullShadow = shadowOf(faces);
-    if (hullShadow.length >= 3) shadows.push({pts: hullShadow, mat: 'shadow', paint: null});
+    if (hullShadow.length >= 3) shadows.push({pts: hullShadow, mat: 'shadow', paint: null, fog: away});
     const reach = item.kind === 'jetski' ? [1.15, 0.48] : item.kind === 'catamaran' ? [2.4, 1.15] : [2.1, 0.8];
-    shadows.push({pts: ellipse((item.slot.bowX + item.slot.sternX) / 2, item.slot.cz, reach[0], reach[1]), mat: 'shadow', paint: null});
+    shadows.push({pts: ellipse((item.slot.bowX + item.slot.sternX) / 2, item.slot.cz, reach[0], reach[1]), mat: 'shadow', paint: null, fog: away});
   }
   const emit = (face) => {
     if (face.mat !== 'floor' && face.mat !== 'pad' && face.mat !== 'line' && face.mat !== 'shadow' && face.mat !== 'ao' && !frontFacing(face.pts, cam)) return null;
