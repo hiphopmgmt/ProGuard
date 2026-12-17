@@ -1,0 +1,393 @@
+@font-face {
+  font-family: 'Inter';
+  src: url('/type/inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Manrope';
+  src: url('/type/manrope.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'DM Sans';
+  src: url('/type/dm-sans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('/type/plus-jakarta-sans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Outfit';
+  src: url('/type/outfit.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Urbanist';
+  src: url('/type/urbanist.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Mulish';
+  src: url('/type/mulish.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Rubik';
+  src: url('/type/rubik.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Nunito Sans';
+  src: url('/type/nunito-sans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Montserrat';
+  src: url('/type/montserrat.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Raleway';
+  src: url('/type/raleway.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Work Sans';
+  src: url('/type/work-sans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Public Sans';
+  src: url('/type/public-sans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Figtree';
+  src: url('/type/figtree.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Space Grotesk';
+  src: url('/type/space-grotesk.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Sora';
+  src: url('/type/sora.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Onest';
+  src: url('/type/onest.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Libre Franklin';
+  src: url('/type/libre-franklin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Source Sans 3';
+  src: url('/type/source-sans-3.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+html[data-pg-type='nav'] .erp-nav-frame :where(*:not(svg, path)),
+html[data-pg-type='all'] body :where(*:not(svg, path, code, pre, .pg-type *)) {
+  font-family: var(--pg-preview-face), system-ui, sans-serif !important;
+}
+.pg-type {
+  position: fixed;
+  z-index: 46;
+  right: 16px;
+  bottom: calc(85px + env(safe-area-inset-bottom));
+  color: #152a48;
+}
+.pg-type summary {
+  cursor: pointer;
+  list-style: none;
+  display: grid;
+  place-items: center;
+  font:
+    600 15px var(--font-geist-sans),
+    sans-serif;
+  background: #fff;
+  width: 39px;
+  height: 39px;
+  border-radius: 50%;
+  box-shadow:
+    0 5px 18px #11233d26,
+    0 0 0 1px #dae0e9;
+}
+.pg-type summary::-webkit-details-marker {
+  display: none;
+}
+.pg-type section {
+  position: absolute;
+  right: 0;
+  bottom: 48px;
+  width: min(265px, 87vw);
+  background: #fff;
+  border: 1px solid #dae0e9;
+  box-shadow: 0 18px 68px #10284e29;
+  padding: 16px;
+  border-radius: 21px;
+}
+.pg-type label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+  font-size: 13px;
+}
+.pg-type section div {
+  overflow: auto;
+  max-height: min(43dvh, 380px);
+  overscroll-behavior: contain;
+}
+.pg-type button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: white;
+  border: 0;
+  border-radius: 10px;
+  color: inherit;
+  text-align: left;
+  padding: 10px;
+  font-size: 15px;
+  width: 100%;
+  cursor: pointer;
+}
+.pg-type button:hover,
+.pg-type button[aria-pressed='true'] {
+  background: #ecf2f9;
+}
+.pg-type span {
+  opacity: 0.65;
+}
+.mary-center {
+  max-width: 1050px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.mary-center > header,
+.mary-center > .panel {
+  padding: clamp(17px, 3vw, 30px);
+  margin: 0;
+  border: 1px solid #e1e7ef;
+  border-radius: 22px;
+  box-shadow: 0 6px 24px #0b284006;
+}
+.mary-center > header {
+  background: linear-gradient(115deg, #0b203c, #25456b);
+  color: white;
+}
+.mary-center > header :is(h1, p, a, small) {
+  color: inherit;
+}
+.mary-center > header p {
+  max-width: 62ch;
+  line-height: 1.6;
+  color: #d5e2f3;
+}
+.mary-center > header a {
+  display: inline-block;
+  margin: 8px 20px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.mary-center summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.mary-center article {
+  border-top: 1px solid #e3e9f1;
+  padding: 12px 0;
+}
+.mary-center :is(p, li) {
+  line-height: 1.55;
+}
+.mary-center label {
+  min-width: 0;
+}
+.mary-center select {
+  max-width: 100%;
+}
+.pg9-conversation .mary-guide {
+  background: #f3f6fa;
+  padding: 6px 12px;
+  flex: none;
+  max-height: 48%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pg9-conversation .mary-guide button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: white;
+  color: #112b50;
+  border: 1px solid #dfe6ef;
+  border-radius: 11px;
+  font-weight: 600;
+  padding: 10px 12px;
+  width: 100%;
+  height: auto;
+  font-size: 13px;
+}
+.pg9-conversation .mary-guide form {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.pg9-conversation .mary-guide form :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  border: 1px solid #d6e1ef;
+  color: #163150;
+  padding: 8px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+.pg9-conversation .mary-guide label {
+  color: #314c69;
+  font-size: 13px;
+  display: grid;
+  gap: 4px;
+}
+.pg9-conversation .mary-guide button[type='submit'] {
+  background: #122d52;
+  color: white;
+  justify-content: center;
+}
+.v-statement {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  color: #102947;
+}
+.v-statement > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.v-statement > div article {
+  padding: 15px;
+  background: #f1f5fa;
+  border-radius: 16px;
+  display: grid;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.v-statement > div article:first-child {
+  background: #112e51;
+  color: white;
+}
+.v-statement small {
+  opacity: 0.8;
+  font-size: 12px;
+}
+.v-statement details {
+  border-bottom: 1px solid #e0e7f0;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.v-statement summary {
+  cursor: pointer;
+  display: grid;
+  gap: 5px;
+}
+.v-statement [data-state='Vencido'] {
+  color: #aa341b;
+}
+.v-statement [data-state='Quitado'] {
+  color: #0c705c;
+}
+.v-statement select {
+  padding: 10px;
+  border: 1px solid #dbe4ee;
+  border-radius: 12px;
+  color: inherit;
+  background: white;
+}
+@keyframes pg-rise {
+  from {
+    opacity: 0.15;
+    translate: 0 42px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes pg-leave {
+  to {
+    opacity: 0;
+    translate: 0 42px;
+  }
+}
+@media (max-width: 800px) and (prefers-reduced-motion: no-preference) {
+  body
+    :is(
+      dialog[open],
+      .pg10-modal-backdrop > .pg10-modal-panel,
+      .pg-quick-sheet,
+      .pg-search-modal,
+      .pg-drawer,
+      .crm-modal,
+      .pg-type[open] > section
+    ) {
+    animation: pg-rise 0.38s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+  }
+  body .pg10-modal-backdrop.is-closing > .pg10-modal-panel,
+  body dialog[open][data-exiting] {
+    animation: pg-leave 0.225s cubic-bezier(0.4, 0, 0.7, 0.3) both !important;
+  }
+  body .pg10-modal-backdrop.is-closing {
+    animation-duration: 0.24s !important;
+  }
+  body dialog[open]::backdrop {
+    animation: pg-fade 0.28s ease both;
+  }
+  body dialog[data-exiting]::backdrop {
+    animation: pg-fade 0.22s ease reverse both;
+  }
+}
+@keyframes pg-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body :is(dialog[open], .pg10-modal-panel, .pg10-modal-backdrop, .crm-modal, .pg-drawer, .pg-quick-sheet) {
+    animation: none !important;
+    transition: none !important;
+  }
+}

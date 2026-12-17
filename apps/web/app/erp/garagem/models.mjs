@@ -1,4 +1,3 @@
-import * as launch from './lancha.mjs';
 import {points, triangles} from './jet-sport.mjs';
 /** Local 3D garage geometry: meshes, Portuguese paint, projection. No network and no GPU context. */
 
@@ -462,13 +461,13 @@ function buildJetski() {
   return faces;
 }
 
-function buildBoat() {
+function buildBoat(sport = false) {
   const length = 6.9;
   const deckAt = (t) => 0.94 + 0.04 * Math.sin(t * Math.PI) + t*t*0.14;
   const faces = hullMesh({
     length,
     beam: 2.46,
-    stations: 28,
+    stations: sport ? 16 : 28,
     deckOf: deckAt,
     keelOf: (t) => 0.13 + t**5*0.89,
     beamOf: (t) => {
@@ -487,6 +486,25 @@ function buildBoat() {
   });
   const xOf = (t) => -length / 2 + length * t;
   faces.push(...box(xOf(.33),1.035,0,3.78,.06,1.84,'wood'));
+  if (sport) {
+    faces.push(...box(xOf(.045),.99,0,.75,.09,1.94,'wood'));
+    faces.push(...box(xOf(.18),1.13,0,1.12,.2,1.78,'upholstery'));
+    faces.push(...box(xOf(.28),1.25,0,.15,.39,1.78,'upholstery'));
+    for (const z of [-.48,.48]) {
+      faces.push(...box(xOf(.44),1.17,z,.58,.23,.56,'upholstery'));
+      faces.push(...box(xOf(.40),1.32,z,.13,.46,.56,'upholstery'));
+    }
+    faces.push(...box(xOf(.58),1.18,0,.54,.3,1.65,'console'));
+    faces.push(...windshield(xOf(.66),-.86,.86,1.06,.48,.48));
+    for (const side of [-1,1]) {
+      const pane = [[xOf(.36),1.065,side*.98],[xOf(.59),1.54,side*.86],
+        [xOf(.66),1.06,side*.86],[xOf(.42),1.055,side*.98]];
+      faces.push({pts:side===1?pane.reverse():pane,mat:'glass'});
+    }
+    faces.push(...box(xOf(.59),1.55,0,.045,.04,1.75,'metalDark'));
+    faces.push(...box(xOf(.744),1.1,0,1.16,.115,1.03,'upholstery'));
+    return faces;
+  }
   for(let i=-5;i<=5;i++){
     faces.push(...box(xOf(.052),1.012,i*.165,.65,.055,.151,'wood'));
   }
@@ -603,9 +621,7 @@ const MESHES = {
   jetski: buildJetski(),
   boat: buildBoat(),
   // Keep the established boat footprint and placement coordinates.
-  launch: launch.triangles.map(([mat, ...indices]) => ({
-    mat, pts: indices.map(i => launch.points[i].map(n => n * 0.0008075)),
-  })),
+  launch: buildBoat(true),
   catamaran: buildCatamaran(),
   unknown: buildUnknown(),
 };
@@ -927,7 +943,7 @@ export function arrangeSlots(slots, pair, compact=false) {
       }
     }
     columns.sort((a,b)=>a.xOuter-b.xOuter);
-    let cursor = (right.length ? aisleGap / 2 + rightSize.depth : aisleGap / 2) + aisleGap;
+    let cursor = Math.max(aisleGap / 2, ...columns.map(c=>c.xOuter)) + aisleGap;
     for (const key of ordered) {
       if (key === 'A' || key === 'B') continue;
       const size = columnSize(groups.get(key), false);
@@ -1111,7 +1127,7 @@ function jetScreenBox(facing, shiftX, cz, mapPoint) {
 function placeFaces(kind, facing, shiftX, cz, eye) {
   const stats = meshStats(kind);
   const midZ = (stats.minZ + stats.maxZ) / 2;
-  const mesh = kind === 'jetski' || kind === 'launch'
+  const mesh = kind === 'jetski'
     ? orderedMesh(kind, [facing * (eye[0] - shiftX), eye[1], facing * (eye[2] - cz) + midZ])
     : MESHES[kind] || MESHES.unknown;
   return mesh.map((face) => ({
@@ -1320,7 +1336,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
   }
   const rawBay = baySamples ? bayRaw / baySamples : 0;
   const minBay = plan.empty ? fit : Math.max(fit, rawBay > 0 ? Math.min((viewW - margin*2)/boundsW, 50 / rawBay) : fit);
-  const scale = minBay;
+  const scale = viewW < 560 ? fit : minBay;
   const contentW = boundsW * scale + margin * 2;
   const contentH = boundsH * scale + margin * 2;
   const stageW = Math.max(viewW, contentW);
@@ -1353,7 +1369,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
     const faces = placeFaces(item.kind, item.column.facing, item.shiftX, item.slot.cz, cam.pos)
       .map((face) => ({...face, paint: item.paint, fog: away}));
     solids.push(...faces);
-    vessels.push({group: faces, ordered: item.kind === 'jetski' || item.kind === 'launch', depth: at.depth});
+    vessels.push({group: faces, ordered: item.kind === 'jetski', depth: at.depth});
     const hullShadow = shadowOf(faces);
     if (hullShadow.length >= 3) shadows.push({pts: hullShadow, mat: 'shadow', paint: null, fog: away});
     const reach = item.kind === 'jetski' ? [1.15, 0.48] : item.kind === 'catamaran' ? [2.4, 1.15] : [2.1, 0.8];
@@ -1390,12 +1406,13 @@ export function composeScene(slots, pair, width, height, options = {}) {
       const zA = slot.cz - column.pitch / 2;
       const zB = slot.cz + column.pitch / 2;
       const corners = [[xMin, 0.05, zA], [xMax, 0.05, zA], [xMax, 0.05, zB], [xMin, 0.05, zB]].map(mapPoint);
-      const inAisle = pair && viewW<560;
-      const labelWorld = inAisle ? [column.xAisle + column.facing*.1,0.2,slot.cz]
+      const inAisle = pair && viewW<560 && ['A','B'].includes(slot.block);
+      const external = pair && viewW<560 && !inAisle;
+      const labelWorld = external ? [xMin-.25, .2, slot.cz] : inAisle ? [column.xAisle + column.facing*.1,0.2,slot.cz]
         : [column.xOuter + column.facing*0.16, 0.2, slot.cz - column.pitch*0.36];
       const label = mapPoint(labelWorld);
       const center = mapPoint([(xMin + xMax) / 2, 0.2, slot.cz]);
-      const anchor = (label.x >= center.x) !== inAisle ? 'end' : 'start';
+      const anchor = external ? 'end' : (label.x >= center.x) !== inAisle ? 'end' : 'start';
       const bayPx = Math.hypot(corners[0].x - corners[3].x, corners[0].y - corners[3].y);
       codes.push(slot.code);
       bays.push({
@@ -1414,6 +1431,8 @@ export function composeScene(slots, pair, width, height, options = {}) {
         label: {x: label.x, y: label.y},
         center: {x: (corners[0].x + corners[2].x) / 2, y: (corners[0].y + corners[2].y) / 2},
         outline: corners.map((p) => Math.round(p.x * 10) / 10 + ',' + Math.round(p.y * 10) / 10).join(' '),
+        labelRoom: external ? Math.abs(label.x-mapPoint([xMin-5.6,.2,slot.cz]).x) : inAisle ? Math.max(1,Math.abs(label.x-mapPoint([0,.2,slot.cz]).x)-1.5) : null,
+        rowHeight:bayPx,
         codePx: Math.max(13, Math.min(20, bayPx * 0.2)),
       });
     }

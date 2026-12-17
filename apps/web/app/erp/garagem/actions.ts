@@ -45,3 +45,12 @@ export async function saveSpace(change:{code:string;key:string} & ({rules:Rules}
   revalidatePath('/erp/embarcacoes');
   return {ok:true,message:'rules' in change?'Configuração salva.':'Vaga atualizada.'};
 }
+
+export type Statement = {today:string;entries:{id:string;description:string;direction:'receivable'|'payable';amount:number;due:string|null;payments:{date:string;amount:number}[]}[]};
+export async function vesselStatement(id:string):Promise<Statement|null>{
+  const {db,membership}=await access();
+  if(!membership || !/^[a-f0-9-]{36}$/i.test(id))return null;
+  const {data,error}=await db.rpc('vessel_statement',{p_vessel:id});
+  if(error)throw Error('Statement unavailable');
+  return data;
+}

@@ -66,7 +66,7 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
         index += 1;
         made += 1;
       }
-      if (made) setBitmapsReady(index);
+      if (made) setBitmapsReady(previous => previous + made);
       if (index < stampPaints.length) requestAnimationFrame(draw);
     };
     draw();
@@ -284,7 +284,7 @@ function JetStampImage({stamp, ready}:{stamp:JetStamp;ready:number}){
   const flip = stamp.facing < 0;
   return <g opacity={stamp.opacity ?? 1} transform={flip ? `translate(${stamp.x + stamp.w} ${stamp.y}) scale(-1 1)` : `translate(${stamp.x} ${stamp.y})`}>
     {href
-      ? <image href={href} width={stamp.w} height={stamp.h} preserveAspectRatio="xMidYMid meet"/>
+      ? <image href={href} xlinkHref={href} width={stamp.w} height={stamp.h} preserveAspectRatio="xMidYMid meet"/>
       : <rect width={stamp.w} height={stamp.h * 0.42} y={stamp.h * 0.4} rx={Math.min(8, stamp.h * 0.12)} fill={stamp.hull}/>}
   </g>;
 }
@@ -299,20 +299,21 @@ function BayChips({bay,slot,zoom,compact}:{bay:SceneBay;slot:Slot;zoom:number;he
   const requested=known && slot.stage==='requested';
   const Icon=slot.restricted?LockKeyhole:!slot.occupied?Plus:navigating?Ship:requested?ArrowDownToLine:Warehouse;
   const color=slot.restricted?'#566381':!slot.occupied?'#087661':navigating?'#0069a7':requested?'#9a6700':'#1d4ed8';
-  const name=known?firstName(slot.owner_name):'';
+  const dense=compact && bay.labelRoom!==null && bay.labelRoom*zoom<58;
+  const name=known&&!dense&&(!compact||zoom>=1.5)?firstName(slot.owner_name):'';
   const notices=known?noticeCount(slot):0;
   const codeW=slot.code.length*6.6;
   const nameW=name?name.length*5.5+6:0;
-  const badgeW=notices>0?Math.max(14,String(Math.min(notices,99)).length*7+8):0;
-  const width=22+codeW+nameW+badgeW+6;
-  const unit=(compact ? .76 : 1)/Math.max(1,zoom);
+  const badgeW=!dense&&notices>0?Math.max(14,String(Math.min(notices,99)).length*7+8):0;
+  const width=(dense?6:22)+codeW+nameW+badgeW+6;
+  const unit=Math.min((compact ? .76 : 1)/Math.max(1,zoom),bay.rowHeight/20,(bay.labelRoom??Infinity)/width);
   const nameX=22+codeW;
   return <g className="gs-chips" transform={`translate(${bay.label.x} ${bay.label.y}) scale(${unit}) translate(${bay.anchor==='end'?-width:0} -9)`} aria-hidden>
-    <rect width={width} height={18} rx={6} fill="white" opacity=".96"/>
-    <Icon x={4} y={3} width={12} height={12} stroke={color} strokeWidth={2.2}/>
-    <text x={19} y={12.7} fill="#122c4e" fontSize={11} fontWeight={700}>{slot.code}</text>
+    <rect width={width} height={18} rx={6} fill={dense&&notices?"#ffebc4":"white"} opacity=".96"/>
+    {!dense&&<Icon x={4} y={3} width={12} height={12} stroke={color} strokeWidth={2.2}/>}
+    <text x={dense?6:19} y={12.7} fill="#122c4e" fontSize={11} fontWeight={700}>{slot.code}</text>
     {name&&<text x={nameX} y={12.6} fill="#3d5270" fontSize={10} fontWeight={650}>{name}</text>}
-    {notices>0&&<>
+    {!dense&&notices>0&&<>
       <rect x={width-badgeW-3} y={2} width={badgeW} height={14} rx={7} fill="#155eef"/>
       <text x={width-badgeW/2-3} y={12.3} textAnchor="middle" fill="white" fontSize={9} fontWeight={700}>{notices>99?'99+':notices}</text>
     </>}

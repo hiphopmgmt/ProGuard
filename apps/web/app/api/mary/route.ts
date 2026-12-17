@@ -7,7 +7,7 @@ import {availabilityCommand,availabilityReply} from '../../../lib/mary-sales.mjs
 import {financialCommand,reportRange,financialReportReply} from '../../../lib/mary-finance.mjs';
 import {managementCommand,managementReply} from '../../../lib/mary-management-result.mjs';
 import {opsCommand,opsReply} from '../../../lib/ops-alerts.mjs';
-import {executeMaryErp} from '../../../lib/mary-erp.mjs';
+import {executeMaryErp,maryReadAlias} from '../../../lib/mary-erp.mjs';
 import {toolkitRecognizes,runMaryToolkit,planMaryOperationalCommand} from '../../../lib/mary-erp-toolkit';
 import {nauticalRecognizes,runMaryNautical} from '../../../lib/mary-nautica';
 import type {CoreDecision} from '../../../lib/mary-core.mjs';
@@ -21,13 +21,14 @@ export async function POST(request:Request){
   const raw=await request.text();if(raw.length>10000)return response('Mensagem muito longa.',413);
   let payload;try{payload=JSON.parse(raw)}catch{return response('Mensagem inválida.',400);}
   if(!payload||Array.isArray(payload)||typeof payload.message!=='string'||Object.keys(payload).some(k=>!['message','thread'].includes(k))||!payload.message.trim()||payload.message.length>2000||(payload.thread!==undefined&&!uuid(payload.thread)))return response('Mensagem inválida.',400);
-  const message:string=payload.message.trim(),thread:string|undefined=payload.thread;
+  const input:string=payload.message.trim(),thread:string|undefined=payload.thread;
   const db=await supabase();const {data:auth,error:authError}=await db.auth.getUser();if(authError||!auth.user)return response('Sessão inválida.',401);
   const {data:m,error}=await db.from('memberships').select('role,active').eq('user_id',auth.user.id).eq('active',true).maybeSingle();if(error||!m||!['admin','manager','finance','operator'].includes(m.role))return response('Acesso negado.',403);
   if(m.role!=='operator'){const {data:aal,error:ae}=await db.auth.mfa.getAuthenticatorAssuranceLevel();if(ae||aal?.currentLevel!=='aal2')return response('Validação MFA necessária.',403);}
   const {data:budget,error:budgetError}=await db.rpc('consume_mary_request');
   if(budgetError)return response('Não foi possível validar o limite de consultas.',503);
   if(budget!==true)return response('Limite de consultas atingido. Tente novamente no próximo minuto.',429);
+  const message=maryReadAlias(input,m.role);
   if(nauticalRecognizes(message)){
    if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
    const result=await runMaryNautical(message,db,auth.user.id,m.role);
