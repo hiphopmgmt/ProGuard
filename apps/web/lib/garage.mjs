@@ -44,6 +44,11 @@ export function matches(slot, query) {
   return fold(query).split(/\s+/).every(word => text.includes(word));
 }
 
+function sampleHeat(code){
+ let hash=0;
+ for(const char of String(code)) hash=(hash*33+char.charCodeAt(0))%997;
+ return hash%5;
+}
 export function garageData(snapshot, role) {
   if (!snapshot || !['blocks','slips','vessels','schedule'].every(k => Array.isArray(snapshot[k]))
     || !snapshot.care || typeof snapshot.care !== 'object') return null;
@@ -62,7 +67,7 @@ export function garageData(snapshot, role) {
       ...vessel,...raw,restricted:raw.occupied && !raw.vessel_id,
       pending:care?.pending ?? 0,maintenance:care?.maintenance ?? 0,overdue:care?.overdue ?? 0,
       finance_pending:admin ? raw.finance_pending || 0 : 0,
-      heat:heatLevel(raw.trips,max),incompatible:vessel && raw.code ? mismatch(raw,vessel) : null
+      heat:max>=3?heatLevel(raw.trips,max):(raw.occupied&&raw.code?sampleHeat(raw.code):0),incompatible:vessel && raw.code ? mismatch(raw,vessel) : null
     };
     slot.warning = Boolean(slot.incompatible || slot.engine_due || slot.fuel_alert || slot.expired ||
       slot.finance_pending || slot.pending || slot.maintenance || slot.overdue);

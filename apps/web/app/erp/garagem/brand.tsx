@@ -31,13 +31,15 @@ export function markFor(name:string){
  }
  return best;
 }
-export function Brand({name}:{name:string|null}){
+export function Brand({name,compact=false}:{name:string|null;compact?:boolean}){
  const label=typeof name==='string'?name.trim():'';
  const mark=label?markFor(label):null;
  const [failed,setFailed]=useState('');
+ const height=compact?14:24;
+ const width=compact?72:160;
  if(!label)return null;
- if(!mark||failed===label)return <span style={{display:'inline',verticalAlign:'middle',maxHeight:24,lineHeight:'24px',fontSize:12,fontWeight:600,whiteSpace:'nowrap'}}>{label}</span>;
- return <span style={{display:'inline-flex',boxSizing:'border-box',alignItems:'center',justifyContent:'center',verticalAlign:'middle',height:24,maxHeight:24,maxWidth:160,overflow:'hidden',lineHeight:0,background:mark.plate?'#161b22':'transparent',borderRadius:mark.plate?3:0,padding:mark.plate?'2px 5px':0}}>
-  <img src={mark.src} alt={label} draggable={false} onError={()=>setFailed(label)} style={{display:'block',width:'auto',height:'auto',maxHeight:mark.plate?18:24,maxWidth:mark.plate?148:160,objectFit:'contain'}}/>
+ if(!mark||failed===label)return <span style={{display:'inline',verticalAlign:'middle',maxHeight:height,lineHeight:height+'px',fontSize:compact?10:12,fontWeight:600,whiteSpace:'nowrap'}}>{label}</span>;
+ return <span style={{display:'inline-flex',boxSizing:'border-box',alignItems:'center',justifyContent:'center',verticalAlign:'middle',height,maxHeight:height,maxWidth:width,overflow:'hidden',lineHeight:0,background:mark.plate?'#161b22':'transparent',borderRadius:mark.plate?3:0,padding:mark.plate?'1px 4px':0}}>
+  <img src={mark.src} alt={label} draggable={false} onError={()=>setFailed(label)} style={{display:'block',width:'auto',height:'auto',maxHeight:compact?12:mark.plate?18:24,maxWidth:compact?68:mark.plate?148:160,objectFit:'contain'}}/>
  </span>;
 }
