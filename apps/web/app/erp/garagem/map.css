@@ -207,3 +207,30 @@ em.gm-stage{background:#eef3ff;border-color:#d5e2fb;color:var(--gm-blue)}
 @media(prefers-reduced-motion:reduce){
   .gm,.gm *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 }
+
+.gm-tools{position:absolute;left:12px;top:12px;z-index:8;max-width:calc(100% - 24px)}
+.gm-tools [hidden]{display:none!important}
+.gm-switches{display:flex;gap:4px;padding:4px;width:max-content;background:white;border:1px solid var(--gm-line);border-radius:15px;box-shadow:0 4px 18px #16356b18}
+.gm .gm-switches button{position:relative;display:grid;place-items:center;width:36px;height:36px;min-width:0;padding:0;background:transparent;color:#314665;border:0;border-radius:11px}
+.gm-switches b{position:absolute;top:-4px;right:-5px;border-radius:16px;background:#db355a;color:white;font-size:10px;padding:2px 5px}
+.gm-tools .gm-dock,.gm-alerts{position:absolute;top:54px;left:0;width:min(310px,76vw);max-height:min(48vh,380px);overflow:auto;background:white;border-radius:16px;box-shadow:0 10px 36px #162d5726}
+.gm-tools .gm-dock{width:min(222px,75vw)}
+.gm .gm-context{width:min(280px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;gap:2px;border-radius:18px;padding:7px;z-index:1000;box-shadow:0 16px 52px #10254930}
+.gm-context header{display:grid;gap:5px;padding:12px;border-radius:12px;background:#eff5ff;overflow-wrap:anywhere;margin-bottom:4px}
+.gm-context header small{color:#1759cc;font-weight:700}
+.gm-context header strong,.gm-context header span{display:flex;align-items:center;gap:7px;font-size:14px}
+.gm-context header span{color:#536681;font-size:12px}
+.gm .gm-context button{display:flex;align-items:center;gap:11px;background:white;color:#243653;border:0;padding:7px 11px;min-height:34px;font-size:13px}
+.gm-context svg{width:16px;height:16px;flex:none;color:#537298}
+.gm .gm-context button:is(:hover,:focus-visible),.gm .gm-switches button:is(:hover,[aria-expanded=true]){background:#edf4ff;color:#125ce3}
+.gm-aside{align-content:start}
+.gm .ga-card{background:white;gap:14px;padding:16px}
+.ga-card header p{font-size:12px;color:var(--gm-muted)}
+.ga-flow{list-style:none;margin:0;padding:0;max-height:52vh;overflow:auto}
+.gm .ga-flow button{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;background:white;border:0;text-align:left;padding:10px 6px;border-radius:12px;color:#223957;white-space:normal}
+.gm .ga-flow button:is(:hover,.is-next){background:#eff6ff}
+.ga-flow time{font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
+.ga-flow span{display:grid;gap:3px;border-left:3px solid;padding-left:9px;overflow-wrap:anywhere}
+.ga-flow small{color:#61738b;font-size:11px}
+.ga-flow strong{font-size:14px}
+.ga-flow b{background:#e6edf7;color:#36517a;border-radius:7px;padding:4px 6px;font-size:11px}

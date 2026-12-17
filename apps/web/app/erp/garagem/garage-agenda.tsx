@@ -31,7 +31,6 @@ function todayLabel() {
 
 export function GarageAgenda({events, onSelect}: {events: GarageEvent[]; onSelect: (event: GarageEvent) => void}) {
   const [now, setNow] = useState(fortalezaNow);
-  const [picked, setPicked] = useState(events[0]?.vessel_id + events[0]?.time || '');
   useEffect(() => {
     const timer = window.setInterval(() => setNow(fortalezaNow()), 1000);
     return () => window.clearInterval(timer);
@@ -39,11 +38,8 @@ export function GarageAgenda({events, onSelect}: {events: GarageEvent[]; onSelec
   const rows = useMemo(() => events.flatMap(event => {
     const start = hoursOf(event.time);
     if (start == null) return [];
-    return [{event, start, minutes: 45, color: event.late ? '#c75c7a' : event.label.startsWith('Retorno') ? '#c98a3a' : '#2a8a80'}];
+    return [{event, start, color: event.late ? '#c75c7a' : event.label.startsWith('Retorno') ? '#c98a3a' : '#2a8a80'}];
   }).sort((a, b) => a.start - b.start), [events]);
-  const startHour = Math.max(6, Math.min(8, ...rows.map(row => Math.floor(row.start)), 8));
-  const endHour = Math.min(22, Math.max(19, ...rows.map(row => Math.ceil(row.start + 1)), 19));
-  const selected = rows.find(row => row.event.vessel_id + row.event.time === picked) || rows[0] || null;
   const left = rows.filter(row => row.start > now).length;
   return <section className="ga-card" aria-label="Agenda de hoje">
     <header>
@@ -53,22 +49,20 @@ export function GarageAgenda({events, onSelect}: {events: GarageEvent[]; onSelec
       </div>
       <b><i />{clock(now)}</b>
     </header>
-    {rows.length ? <div className="ga-grid">
-      <div className="ga-time" style={{height: (endHour - startHour) * 42}}>
-        {Array.from({length: endHour - startHour + 1}, (_, index) => startHour + index).map(hour => <span key={hour} style={{top: (hour - startHour) * 42}}>{clock(hour)}</span>)}
-        {now >= startHour && now <= endHour ? <em className="ga-now" style={{top: (now - startHour) * 42}} /> : null}
-        {rows.map(row => <button key={row.event.vessel_id + row.event.time + row.event.label} type="button" aria-pressed={selected?.event === row.event} style={{top: (row.start - startHour) * 42 + 6, borderColor: row.color, background: row.color + '22'}} onClick={() => { setPicked(row.event.vessel_id + row.event.time); onSelect(row.event); }}>
-          <strong>{row.event.name}</strong>
-          <small>{clock(row.start)}</small>
-        </button>)}
-      </div>
-      {selected ? <article style={{borderColor: selected.color}}>
-        <small>{selected.event.late ? 'Atrasado' : selected.start <= now ? 'Em andamento' : 'Próximo'}</small>
-        <h3>{selected.event.name}</h3>
-        <p>{clock(selected.start)} · {selected.event.label}</p>
-        <p>{selected.event.code || 'Sem vaga'}</p>
-        <button type="button" onClick={() => onSelect(selected.event)}>Abrir na planta</button>
-      </article> : null}
-    </div> : <p className="ga-empty">Nenhuma saída ou retorno na agenda de hoje.</p>}
+    {rows.length ? <ol className="ga-flow">
+      {rows.map(({event,start,color}, i) => {
+        const next = start >= now && (i === 0 || rows[i-1].start < now);
+        return <li key={[event.vessel_id,event.time,event.label,i].join(':')}>
+          <button type="button" className={next ? 'is-next' : ''} onClick={() => onSelect(event)}>
+            <time dateTime={event.time}>{clock(start)}</time>
+            <span style={{borderColor: color}}>
+              <small>{event.late ? 'Atrasado · ' : next ? 'Próximo · ' : ''}{event.label}</small>
+              <strong>{event.name}</strong>
+            </span>
+            <b>{event.code || 'Sem vaga'}</b>
+          </button>
+        </li>;
+      })}
+    </ol> : <p className="ga-empty">Nenhuma saída ou retorno na agenda de hoje.</p>}
   </section>;
 }

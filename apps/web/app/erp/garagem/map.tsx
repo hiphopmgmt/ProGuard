@@ -1,5 +1,6 @@
 'use client';
 
+import {Layers, Bell, Ship, UserRound, FileText, ListChecks, Wallet, Copy, LocateFixed, List, Hash} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState, useTransition} from 'react';
 import {useRouter} from 'next/navigation';
 import {fuelStop} from '../../../lib/nautical-sheet.mjs';
@@ -374,6 +375,8 @@ export function GarageMap({initial}: {initial: GarageData}) {
     const node = stageRef.current;
     if (!node || view !== 'map') return;
     const onWheel = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest(".gm-tools")) return;
+      setMenu(null);
       event.preventDefault();
       event.stopPropagation();
       setZoom(current => clampZoom(current + (event.deltaY < 0 ? 0.1 : -0.1)));
@@ -391,6 +394,42 @@ export function GarageMap({initial}: {initial: GarageData}) {
     node.focus({preventScroll: true});
   }, [reveal]);
 
+  const [panel, setPanel] = useState<'levels' | 'notices' | null>(null);
+  const notifications = useMemo(() => noticesOf(slips), [slips]);
+  const targetSlot = placed.find(item => item.code === menu?.code);
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!panel && !menu) return;
+    const close = () => {setMenu(null); setPanel(null);};
+    const outside = (e: PointerEvent) => {
+      if (!popup.current?.contains(e.target as Node)) setMenu(null);
+      if (!toolsRef.current?.contains(e.target as Node)) setPanel(null);
+    };
+    const escape = (e: KeyboardEvent) => {if (e.key === 'Escape') close();};
+    let interacting = false;
+    const move = (e: PointerEvent) => {
+      if (!menu) return;
+      if (popup.current?.contains(e.target as Node)) interacting = true;
+      else setMenu(null);
+    };
+    window.addEventListener("pointermove", move);
+    const timer = window.setTimeout(() => {
+      if (menu && !popup.current?.matches(':focus-within') && !interacting) setMenu(null);
+    }, 1000);
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('keydown', escape);
+    window.addEventListener('blur', close);
+    window.addEventListener('resize', close);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('keydown', escape);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('resize', close);
+    };
+  }, [menu, panel]);
   if (!base) return <BrokenMap />;
   const data: GarageData = {...base, blocks};
   const previewSlot = preview ? pool.find(slot => slot.code === preview.code) || null : null;
@@ -523,11 +562,17 @@ export function GarageMap({initial}: {initial: GarageData}) {
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   }
+  async function copyValue(value: string) {
+    try { await navigator.clipboard.writeText(value); setStatus('Copiado para a área de transferência.'); }
+    catch { setStatus('Não foi possível copiar.'); }
+  }
   function openMenu(event: React.MouseEvent<HTMLDivElement>) {
     event.preventDefault();
     const code = (event.target as Element).closest('[data-code]')?.getAttribute('data-code');
     if (!code) { setMenu(null); return; }
-    setMenu({x: event.clientX, y: event.clientY, code});
+    setPanel(null);
+    setPreview(null);
+    setMenu({x: Math.max(8, Math.min(event.clientX, window.innerWidth - 288)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 388)), code});
   }
   function onKeyDown(event: React.KeyboardEvent) {
     if (event.key === 'Escape') {
@@ -607,17 +652,30 @@ export function GarageMap({initial}: {initial: GarageData}) {
           onPointerDown={event => startMarquee(event)}
           onContextMenu={event => openMenu(event)}>
           <GarageScene slots={placed} pair={pair} zoom={zoom} focusCode={focusCode} onOpen={openFromScene} onPreview={showPreview} selected={sceneSelected} highlighted={sceneMarks} heat={heat} resetKey={resetKey} />
-          <div className="gm-dock" role="listbox" aria-label="Blocos da garagem">
+          <div className="gm-tools" ref={toolsRef} onPointerDown={e => e.stopPropagation()}>
+            <div className="gm-switches">
+              <button type="button" aria-label={'Níveis · ' + levelLabel} title={levelLabel} aria-expanded={panel === 'levels'} onClick={() => setPanel(panel === 'levels' ? null : 'levels')}><Layers size={19}/></button>
+              <button type="button" aria-label={'Notificações · ' + notifications.length} title="Notificações" aria-expanded={panel === 'notices'} onClick={() => setPanel(panel === 'notices' ? null : 'notices')}><Bell size={19}/>{notifications.length > 0 && <b>{notifications.length}</b>}</button>
+            </div>
+          <div className="gm-dock" hidden={panel !== "levels"} role="listbox" aria-label="Blocos da garagem">
             {[{code: 'A+B', label: 'A + B'}, ...blocks.filter(block => block.code !== 'A' && block.code !== 'B')].map(item => {
               const rows = slips.filter(slot => slotOnLevel(slot.block, item.code));
               const used = rows.filter(slot => slot.occupied).length;
               const warn = rows.some(slot => slot.warning || slot.pending > 0 || slot.maintenance > 0 || slot.engine_due || slot.fuel_alert);
-              return <button key={item.code} type="button" role="option" aria-selected={active === item.code} className={warn ? 'is-warn' : ''} onClick={() => setLevel(item.code)}>
+              return <button key={item.code} type="button" role="option" aria-selected={active === item.code} className={warn ? 'is-warn' : ''} onClick={() => {setLevel(item.code); setPanel(null);}}>
                 <span>{item.label}</span>
                 <b>{used}/{rows.length}</b>
                 {warn ? <i aria-label="Há ocorrências neste bloco" /> : null}
               </button>;
             })}
+          </div>
+            <div className="gm-alerts" hidden={panel !== 'notices'}>
+        <GarageNotices items={notifications} onOpen={id => {
+          setPanel(null);
+          const slot = pool.find(item => item.vessel_id === id);
+          if (slot) locate(slot, !slips.some(item => item.code === slot.code && item.block === slot.block));
+        }} />
+            </div>
           </div>
           {marquee ? <span className="gm-marquee" style={{left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h}} /> : null}
         </div>
@@ -676,10 +734,6 @@ export function GarageMap({initial}: {initial: GarageData}) {
       </div>
       <aside className="gm-aside">
         <GarageAgenda events={schedule} onSelect={locateEvent} />
-        <GarageNotices items={noticesOf(slips)} onOpen={id => {
-          const slot = pool.find(item => item.vessel_id === id);
-          if (slot) locate(slot, !slips.some(item => item.code === slot.code && item.block === slot.block));
-        }} />
         {unslotted.length ? <section className="gm-card" aria-labelledby="gm-loose">
           <header className="gm-card-head">
             <div>
@@ -703,11 +757,22 @@ export function GarageMap({initial}: {initial: GarageData}) {
       </aside>
     </div>
     {previewSlot && !drawerSlots ? <SlotPreview slot={previewSlot} rect={preview?.rect} onHold={() => window.clearTimeout(previewHold.current)} onFinance={slot => { window.clearTimeout(previewHold.current); setFinance(slot); }} /> : null}
-    {menu ? <div className="gm-context" style={{left: menu.x, top: menu.y}} role="menu">
-      <button type="button" onClick={() => { const slot = placed.find(item => item.code === menu.code); if (slot) commitOpen([slot]); setMenu(null); }}>Abrir ficha</button>
-      <button type="button" onClick={() => { const slot = placed.find(item => item.code === menu.code); if (slot) toggle(slot); setSelecting(true); setMenu(null); }}>Selecionar</button>
-      <button type="button" onClick={() => { const slot = placed.find(item => item.code === menu.code); if (slot) setFinance(slot); setMenu(null); }}>Financeiro</button>
-      <button type="button" onClick={() => { void navigator.clipboard?.writeText(menu.code); setMenu(null); }}>Copiar vaga</button>
+    {menu && targetSlot ? <div ref={popup} className="gm-context" style={{left: menu.x, top: menu.y}} role="group" aria-label={'Ações da vaga ' + menu.code}
+      onPointerLeave={() => setMenu(null)} onClick={e => {if ((e.target as Element).closest('button')) setMenu(null);}}>
+      <header>
+        <small>Vaga {menu.code}</small>
+        <strong><Ship size={16}/>{targetSlot.restricted ? 'Acesso restrito' : targetSlot.name || (targetSlot.occupied ? 'Embarcação' : 'Vaga livre')}</strong>
+        {targetSlot.occupied && !targetSlot.restricted && <span><UserRound size={14}/>{targetSlot.owner_name || 'Proprietário não informado'}</span>}
+      </header>
+      <button type="button" onClick={() => commitOpen([targetSlot])}><FileText/>Abrir ficha</button>
+      <button type="button" onClick={() => {locate(targetSlot,false); setZoom(z => Math.max(z,1.4));}}><LocateFixed/>Destacar na planta</button>
+      <button type="button" onClick={() => locate(targetSlot,true)}><List/>Ver na lista</button>
+      {targetSlot.vessel_id && !targetSlot.restricted && <>
+        <button type="button" onClick={() => {toggle(targetSlot); setSelecting(true);}}><ListChecks/>{selected.includes(targetSlot.vessel_id) ? 'Desmarcar' : 'Selecionar'}</button>
+        <button type="button" onClick={() => setFinance(targetSlot)}><Wallet/>Financeiro</button>
+        {targetSlot.registration && <button type="button" onClick={() => copyValue(targetSlot.registration!)}><Hash/>Copiar inscrição</button>}
+      </>}
+      <button type="button" onClick={() => copyValue(menu.code)}><Copy/>Copiar vaga</button>
     </div> : null}
     {finance ? <aside className="gm-finance" role="dialog" aria-label="Financeiro da embarcação">
       <header><strong>{finance.name || finance.code}</strong><button type="button" onClick={() => setFinance(null)}>Fechar</button></header>
