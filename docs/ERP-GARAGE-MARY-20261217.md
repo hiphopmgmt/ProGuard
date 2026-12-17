@@ -11,3 +11,9 @@
 | Autonomy | Activity first, separate expandable setup for administrator and staff, shortcuts to approvals and tasks. | Web build. |
 
 No new permissions, customer messages or production release. Reverting the UI leaves an unused read function. To remove it after reverting clients, drop public.vessel_statement(uuid) before proguard_private.vessel_statement(uuid). No business records are created by this migration.
+
+## Mobile release follow-up
+
+Production bb3bb75 predates the UI in 43c10d2. Pair layout now uses one lane per block at canvas widths up to 560 CSS pixels and on coarse-pointer landscape phones up to 1024 by 560. Desktop retains two lanes per jet block. The external jet block is separate. Regression coverage is in tests/garage-scene.test.mjs. Chromium isolated geometry and drawer bounds passed at 320×568, 390×844, 430×932, 844×390 and 932×430. Authenticated device review is still pending.
+
+For Sprint 01 use node apps/api/dist/runtime-worker.mjs --certify-only in the approved worker environment after building. It checks runtime flags, runs six synthetic cases, writes only aggregate results via mary_cognitive_report and exits before queue polling. Do not also run the live probe for the same certification. Exit 0 requires six passes and confirmed persistence. Verify the deployed revision and database independently. To roll back the candidate restore the previous deployment without deleting certification history.

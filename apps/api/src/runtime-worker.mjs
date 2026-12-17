@@ -1,4 +1,4 @@
-import {semanticSmoke} from './mary-semantic.mjs';
+import {certify} from './mary-certify.mjs';
 import {createClient} from '@supabase/supabase-js';
 import {setTimeout as delay} from 'node:timers/promises';
 import {runtimePlan,runCycle} from './runtime-policy.mjs';
@@ -7,14 +7,15 @@ import {checkoutConfig,checkoutTick} from './stripe-checkout.mjs';
 let stripe=null;try{stripe=checkoutConfig(process.env);if(stripe&&!process.env.STRIPE_SUPABASE_KEY)throw Error();}catch{console.error('Stripe configuration invalid.');process.exit(1);}
 const plan=runtimePlan(process.env);
 if(!plan.ok){console.error(JSON.stringify({status:'invalid_config',problems:plan.problems}));process.exit(1);}
-if(process.argv.includes('--check')){console.log(JSON.stringify({status:'config_valid',channels:plan.channels,ops:plan.ops,inbound:plan.inbound,autoFAQ:plan.autoFAQ,outbound:plan.outbound,checkout:stripe?stripe.live?'live':'test':'disabled',notice:'Local validation only; credentials and providers not verified.'}));process.exit(0);}
-if(process.env.MARY_SEMANTIC_SMOKE==='true'){
- try{
- const report=await semanticSmoke(process.env);
- const db=createClient(process.env.SUPABASE_URL,process.env.MARY_WORKER_SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
- const saved=await db.rpc('mary_cognitive_report',{p_suite:'semantic_v3',p_total:report.total,p_passed:report.passed,p_failed:report.failed});
- console.log(JSON.stringify({status:'semantic_certification',...report,persisted:!saved.error&&saved.data===true}));
- }catch{console.log(JSON.stringify({status:'semantic_certification_failed'}));}
+if(process.argv.includes('--check')){console.log(JSON.stringify({status:'config_valid',channels:plan.channels,ops:plan.ops,inbound:plan.inbound,autoFAQ:plan.autoFAQ,outbound:plan.outbound,audio:plan.audio,semantic:plan.semantic,checkout:stripe?stripe.live?'live':'test':'disabled',notice:'Local validation only; credentials and providers not verified.'}));process.exit(0);}
+if(plan.audio.enabled&&!plan.audio.ready)console.warn(JSON.stringify({status:'audio_degraded',problems:plan.audio.problems}));
+if(plan.semantic.enabled&&!plan.semantic.ready)console.warn(JSON.stringify({status:'semantic_degraded',problems:plan.semantic.problems}));
+const only=process.argv.length===3&&process.argv[2]==='--certify-only';
+if(process.argv.length>2&&!only){console.error('Unknown worker options');process.exit(1);}
+if(only||(process.env.MARY_SEMANTIC_SMOKE==='true'&&plan.semantic.ready)){
+ const report=await certify(process.env,createClient).catch(()=>({status:'certification_failed',persisted:false}));
+ console.log(JSON.stringify({event:'semantic_certification',...report}));
+ if(only)process.exit(report.status==='synthetic_pass'&&report.persisted?0:2);
 }
 const abort=new AbortController();process.on('SIGTERM',()=>abort.abort());process.on('SIGINT',()=>abort.abort());
 const steps={ops:()=>runOperations(),inbound:()=>runMaryWorker(),autoFAQ:async()=>{const db=createClient(process.env.SUPABASE_URL,process.env.MARY_WORKER_SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});const {data,error}=await db.rpc('queue_mary_auto_faq',{p_limit:20});if(error||!Number.isSafeInteger(data)||data<0||data>20)throw Error('FAQ queue failed');return {queued:data};},outbound:channel=>runOutbound({...process.env,META_OUTBOUND_CHANNEL:channel})};
