@@ -32,12 +32,10 @@ export function GarageStats({items, active, onPick}: {items: {id: string; label:
 }
 
 export function GarageToolbar({
-  blocks, level, onLevel, query, onQuery, filters, stages, filter, onFilter, view, onView, heat, onHeat, selecting, onSelecting,
+  blocks, query, onQuery, filters, stages, filter, onFilter, view, onView, heat, onHeat, selecting, onSelecting,
   onRefresh, refreshing, fullscreen, onFullscreen, canCreate, ask, preferredBlock, onAskConsumed, onCreated
 }: {
   blocks: LevelOption[];
-  level: string;
-  onLevel: (level: string) => void;
   query: string;
   onQuery: (value: string) => void;
   filters: FilterOption[];
@@ -102,13 +100,6 @@ export function GarageToolbar({
     });
   };
   return <div className="gm-toolbar">
-    <label className="gm-level">
-      <span className="gm-sr">Nível da garagem</span>
-      <select aria-label="Nível da garagem" value={level} onChange={event => onLevel(event.target.value)}>
-        <option value="A+B">Bloco A + Bloco B</option>
-        {blocks.filter(item => item.code !== 'A' && item.code !== 'B').map(item => <option key={item.code} value={item.code}>{item.label}</option>)}
-      </select>
-    </label>
     <label className="gm-search" htmlFor={searchId}>
       <Search size={16} aria-hidden />
       <span className="gm-sr">Buscar por nome, registro, proprietário, vaga, fabricante, modelo ou tipo</span>
@@ -132,8 +123,8 @@ export function GarageToolbar({
     <button type="button" className="gm-tool" aria-pressed={selecting} onClick={onSelecting}><CheckSquare size={15} aria-hidden /><span>Selecionar</span></button>
     <button type="button" className="gm-tool" onClick={onRefresh} disabled={refreshing}><RefreshCw size={15} aria-hidden /><span>{refreshing ? 'Atualizando' : 'Atualizar'}</span></button>
     <button type="button" className="gm-tool gm-fs-text" onClick={onFullscreen}><Maximize2 size={15} aria-hidden /><span>{fullscreen ? 'Sair da tela cheia' : 'Tela cheia'}</span></button>
-    {canCreate ? <details name="garage-menu" className="gm-menu" id="gm-create">
-      <summary><Plus size={15} aria-hidden /><span>Novo</span></summary>
+    {canCreate ? <details name="garage-menu" className="gm-menu gm-novo" id="gm-create">
+      <summary><Plus size={16} aria-hidden /><span>Novo</span></summary>
       <div className="gm-pop">
         <a href="/erp/embarcacoes?create=1"><Ship size={15} aria-hidden /> Nova embarcação</a>
         <button type="button" onClick={() => setPanel(panel === 'block' ? null : 'block')}>Novo bloco</button>

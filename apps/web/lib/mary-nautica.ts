@@ -16,7 +16,7 @@ function parseTime(s:string){if(s==='-')return null;if(!/^\d{4}-\d{2}-\d{2}T\d{2
 function num(s:string,max:number,integer=true){if(s==='-')return null;if(!/^\d+(?:[.,]\d{1,2})?$/.test(s))throw Error('Número inválido');const n=Number(s.replace(',','.'));if(n>max||integer&&!Number.isInteger(n))throw Error('Número inválido');return n;}
 function bounded(s:string,max:number){if(s==='-')return null;if(!s||s.length>max||/[\x00-\x1f]/.test(s))throw Error('Campo inválido');return s;}
 const isInsights=(s:string)=>/^(insights nauticos|alertas nauticos|habilitacoes nauticas|documentos nauticos)$/.test(s)||/\b(documentos?|habilitacoes?|carteiras?|pilotos?|marinheiros?|giro motor|manutencao|combustivel|retornos?)\b.*\b(vencid[oa]s?|vencendo|vencer|atrasad[oa]s?|pendentes?|revisao|validade|baix[oa]|alertas?|prazo)\b/.test(s)||/\b(vencid[oa]s?|vencendo|atrasad[oa]s?|pendentes?)\b.*\b(embarcacoes|pilotos|marinheiros|habilitacoes|documentos)\b/.test(s);
-const garageQuery=(message:string)=>!message.includes('|') && /^(?:mary[, :]+)?(?:mapa da garagem|garagem[: ]|(?:quais|quantas|mostre|liste|me mostre)\b.*\b(?:garagem|vagas? livres|vagas? disponiveis)\b)/.test(normalize(message));
+const garageQuery=(message:string)=>!message.includes('|') && /(?:mary[, :]+)?(?:\b(?:mapa da garagem|garagem|vagas?|embarcac\w*|jet ?skis?|giro(?: do)? motor|combustivel|cotistas?|abastec\w*|navegando|descida|resumo da embarcacao)\b)/.test(normalize(message));
 export function nauticalRecognizes(message:string){
  if(garageQuery(message))return true;
  const op=normalize(message.split('|')[0].replace(/^\/?mary[,: ]+/i,''));
@@ -29,8 +29,14 @@ export async function runMaryNautical(message:string,db:DB,actor:string,role:str
   const map=garageData(snapshot.data,role);
   if(snapshot.error||!map)return {reply:'Mapa da garagem indisponível.',status:503};
   const result=askMary(message,map.slips);
-  const names=map.slips.filter(s=>result.codes.includes(s.code)).slice(0,25).map(s=>[s.code,s.name].filter(Boolean).join(' · '));
-  return {reply:[result.message,...names,'https://proguard-erp.vercel.app/erp/garagem'].join('\n')};
+  const lines=map.slips.filter(s=>result.codes.includes(s.code)||(s.vessel_id!=null&&result.codes.includes(s.vessel_id))).slice(0,25).map(s=>{
+   const who=String(s.owner_name||'').trim().split(/\s+/)[0];
+   const stage=s.stage==='navigating'?'Navegando':s.stage==='requested'?'Descida solicitada':s.stage==='preparing'?'Em preparação':s.stage==='ready'?'Pronta':s.stage==='ascent'?'Aguardando subida':s.occupied?'Guardada':'Livre';
+   return [s.code,s.name,who,stage].filter(Boolean).join(' · ');
+  });
+  const navigating=map.slips.filter(s=>s.stage==='navigating').length;
+  const requested=map.slips.filter(s=>s.stage==='requested').length;
+  return {reply:[result.message,lines.length?lines.join('\n'):'Navegando: '+navigating+' · Descida solicitada: '+requested,'Fonte: ERP. https://proguard-erp.vercel.app/erp/garagem'].join('\n\n')};
  }
  const [head,...fields]=message.replace(/^\/?mary[,: ]+/i,'').split('|').map(s=>s.trim()),op=normalize(head);
  if(op==='ferramentas nauticas')return {reply:help};

@@ -2,7 +2,6 @@
 
 import {useCallback, useEffect, useMemo, useRef, useState, useTransition} from 'react';
 import {useRouter} from 'next/navigation';
-import {Sparkles} from 'lucide-react';
 import {fuelStop} from '../../../lib/nautical-sheet.mjs';
 import {alerts, askMary, matches, stages, type GarageData, type Slot} from './data';
 import {Brand} from './brand';
@@ -11,7 +10,9 @@ import {GarageScene} from './scene';
 import {paintOf} from './models.mjs';
 import {readJetPaints} from './jet-paint';
 import type {JetOverride} from './models.mjs';
-import {GarageSchedule, type GarageEvent} from './schedule';
+import {type GarageEvent} from './schedule';
+import {GarageAgenda} from './garage-agenda';
+import {GarageNotices, noticesOf} from './garage-notices';
 import {FuelGauge} from '../../../components/ui/fuel-gauge';
 import {GarageStats, GarageToolbar, GarageZoom} from './toolbar';
 import './map.css';
@@ -220,12 +221,12 @@ function HullLine({slot}: {slot: Slot}) {
   return <span className="gm-hull"><i style={{background: paint.hull}} aria-hidden /><span>{slot.hull_color || 'Cor não informada'}</span></span>;
 }
 
-function SlotFacts({slot}: {slot: Slot}) {
+function SlotFacts({slot, onFinance}: {slot: Slot; onFinance?: (slot: Slot) => void}) {
   const occupied = isOccupied(slot);
   return <>
     <strong>{slot.name || (occupied ? 'Embarcação sem nome' : 'Vaga livre')}</strong>
     <small>{slot.code}{slot.registration ? ' · ' + slot.registration : ''}{slot.vessel_type ? ' · ' + slot.vessel_type : ''}</small>
-    {occupied ? <span className="gm-id"><Brand name={slot.manufacturer} />{slot.model ? <span>{slot.model}</span> : null}</span> : null}
+    {occupied ? <span className="gm-id"><Brand name={slot.manufacturer} compact />{slot.model ? <span>{slot.model}</span> : null}</span> : null}
     {occupied ? <HullLine slot={slot} /> : null}
     <span className="gm-chips">
       <em className="gm-stage">{stageText(slot, stages)}</em>
@@ -234,6 +235,9 @@ function SlotFacts({slot}: {slot: Slot}) {
       {slot.restricted ? <em>Restrita</em> : null}
     </span>
     {occupied ? <FuelGauge value={slot.fuel_percent} size={84} /> : <span>Sem embarcação nesta vaga.</span>}
+    {occupied ? <span>Giro motor: {slot.engine_due ? 'Pendente' : slot.last_engine_turn ? 'Em dia' : 'Não registrado'}</span> : null}
+    {occupied ? <button type="button" className={'gm-pay' + (slot.finance_pending > 0 ? ' is-late' : '')} onClick={event => { event.stopPropagation(); onFinance?.(slot); }}>{slot.finance_pending > 0 ? 'Inadimplente · ' + slot.finance_pending + ' pendência(s)' : 'Regular'}</button> : null}
+    {occupied ? <span>Vaga {['A', 'B', 'BOX', 'JET-FORA'].includes(slot.block) ? 'seca' : 'molhada'}</span> : null}
     {occupied && slot.owner_name ? <span>{slot.owner_name}</span> : null}
     <AlertNames slot={slot} />
     {slot.restricted ? <span>Ocupação restrita não é vaga livre.</span> : null}
@@ -242,11 +246,10 @@ function SlotFacts({slot}: {slot: Slot}) {
   </>;
 }
 
-function SlotPreview({slot, rect}: {slot: Slot; rect?: DOMRect}) {
+function SlotPreview({slot, rect, onFinance, onHold}: {slot: Slot; rect?: DOMRect; onFinance: (slot: Slot) => void; onHold: () => void}) {
   const place = previewStyle(rect);
-  return <div className="gm-preview" style={place} aria-hidden="true">
-    <h3>{isOccupied(slot) ? 'Resumo da embarcação' : 'Resumo da vaga'}</h3>
-    <SlotFacts slot={slot} />
+  return <div className="gm-preview" style={place} onPointerEnter={onHold}>
+    <SlotFacts slot={slot} onFinance={onFinance} />
   </div>;
 }
 
@@ -278,6 +281,9 @@ export function GarageMap({initial}: {initial: GarageData}) {
   const [pin, setPin] = useState<string | null>(null);
   const [preview, setPreview] = useState<{code: string; rect?: DOMRect} | null>(null);
   const [drawerSlots, setDrawerSlots] = useState<Slot[] | null>(null);
+  const [finance, setFinance] = useState<Slot | null>(null);
+  const [menu, setMenu] = useState<{x: number; y: number; code: string} | null>(null);
+  const [marquee, setMarquee] = useState<{x: number; y: number; w: number; h: number} | null>(null);
   const [maryText, setMaryText] = useState('');
   const [asked, setAsked] = useState('');
   const [ask, setAsk] = useState<'block' | 'slip' | null>(null);
@@ -320,8 +326,10 @@ export function GarageMap({initial}: {initial: GarageData}) {
     ...Object.entries(stages).map(([key, label]) => ({id: key === 'stored' ? 'stage:stored' : 'stage:' + key, label}))
   ], [stages]);
   const consumeAsk = useCallback(() => setAsk(null), []);
+  const previewHold = useRef(0);
   const showPreview = useCallback((code: string | null, rect?: DOMRect) => {
-    if (!code) { setPreview(null); return; }
+    window.clearTimeout(previewHold.current);
+    if (!code) { previewHold.current = window.setTimeout(() => setPreview(null), 220); return; }
     setPreview({code, rect});
   }, []);
   function openFromScene(code:string) {
@@ -488,6 +496,39 @@ export function GarageMap({initial}: {initial: GarageData}) {
     }
   }
 
+  function startMarquee(event: React.PointerEvent<HTMLDivElement>) {
+    if (!selecting || event.button !== 0) return;
+    if ((event.target as Element).closest('.gs-bay, .gm-dock, button')) return;
+    const host = event.currentTarget.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const move = (pointer: PointerEvent) => {
+      setMarquee({x: Math.min(startX, pointer.clientX) - host.left, y: Math.min(startY, pointer.clientY) - host.top, w: Math.abs(pointer.clientX - startX), h: Math.abs(pointer.clientY - startY)});
+    };
+    const up = (pointer: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      const rect = {left: Math.min(startX, pointer.clientX), right: Math.max(startX, pointer.clientX), top: Math.min(startY, pointer.clientY), bottom: Math.max(startY, pointer.clientY)};
+      if (rect.right - rect.left < 8 && rect.bottom - rect.top < 8) { setMarquee(null); return; }
+      const ids = [...stageRef.current?.querySelectorAll('[data-code]') || []].flatMap(node => {
+        const box = node.getBoundingClientRect();
+        const hit = box.left < rect.right && box.right > rect.left && box.top < rect.bottom && box.bottom > rect.top;
+        const code = node.getAttribute('data-code');
+        const slot = hit && code ? placed.find(item => item.code === code) : null;
+        return slot?.vessel_id ? [slot.vessel_id] : [];
+      });
+      setSelected(current => [...new Set([...current, ...ids])]);
+      setMarquee(null);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+  function openMenu(event: React.MouseEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const code = (event.target as Element).closest('[data-code]')?.getAttribute('data-code');
+    if (!code) { setMenu(null); return; }
+    setMenu({x: event.clientX, y: event.clientY, code});
+  }
   function onKeyDown(event: React.KeyboardEvent) {
     if (event.key === 'Escape') {
       if (preview) setPreview(null);
@@ -517,8 +558,6 @@ export function GarageMap({initial}: {initial: GarageData}) {
     <p className="gm-sr">Os números contam cada vaga uma vez. Embarcação navegando continua na vaga. Ocupação restrita não é vaga livre. Aviso não depende só da cor.</p>
     <GarageToolbar
       blocks={blocks}
-      level={active}
-      onLevel={setLevel}
       query={query}
       onQuery={onQuery}
       filters={STATUS_FILTERS}
@@ -564,14 +603,28 @@ export function GarageMap({initial}: {initial: GarageData}) {
     {status ? <p className="gm-status" role="status">{status}</p> : null}
     <div className="gm-body">
       <div className="gm-canvas">
-        <div className={'gm-stage' + (view === 'list' ? ' is-inert' : '')} ref={stageRef} inert={view === 'list'} aria-label={pair ? 'Planta pareada dos blocos A e B' : 'Planta de ' + levelLabel}>
+        <div className={'gm-stage' + (view === 'list' ? ' is-inert' : '')} ref={stageRef} inert={view === 'list'} aria-label={pair ? 'Planta pareada dos blocos A e B' : 'Planta de ' + levelLabel}
+          onPointerDown={event => startMarquee(event)}
+          onContextMenu={event => openMenu(event)}>
           <GarageScene slots={placed} pair={pair} zoom={zoom} focusCode={focusCode} onOpen={openFromScene} onPreview={showPreview} selected={sceneSelected} highlighted={sceneMarks} heat={heat} resetKey={resetKey} />
-          {placed.length>0&&<span className="gm-hint">{levelLabel} · {pair?'Somente jet skis · ':''}Arraste para mover</span>}
+          <div className="gm-dock" role="listbox" aria-label="Blocos da garagem">
+            {[{code: 'A+B', label: 'A + B'}, ...blocks.filter(block => block.code !== 'A' && block.code !== 'B')].map(item => {
+              const rows = slips.filter(slot => slotOnLevel(slot.block, item.code));
+              const used = rows.filter(slot => slot.occupied).length;
+              const warn = rows.some(slot => slot.warning || slot.pending > 0 || slot.maintenance > 0 || slot.engine_due || slot.fuel_alert);
+              return <button key={item.code} type="button" role="option" aria-selected={active === item.code} className={warn ? 'is-warn' : ''} onClick={() => setLevel(item.code)}>
+                <span>{item.label}</span>
+                <b>{used}/{rows.length}</b>
+                {warn ? <i aria-label="Há ocorrências neste bloco" /> : null}
+              </button>;
+            })}
+          </div>
+          {marquee ? <span className="gm-marquee" style={{left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h}} /> : null}
         </div>
         {view === 'map' && heat ? <div className="gm-legend">
           <span>Calor de uso</span>
           {HEAT.map((label, index) => <i key={label} className={'gm-heat gm-heat-' + index} title={label} />)}
-          <small>Do menor para o maior. Vaga livre fica neutra. O alerta também tem nome.</small>
+          <small>Sem saídas registradas, as cores são uma amostra estável da vaga para o mapa aparecer. Com saídas, a escala usa o histórico.</small>
         </div> : null}
         {view === 'map' && !placed.length ? <div className="gm-floor-empty">
           <strong>Nenhuma vaga neste nível.</strong>
@@ -622,39 +675,11 @@ export function GarageMap({initial}: {initial: GarageData}) {
         </div> : null}
       </div>
       <aside className="gm-aside">
-        <GarageSchedule events={schedule} onSelect={locateEvent} />
-        <section className="gm-card" aria-labelledby="gm-mary">
-          <header className="gm-card-head">
-            <div>
-              <h2 id="gm-mary">Perguntar à Mary</h2>
-              <p>Consulte todos os níveis. A Mary destaca resultados sem alterar registros.</p>
-            </div>
-            <Sparkles size={18} aria-hidden />
-          </header>
-          <form onSubmit={event => { event.preventDefault(); runMary(maryText); }}>
-            <label>
-              <span className="gm-sr">Pergunta para a Mary</span>
-              <input value={maryText} placeholder="Ex.: quais vagas cabem 8 metros?" onChange={event => setMaryText(event.target.value)} />
-            </label>
-            <button className="gm-primary" type="submit" disabled={!maryText.trim()}>Perguntar</button>
-          </form>
-          <div className="gm-prompts">
-            {PROMPTS.map(item => <button key={item.label} type="button" onClick={() => { setMaryText(item.text); if (item.ask) runMary(item.text); }}>{item.label}</button>)}
-          </div>
-          {mary ? <div className="gm-mary" role="status">
-            <p>{mary.message}</p>
-            <b>{qty(mary.codes.length, 'correspondência', 'correspondências')}</b>
-            {query.trim() ? <small>A busca também estreita o destaque no mapa.</small> : null}
-            <ul>
-              {mary.codes.map(code => {
-                const slot = pool.find(item => slotKey(item) === code);
-                if (!slot) return <li key={code}><span>{code}</span><small>Sem embarcação neste recorte</small></li>;
-                return <li key={slot.block + code}><button type="button" onClick={() => locate(slot, !slips.some(item => item.code === slot.code && item.block === slot.block))}><span>{slot.name || slot.code}</span><small>{slot.block ? (blocks.find(block => block.code === slot.block)?.label || slot.block) + ' · ' + slot.code : 'Sem vaga'}</small></button></li>;
-              })}
-            </ul>
-            <button type="button" onClick={() => {setAsked('');setPin(null);}}>Limpar resposta</button>
-          </div> : null}
-        </section>
+        <GarageAgenda events={schedule} onSelect={locateEvent} />
+        <GarageNotices items={noticesOf(slips)} onOpen={id => {
+          const slot = pool.find(item => item.vessel_id === id);
+          if (slot) locate(slot, !slips.some(item => item.code === slot.code && item.block === slot.block));
+        }} />
         {unslotted.length ? <section className="gm-card" aria-labelledby="gm-loose">
           <header className="gm-card-head">
             <div>
@@ -677,7 +702,23 @@ export function GarageMap({initial}: {initial: GarageData}) {
         </section> : null}
       </aside>
     </div>
-    {previewSlot && !drawerSlots ? <SlotPreview slot={previewSlot} rect={preview?.rect} /> : null}
+    {previewSlot && !drawerSlots ? <SlotPreview slot={previewSlot} rect={preview?.rect} onHold={() => window.clearTimeout(previewHold.current)} onFinance={slot => { window.clearTimeout(previewHold.current); setFinance(slot); }} /> : null}
+    {menu ? <div className="gm-context" style={{left: menu.x, top: menu.y}} role="menu">
+      <button type="button" onClick={() => { const slot = placed.find(item => item.code === menu.code); if (slot) commitOpen([slot]); setMenu(null); }}>Abrir ficha</button>
+      <button type="button" onClick={() => { const slot = placed.find(item => item.code === menu.code); if (slot) toggle(slot); setSelecting(true); setMenu(null); }}>Selecionar</button>
+      <button type="button" onClick={() => { const slot = placed.find(item => item.code === menu.code); if (slot) setFinance(slot); setMenu(null); }}>Financeiro</button>
+      <button type="button" onClick={() => { void navigator.clipboard?.writeText(menu.code); setMenu(null); }}>Copiar vaga</button>
+    </div> : null}
+    {finance ? <aside className="gm-finance" role="dialog" aria-label="Financeiro da embarcação">
+      <header><strong>{finance.name || finance.code}</strong><button type="button" onClick={() => setFinance(null)}>Fechar</button></header>
+      <p className={finance.finance_pending > 0 ? 'is-late' : ''}>{finance.finance_pending > 0 ? 'Inadimplente' : 'Regular'}</p>
+      <p>{finance.finance_pending > 0 ? finance.finance_pending + ' pendência(s) vinculada(s). O valor de cada conta continua no financeiro, sem estimativa.' : 'Nenhuma pendência vinculada nesta leitura.'}</p>
+      <div>
+        <a href={'mailto:?subject=' + encodeURIComponent('Pendência da embarcação ' + (finance.name || finance.code)) + '&body=' + encodeURIComponent('Olá, há pendência registrada para ' + (finance.name || 'a embarcação') + ' na vaga ' + finance.code + '.')}>Cobrar por e-mail</a>
+        <a href={'https://wa.me/?text=' + encodeURIComponent('Olá, há pendência registrada para ' + (finance.name || 'a embarcação') + ' na vaga ' + finance.code + '.')} target="_blank" rel="noopener">Cobrar por WhatsApp</a>
+        <a href="/erp/financeiro">Abrir financeiro</a>
+      </div>
+    </aside> : null}
     {currentDrawer?.length === drawerSlots?.length && currentDrawer ? <GarageDrawer data={data} slots={currentDrawer} onClose={closeDrawer} onPaint={(id, paint) => setPaints(current => {
       const next = {...current};
       if (paint) next[id] = paint;
