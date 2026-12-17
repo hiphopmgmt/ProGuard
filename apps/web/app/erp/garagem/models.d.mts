@@ -7,7 +7,7 @@ export type SceneBay={
   label:Point; center:Point; outline:string; codePx:number;
 };
 export type JetStamp={
-  key:string; facing:number; hull:string;
+  key:string; facing:number; hull:string; opacity:number;
   paint:{hull:string;panel:string;seat:string;hood:string};
   x:number; y:number; w:number; h:number;
 };

@@ -266,6 +266,21 @@ test('a twenty-row jet floor stamps the full model instead of rebuilding every f
   assert.equal(jetPicture('amarelo'), picture);
 });
 
+test('a navigating jet is drawn fainter than one that is still in the bay', () => {
+  const base = {occupied: true, vessel_type: 'Jet ski', hull_color: 'amarelo', owner_name: 'João Alves'};
+  const stored = composeScene([slot('A1', 'A', {...base, stage: 'stored'})], false, 800, 600);
+  const away = composeScene([slot('A1', 'A', {...base, stage: 'navigating'})], false, 800, 600);
+  const peak = (scene) => Math.max(...scene.solids.map((path) => path.opacity));
+  assert.ok(peak(away) < peak(stored) * 0.5);
+  assert.match(baySummary(slot('A1', 'A', {...base, stage: 'navigating'})), /João/);
+  const fleet = ['A', 'B'].flatMap((block) => Array.from({length: 5}, (_, i) => slot(block + (i + 1), block, {
+    occupied: true, vessel_type: 'Jet ski', hull_color: 'azul', stage: block === 'A' && i === 0 ? 'navigating' : 'stored',
+  })));
+  const stamped = composeScene(fleet, true, 1100, 680);
+  assert.equal(stamped.stamps.find((stamp) => stamp.opacity < 1)?.opacity, 0.34);
+  assert.ok(stamped.stamps.filter((stamp) => stamp.opacity === 1).length >= 8);
+});
+
 test('scene sources stay local', () => {
   for (const file of ['apps/web/app/erp/garagem/models.mjs', 'apps/web/app/erp/garagem/scene.tsx', 'apps/web/app/erp/garagem/scene.css']) {
     const source = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
