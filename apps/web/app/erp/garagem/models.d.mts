@@ -4,7 +4,7 @@ type Point={x:number;y:number};
 type Face={d:string;fill:string;opacity:number};
 export type SceneBay={
   code:string; block:string; kind:string; anchor:'start'|'end';
-  label:Point; center:Point; outline:string; codePx:number;
+  labelRoom:number|null; rowHeight:number; label:Point; center:Point; outline:string; codePx:number;
 };
 export type JetStamp={
   key:string; facing:number; hull:string; opacity:number;

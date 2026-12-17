@@ -1,4 +1,5 @@
 'use client';
+import {exitDialog} from '../../components/dialog-exit';
 
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
@@ -11,6 +12,7 @@ import {alerts,stages,type GarageData,type Slot} from './data';
 import {Brand} from './brand';
 import {JetPaintStudio} from './jet-paint';
 import {kindOf, type JetOverride} from './models.mjs';
+import {VesselStatement} from './statement';
 import {Placement} from './placement';
 import {DateField} from '../../../components/ui/date-field';
 import {FuelGauge} from '../../../components/ui/fuel-gauge';
@@ -102,13 +104,14 @@ function RecordInfo({detail:d,slot:s,onUploaded}:{detail:Detail;slot:Slot;onUplo
   </>;
 }
 
-type Props={data:GarageData;slots:Slot[];onClose:()=>void;onPaint?:(id:string,paint:JetOverride|null)=>void};
-export function GarageDrawer({data,slots,onClose,onPaint}:Props){
+type Props={mode?:"request"|"finance"|"info";data:GarageData;slots:Slot[];onClose:()=>void;onPaint?:(id:string,paint:JetOverride|null)=>void};
+export function GarageDrawer({mode,data,slots,onClose:finish,onPaint}:Props){
   const dialog=useRef<HTMLDialogElement>(null);
+  const onClose=()=>exitDialog(dialog.current,finish);
   const router=useRouter();
   const batch=slots.length>1;
   const s=slots[0];
-  const [tab,setTab]=useState(batch?'care':s.occupied?'info':'place');
+  const [tab,setTab]=useState(batch?'care':s.occupied?(mode==='finance'?'finance':'info'):'place');
   const [kind,setKind]=useState<string>();
   const [action,setAction]=useState('');
   const [detail,setDetail]=useState<Detail|null|undefined>();
@@ -129,7 +132,7 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
   useEffect(()=>{
     let active=true;
     if(!vesselId)return;
-    setAction('');
+    setAction(mode==='request'&&!next[s.stage??'']?'request':'');
     key.current=null;
     setDetail(undefined);
     garageDetail(vesselId).then(d=>{if(active)setDetail(d);}).catch(()=>{if(active)setDetail(null);});
@@ -185,11 +188,13 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
         <nav aria-label="Detalhes da embarcação">
           <button aria-pressed={tab==='info'} onClick={()=>setTab('info')}><Ship size={15}/>Ficha</button>
           <button aria-pressed={tab==='care'} onClick={()=>service()}><ClipboardList size={15}/>Zeladoria</button>
+          <button aria-pressed={tab==='finance'} onClick={()=>setTab('finance')}>Financeiro</button>
           <button aria-pressed={tab==='place'} onClick={()=>setTab('place')}><MapPin size={15}/>Vaga</button>
         </nav>
       </>}
       <div className="gd-body">
         {s.restricted?<p>A vaga está ocupada. A ficha não está disponível no seu departamento.</p>:<>
+          {tab==='finance'&&vesselId&&<VesselStatement id={vesselId} pending={s.finance_pending}/>}
           {tab==='care'&&records.length>0&&<Care vessels={records} onChange={refresh} initialKind={kind}/>}
           {tab==='place'&&<fieldset disabled={busy}><Placement slot={s} data={data} submit={submit}/></fieldset>}
           {tab==='info'&&vesselId&&<>

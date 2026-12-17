@@ -334,3 +334,14 @@ test('launch uses registered hull paint while preserving fixed fittings and exis
   }));
   assert.notEqual(blue.solids.length, scene('azul marinho','Veleiro').solids.length);
 });
+
+test('phone overview fits long uneven rows and the external jet block',()=>{
+ const slots=['A','B','JET-FORA'].flatMap((block,k)=>Array.from({length:[24,25,1][k]},(_,i)=>slot(block+(i+1),block,{occupied:k!==0||i<16,vessel_type:'Jet ski',hull_color:'azul'})));
+ for(const width of [320,375,390,430]){
+ const scene=composeScene(slots,true,width,440);
+ assert.equal(scene.stamps.length,42);
+ assert.equal(scene.bays.length,50);
+ assert.ok(scene.width<=width+.01&&scene.height<=440.01);
+ for(const jet of scene.stamps)assert.ok(jet.x>=0&&jet.y>=0&&jet.x+jet.w<=width&&jet.y+jet.h<=440);
+ }
+});
