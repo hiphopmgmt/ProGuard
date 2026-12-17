@@ -25,7 +25,7 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
   const uid = useId().replace(/:/g, '');
   const rootRef = useRef<HTMLElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({w: 0, h: 0});
+  const [size, setSize] = useState({w: 0, h: 0, phone: false});
   const [pan, setPan] = useState({x: 0, y: 0});
   const [drag, setDrag] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -45,8 +45,8 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
   const selectedSet = useMemo(() => new Set(selected || []), [selected]);
   const highlightedSet = useMemo(() => new Set(highlighted || []), [highlighted]);
   const scene = useMemo(
-    () => size.w >= 40 && size.h >= 40 ? composeScene(list, pair, size.w, size.h, {heat}) : null,
-    [list, pair, heat, size.w, size.h],
+    () => size.w >= 40 && size.h >= 40 ? composeScene(list, pair, size.w, size.h, {heat, phone: size.phone}) : null,
+    [list, pair, heat, size.w, size.h, size.phone],
   );
   const stampPaints = useMemo(() => {
     const seen = new Map();
@@ -84,11 +84,16 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
   useEffect(() => {
     const node = rootRef.current;
     if (!node) return;
-    const apply = () => setSize({w: Math.round(node.clientWidth), h: Math.round(node.clientHeight)});
+    const phone = window.matchMedia('(max-width: 560px), (max-height: 560px) and (max-width: 1024px) and (pointer: coarse)');
+    const apply = () => setSize({phone: phone.matches, w: Math.round(node.clientWidth), h: Math.round(node.clientHeight)});
     apply();
     const observer = new ResizeObserver(apply);
     observer.observe(node);
-    return () => observer.disconnect();
+    phone.addEventListener('change', apply);
+    return () => {
+      phone.removeEventListener('change', apply);
+      observer.disconnect();
+    };
   }, []);
 
   useEffect(() => {
@@ -257,7 +262,7 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
                 }}
               >
                 <polygon className="gs-outline" points={bay.outline}/>
-                <BayChips bay={bay} slot={slot} heat={heat} zoom={scale} compact={size.w<560}/>
+                <BayChips bay={bay} slot={slot} heat={heat} zoom={scale} compact={size.phone || size.w <= 560}/>
               </g>;
             })}
           </svg>

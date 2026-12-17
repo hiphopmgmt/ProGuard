@@ -1234,7 +1234,8 @@ export function composeScene(slots, pair, width, height, options = {}) {
   const viewW = Math.max(1, Number(width) || 1);
   const viewH = Math.max(1, Number(height) || 1);
   const heat = options.heat === true;
-  const plan = arrangeSlots(slots, pair, viewW<560);
+  const compact = viewW <= 560 || options.phone === true;
+  const plan = arrangeSlots(slots, pair, compact);
   const target = [
     (plan.world.x0 + plan.world.x1) / 2,
     0,
@@ -1336,7 +1337,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
   }
   const rawBay = baySamples ? bayRaw / baySamples : 0;
   const minBay = plan.empty ? fit : Math.max(fit, rawBay > 0 ? Math.min((viewW - margin*2)/boundsW, 50 / rawBay) : fit);
-  const scale = viewW < 560 ? fit : minBay;
+  const scale = compact ? fit : minBay;
   const contentW = boundsW * scale + margin * 2;
   const contentH = boundsH * scale + margin * 2;
   const stageW = Math.max(viewW, contentW);
@@ -1406,8 +1407,8 @@ export function composeScene(slots, pair, width, height, options = {}) {
       const zA = slot.cz - column.pitch / 2;
       const zB = slot.cz + column.pitch / 2;
       const corners = [[xMin, 0.05, zA], [xMax, 0.05, zA], [xMax, 0.05, zB], [xMin, 0.05, zB]].map(mapPoint);
-      const inAisle = pair && viewW<560 && ['A','B'].includes(slot.block);
-      const external = pair && viewW<560 && !inAisle;
+      const inAisle = pair && compact && ['A','B'].includes(slot.block);
+      const external = pair && compact && !inAisle;
       const labelWorld = external ? [xMin-.25, .2, slot.cz] : inAisle ? [column.xAisle + column.facing*.1,0.2,slot.cz]
         : [column.xOuter + column.facing*0.16, 0.2, slot.cz - column.pitch*0.36];
       const label = mapPoint(labelWorld);

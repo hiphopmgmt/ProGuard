@@ -345,3 +345,16 @@ test('phone overview fits long uneven rows and the external jet block',()=>{
  for(const jet of scene.stamps)assert.ok(jet.x>=0&&jet.y>=0&&jet.x+jet.w<=width&&jet.y+jet.h<=440);
  }
 });
+
+test('A and B keep one lane per side on portrait and rotated phones, two each on desktop',()=>{
+  const slots=['A','B'].flatMap(block=>Array.from({length:9},(_,i)=>slot(block+(i+1),block,{occupied:true,vessel_type:'Jet ski'})));
+  for(const [width,height,phone] of [[320,510,false],[390,620,false],[560,510,false],[844,390,true],[932,430,true],[1100,680,false]]){
+    const {columns,bays}=composeScene(slots,true,width,height,{phone});
+    assert.equal(bays.length,slots.length);
+    for(const block of ['A','B']){
+      const lanes=columns.filter(c=>c[0]?.startsWith(block));
+      assert.equal(lanes.length,width===1100?2:1);
+      assert.deepEqual(lanes.flat().sort(),slots.filter(s=>s.block===block).map(s=>s.code).sort());
+    }
+  }
+});
