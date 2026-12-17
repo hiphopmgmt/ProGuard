@@ -13,8 +13,11 @@ export function evaluateRelease(e,now=new Date()){
  if(c.services_active>c.services_total||c.resources_active>c.resources_total||c.services_active_priced>c.services_active||c.jetski_resources_active>c.resources_active||h.audio_jobs_transcribed>h.audio_jobs_total)throw Error('Inconsistent evidence');
  const age=now.valueOf()-Date.parse(e.observed_at);if(!Number.isFinite(age)||age<-5000)throw Error('Invalid evidence time');
  const gates=[];
+ const s=e.semantic;
+ const elapsed=typeof s?.at==='string'?Date.parse(e.observed_at)-Date.parse(s.at):NaN;
  const gate=(id,pass,detail)=>gates.push({id,status:pass?'evidence_present':'blocked',detail});
  gate('fresh_audit',age<=300000,'Readiness evidence must be collected within five minutes.');
+ gate('semantic_v3',elapsed>=0&&elapsed<=86400000&&s.total===6&&s.passed===6&&s.failed===0,'Latest semantic_v3 requires six passes within 24 hours of audit.');
  gate('context',d.context_migration,'Context migration present');
  gate('nautical',d.nautical_migration,'Bounded nautical migration present');
  gate('knowledge',d.public_knowledge_enabled,'Published public knowledge enabled');

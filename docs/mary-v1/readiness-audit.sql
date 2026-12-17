@@ -2,6 +2,9 @@
 -- Counts and boolean evidence only; never expose customer data or credentials.
 select jsonb_build_object(
  'observed_at',clock_timestamp(),
+ 'semantic', (select jsonb_build_object('at',created_at,'total',total,'passed',passed,'failed',failed)
+   from proguard_private.mary_cognitive_certification where suite='semantic_v3'
+   order by created_at desc, failed desc, id desc limit 1),
  'database',jsonb_build_object(
    'context_migration',exists(select 1 from information_schema.columns where table_schema='proguard_private' and table_name='mary_contextual_turns' and column_name='service_subject'),
    'nautical_migration',to_regprocedure('proguard_private.nautical_mary_edit_payload(jsonb,jsonb)') is not null,
