@@ -79,6 +79,9 @@ begin
   if rev is not distinct from (select revision from public.garage_revision) then
     raise exception 'Missing invalidation';
   end if;
+  if pg_get_functiondef('proguard_private.garage_invalidate()'::regprocedure) not like '%where singleton%' then
+    raise exception 'Garage invalidation updates every revision row';
+  end if;
   if not exists(select 1 from jsonb_array_elements(public.garage_snapshot()->'schedule') e
     where e->>'vessel_id'=jet::text and (e->>'late')::boolean) then raise exception 'Late return missing'; end if;
   if (public.garage_detail(jet)->'technical_profile'->>'hull_color') is distinct from 'Verde' then
