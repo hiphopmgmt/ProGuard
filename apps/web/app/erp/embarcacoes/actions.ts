@@ -64,11 +64,13 @@ export async function nauticalForm(f:FormData):Promise<NauticalResult>{
    if(operation==='link_finance'){if(membership.role!=='admin'||f.get('confirmed')!=='yes')throw Error('Super Admin deve conferir o vínculo.');data.obligation_id=val(f,'obligation_id');data.evidence=val(f,'evidence');}
    if(!['register','edit','request','advance','engine_turn','link_finance'].includes(operation))throw Error('Operação inválida');
    const r=await db.rpc('nautical_action',{p_operation:operation,p_data:data,p_key:key,p_source:'erp'});
-   if(r.error||!r.data?.id){const exact=berthError(r.error);const msg=exact||(r.error?.code==='23505'?'Registro ou referência já existente.':r.error?.code==='23514'?'Confira a etapa, a versão, a capacidade e os dados obrigatórios.':r.error?.code==='42501'?'Acesso ou vínculo não autorizado.':r.error?.code==='22023'?'Confira os departamentos e os dados informados.':'Não foi possível confirmar o registro.');return {ok:false,message:msg};}
+   if(r.error||!r.data?.id){const exact=berthError(r.error);const pending=String(r.error?.message??'').includes('Pagamento pendente');const msg=exact||(pending?'A descida só pode ser concluída depois do pagamento.':r.error?.code==='23505'?'Registro ou referência já existente.':r.error?.code==='23514'?'Confira a etapa, a versão, a capacidade e os dados obrigatórios.':r.error?.code==='42501'?'Acesso ou vínculo não autorizado.':r.error?.code==='22023'?'Confira os departamentos e os dados informados.':'Não foi possível confirmar o registro.');return {ok:false,message:msg};}
    revalidatePath('/erp/embarcacoes');
-   const saved=r.data as {id?:string;version?:number};
+   const saved=r.data as {id?:string;version?:number;notice?:{queued?:boolean;pix?:boolean;pending?:boolean}};
    const savedId=typeof saved.id==='string'?saved.id:undefined;
-   const message=operation==='register'?'Embarcação cadastrada.':operation==='advance'?'Movimentação registrada.':operation==='engine_turn'?'Giro Motor registrado.':'Registro atualizado.';
+   const notice=saved.notice;
+   const sent=notice?.queued?(notice.pix?' Mensagem e código Pix enfileirados para o WhatsApp do proprietário.':' Mensagem enfileirada para o WhatsApp do proprietário.'):notice?' A mensagem ao proprietário não saiu: falta uma conversa WhatsApp verificada com janela ativa.':'';
+   const message=(operation==='register'?'Embarcação cadastrada.':operation==='request'?'Descida solicitada.':operation==='advance'?'Movimentação registrada.':operation==='engine_turn'?'Giro Motor registrado.':'Registro atualizado.')+sent;
    if(savedId&&(operation==='register'||operation==='edit')&&('storage_slot' in profile||'berth_block' in profile))revalidatePath('/erp/garagem');
    return {ok:true,message,id:savedId,version:typeof saved.version==='number'?saved.version:undefined};
   }
