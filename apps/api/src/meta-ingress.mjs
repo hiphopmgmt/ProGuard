@@ -6,6 +6,19 @@ export function validChallenge(mode,token,challenge,expected){
 }
 const identifier=(s,max)=>{if(typeof s!=='string'||!s||s.length>max||/[\x00-\x1f]/.test(s))throw Error('Invalid provider id');return s;};
 const messageText=v=>typeof v==='string'?Array.from(v).slice(0,4000).join(''):null;
+const phoneKey=value=>{const digits=String(value||'').replace(/\D/g,'');return /^55[1-9][0-9]9[0-9]{8}$/.test(digits)?digits.slice(0,4)+digits.slice(5):digits;};
+const profileName=value=>{
+ if(typeof value!=='string')return null;
+ const name=Array.from(value.replace(/[\u0000-\u001f\u007f]/g,'').replace(/[*_~`]/g,'')).join('').replace(/\s+/g,' ').trim();
+ const clipped=Array.from(name).slice(0,80).join('').trim();
+ return clipped||null;
+};
+const contactName=(contacts,from)=>{
+ if(!Array.isArray(contacts))return null;
+ const key=phoneKey(from);
+ const hit=contacts.find(contact=>contact&&typeof contact==='object'&&phoneKey(contact.wa_id)===key);
+ return profileName(hit?.profile?.name);
+};
 export function parseMetaBatch(raw,signature,secret,channel,account,recipient){
  const metadata=envelopeMetadata(raw,signature,secret,account);
  if(metadata.channel!==channel||typeof recipient!=='string'||!recipient)throw Error('Unexpected channel');
@@ -20,7 +33,7 @@ export function parseMetaBatch(raw,signature,secret,channel,account,recipient){
     const rawGroup=m.group_id;
     const groupRef=rawGroup==null||rawGroup===''?null:identifier(String(rawGroup),128);
     if(groupRef&&!/^\d{5,32}(@g\.us)?$/.test(groupRef))throw Error('Invalid group');
-    events.push({event_id:identifier(m.id,255),sender_ref:identifier(m.from,128),kind,text:kind==='text'?messageText(m.text?.body):null,media_ref:media==null?null:identifier(media,255),group_ref:groupRef});
+    events.push({event_id:identifier(m.id,255),sender_ref:identifier(m.from,128),kind,text:kind==='text'?messageText(m.text?.body):null,media_ref:media==null?null:identifier(media,255),group_ref:groupRef,profile_name:contactName(value.contacts,m.from)});
    }
   }
  }else if(channel==='instagram'){
