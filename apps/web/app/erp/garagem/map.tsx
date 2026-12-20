@@ -254,6 +254,35 @@ function SlotPreview({slot, rect, onFinance, onHold}: {slot: Slot; rect?: DOMRec
   </div>;
 }
 
+function FinanceDrawer({slot, onClose}: {slot: Slot; onClose: () => void}) {
+  const [leaving, setLeaving] = useState(false);
+  const requestClose = useCallback(() => {
+    if (leaving) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { onClose(); return; }
+    setLeaving(true);
+  }, [leaving, onClose]);
+  useEffect(() => {
+    if (!leaving) return;
+    const id = window.setTimeout(onClose, 500);
+    return () => window.clearTimeout(id);
+  }, [leaving, onClose]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') requestClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [requestClose]);
+  return <aside className={'gm-finance' + (leaving ? ' is-leaving' : '')} role="dialog" aria-label="Financeiro da embarcação">
+    <header><strong>{slot.name || slot.code}</strong><button type="button" onClick={requestClose}>Fechar</button></header>
+    <p className={slot.finance_pending > 0 ? 'is-late' : ''}>{slot.finance_pending > 0 ? 'Inadimplente' : 'Regular'}</p>
+    <p>{slot.finance_pending > 0 ? slot.finance_pending + ' pendência(s) vinculada(s). O valor de cada conta continua no financeiro, sem estimativa.' : 'Nenhuma pendência vinculada nesta leitura.'}</p>
+    <div>
+      <a href={'mailto:?subject=' + encodeURIComponent('Pendência da embarcação ' + (slot.name || slot.code)) + '&body=' + encodeURIComponent('Olá, há pendência registrada para ' + (slot.name || 'a embarcação') + ' na vaga ' + slot.code + '.')}>Cobrar por e-mail</a>
+      <a href={'https://wa.me/?text=' + encodeURIComponent('Olá, há pendência registrada para ' + (slot.name || 'a embarcação') + ' na vaga ' + slot.code + '.')} target="_blank" rel="noopener">Cobrar por WhatsApp</a>
+      <a href="/erp/financeiro">Abrir financeiro</a>
+    </div>
+  </aside>;
+}
+
 function BrokenMap() {
   return <section className="gm gm-broken" role="alert">
     <h2>Mapa da garagem</h2>
@@ -776,16 +805,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
       </>}
       <button type="button" onClick={() => copyValue(menu.code)}><Copy/>Copiar vaga</button>
     </div> : null}
-    {finance ? <aside className="gm-finance" role="dialog" aria-label="Financeiro da embarcação">
-      <header><strong>{finance.name || finance.code}</strong><button type="button" onClick={() => setFinance(null)}>Fechar</button></header>
-      <p className={finance.finance_pending > 0 ? 'is-late' : ''}>{finance.finance_pending > 0 ? 'Inadimplente' : 'Regular'}</p>
-      <p>{finance.finance_pending > 0 ? finance.finance_pending + ' pendência(s) vinculada(s). O valor de cada conta continua no financeiro, sem estimativa.' : 'Nenhuma pendência vinculada nesta leitura.'}</p>
-      <div>
-        <a href={'mailto:?subject=' + encodeURIComponent('Pendência da embarcação ' + (finance.name || finance.code)) + '&body=' + encodeURIComponent('Olá, há pendência registrada para ' + (finance.name || 'a embarcação') + ' na vaga ' + finance.code + '.')}>Cobrar por e-mail</a>
-        <a href={'https://wa.me/?text=' + encodeURIComponent('Olá, há pendência registrada para ' + (finance.name || 'a embarcação') + ' na vaga ' + finance.code + '.')} target="_blank" rel="noopener">Cobrar por WhatsApp</a>
-        <a href="/erp/financeiro">Abrir financeiro</a>
-      </div>
-    </aside> : null}
+    {finance ? <FinanceDrawer slot={finance} onClose={() => setFinance(null)} /> : null}
     {currentDrawer?.length === drawerSlots?.length && currentDrawer ? <GarageDrawer data={data} slots={currentDrawer} onClose={closeDrawer} onPaint={(id, paint) => setPaints(current => {
       const next = {...current};
       if (paint) next[id] = paint;

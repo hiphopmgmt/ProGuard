@@ -115,6 +115,7 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
   const [result,setResult]=useState<NauticalResult|null>(null);
   const toast=useToast();
   const [busy,setBusy]=useState(false);
+  const [leaving,setLeaving]=useState(false);
   const key=useRef<string|null>(null);
   const refresh=useCallback(()=>router.refresh(),[router]);
   const vesselId=batch?null:s.vessel_id;
@@ -126,6 +127,16 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
     el.showModal();
     return ()=>el.close();
   },[]);
+  const requestClose=useCallback(()=>{
+    if(leaving)return;
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){onClose();return;}
+    setLeaving(true);
+  },[leaving,onClose]);
+  useEffect(()=>{
+    if(!leaving)return;
+    const id=window.setTimeout(onClose,500);
+    return ()=>window.clearTimeout(id);
+  },[leaving,onClose]);
   useEffect(()=>{
     let active=true;
     if(!vesselId)return;
@@ -156,7 +167,7 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
       if(response.ok){
         setAction('');
         refresh();
-        if(tab==='place')onClose();
+        if(tab==='place')requestClose();
       }
     }catch{
       setResult({ok:false,message:'Falha de comunicação. Confira o mapa antes de tentar novamente.'});
@@ -167,15 +178,15 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
     setTab('care');
   }
   const transition=next[s.stage??''];
-  return <dialog className="gd" ref={dialog} aria-labelledby="gd-name"
-    onCancel={e=>{e.preventDefault();if(!busy)onClose();}}
-    onClick={e=>{if(e.target===dialog.current && !busy)onClose();}}>
+  return <dialog className={'gd'+(leaving?' is-leaving':'')} ref={dialog} aria-labelledby="gd-name"
+    onCancel={e=>{e.preventDefault();if(!busy)requestClose();}}
+    onClick={e=>{if(e.target===dialog.current&&!busy)requestClose();}}>
     <div className="gd-inner">
       <div className="gd-top">
         <div><small>{batch?'OPERAÇÃO EM LOTE':s.code?`VAGA ${s.code}`:'SEM VAGA'}</small>
           <h2 id="gd-name">{batch?`${records.length} embarcações`:s.name??(s.restricted?'Ocupação restrita':'Vaga livre')}</h2>
         </div>
-        <button type="button" aria-label="Fechar detalhes" disabled={busy} onClick={onClose}><X size={19}/></button>
+        <button type="button" aria-label="Fechar detalhes" disabled={busy||leaving} onClick={requestClose}><X size={19}/></button>
       </div>
       {vesselId&&<>
         <div className="gd-identity">

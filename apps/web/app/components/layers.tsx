@@ -13,7 +13,7 @@ const tabbable=(node:HTMLElement)=>Array.from(node.querySelectorAll<HTMLElement>
 export function useScrollLock(active:boolean){useEffect(()=>{if(active)return lock()},[active])}
 export function useMobileViewport(){const [mobile,setMobile]=useState(false);useEffect(()=>{const query=window.matchMedia('(max-width:800px)');const update=()=>setMobile(query.matches);update();query.addEventListener('change',update);return()=>query.removeEventListener('change',update)},[]);return mobile}
 export function usePresence(open:boolean,duration=240){const [mounted,setMounted]=useState(open);useEffect(()=>{if(open){setMounted(true);return}if(!mounted)return;const reduce=window.matchMedia('(prefers-reduced-motion:reduce)').matches;const id=window.setTimeout(()=>setMounted(false),reduce?0:duration);return()=>window.clearTimeout(id)},[open,mounted,duration]);return open||mounted}
-export function useSurface(open:boolean,duration=340){const present=usePresence(open,duration);const [shown,setShown]=useState(false);useEffect(()=>{if(!open){setShown(false);return}let second=0;const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>setShown(true))});return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second)}},[open]);return {present,phase:open?(shown?'is-open':'is-entering'):'is-closing'}}
+export function useSurface(open:boolean,duration=580){const present=usePresence(open,duration);const [shown,setShown]=useState(false);useEffect(()=>{if(!open){setShown(false);return}let second=0;const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>setShown(true))});return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second)}},[open]);return {present,phase:open?(shown?'is-open':'is-entering'):'is-closing'}}
 export function useLayer<T extends HTMLElement>({open,ref,onClose,priority=40,modal=false,outside=false,ignore,focus=true,lockScroll=true}:{open:boolean;ref:RefObject<T|null>;onClose:()=>void;priority?:number;modal?:boolean;outside?:boolean;ignore?:RefObject<HTMLElement|null>;focus?:boolean;lockScroll?:boolean}){
  const current=useRef(onClose);current.current=onClose;
  useEffect(()=>{if(!open)return;const node=ref.current;if(!node)return;const previous=document.activeElement as HTMLElement|null;const entry:Entry={id:Symbol(),priority,node:()=>ref.current,close:()=>current.current(),modal,outside,ignore:()=>ignore?.current||null};stack.push(entry);
@@ -27,7 +27,7 @@ export function useLayer<T extends HTMLElement>({open,ref,onClose,priority=40,mo
 }
 export function Portal({children}:{children:ReactNode}){const [mounted,setMounted]=useState(false);useEffect(()=>setMounted(true),[]);return mounted?createPortal(children,document.body):null}
 export function ModalLayer({open,onClose,label,children,kind='center',className='',priority=50}:{open:boolean;onClose:()=>void;label:string;children:ReactNode;kind?:'center'|'sheet'|'drawer';className?:string;priority?:number}){
- const {present,phase}=useSurface(open),ref=useRef<HTMLDivElement>(null),started=useRef(false),last=useRef(children),lastLabel=useRef(label);
+ const {present,phase}=useSurface(open,kind==='center'?340:580),ref=useRef<HTMLDivElement>(null),started=useRef(false),last=useRef(children),lastLabel=useRef(label);
  if(open){last.current=children;lastLabel.current=label}
  useLayer({open,ref,onClose,modal:true,priority});
  if(!present)return null;

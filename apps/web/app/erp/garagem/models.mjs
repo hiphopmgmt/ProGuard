@@ -1218,7 +1218,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
   const viewW = Math.max(1, Number(width) || 1);
   const viewH = Math.max(1, Number(height) || 1);
   const heat = options.heat === true;
-  const plan = arrangeSlots(slots, pair, viewW<560);
+  const plan = arrangeSlots(slots, pair, false);
   const target = [
     (plan.world.x0 + plan.world.x1) / 2,
     0,
@@ -1390,12 +1390,10 @@ export function composeScene(slots, pair, width, height, options = {}) {
       const zA = slot.cz - column.pitch / 2;
       const zB = slot.cz + column.pitch / 2;
       const corners = [[xMin, 0.05, zA], [xMax, 0.05, zA], [xMax, 0.05, zB], [xMin, 0.05, zB]].map(mapPoint);
-      const inAisle = pair && viewW<560;
-      const labelWorld = inAisle ? [column.xAisle + column.facing*.1,0.2,slot.cz]
-        : [column.xOuter + column.facing*0.16, 0.2, slot.cz - column.pitch*0.36];
+      const labelWorld = [column.xOuter + column.facing*0.16, 0.2, slot.cz - column.pitch*0.36];
       const label = mapPoint(labelWorld);
       const center = mapPoint([(xMin + xMax) / 2, 0.2, slot.cz]);
-      const anchor = (label.x >= center.x) !== inAisle ? 'end' : 'start';
+      const anchor = label.x >= center.x ? 'end' : 'start';
       const bayPx = Math.hypot(corners[0].x - corners[3].x, corners[0].y - corners[3].y);
       codes.push(slot.code);
       bays.push({

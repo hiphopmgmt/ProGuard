@@ -235,14 +235,15 @@ test('projection stays finite, frames every bay and keeps codes', () => {
   assert.equal(clampZoom(0.1), 0.6);
 });
 
-test('a fitted floor stays centered and phone layouts keep both blocks in view',()=>{
+test('a fitted floor stays centered and phone layouts keep the desktop columns',()=>{
   assert.deepEqual(clampPan(-210,120,360,500,360,500,1),{x:0,y:0});
   const slots=['A','B'].flatMap(block=>Array.from({length:8},(_,i)=>slot(block+(i+1),block)));
   for (const width of [320,390,768,1200]) {
     const layout=composeScene(slots,true,width,520);
-    assert.ok(layout.width<=width+.01);
+    assert.equal(layout.columns.filter((column) => column[0]?.startsWith('A')).length, 2);
+    assert.equal(layout.columns.filter((column) => column[0]?.startsWith('B')).length, 2);
     assert.equal(new Set(layout.columns.flat()).size,slots.length);
-    for(const bay of layout.bays) assert.ok(bay.label.x>=0 && bay.label.x<=width);
+    for(const bay of layout.bays) assert.ok(bay.label.x>=0 && bay.label.x<=layout.width);
   }
 });
 
