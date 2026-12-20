@@ -195,6 +195,12 @@ function described(slot: Slot): string {
   return parts.join(', ');
 }
 
+const PHONE_QUERY = '(max-width: 800px), (max-height: 560px) and (max-width: 1024px) and (pointer: coarse)';
+
+function phoneLayout() {
+  return typeof window !== 'undefined' && window.matchMedia(PHONE_QUERY).matches;
+}
+
 function previewStyle(rect?: DOMRect): {top: number; left: number} {
   const width = 288;
   const height = 530;
@@ -250,14 +256,31 @@ function SlotFacts({slot, onFinance, admin}: {slot: Slot; admin:boolean; onFinan
 type DrawerMode = 'info' | 'request' | 'finance';
 function SlotPreview({slot, rect, open, onHold, onLeave,admin}: {slot: Slot; admin:boolean; rect?: DOMRect; open: (mode: DrawerMode) => void; onHold: () => void; onLeave: () => void}) {
   const canLaunch = slot.vessel_id && !slot.restricted && (!slot.stage || slot.stage==='returned' || slot.stage==='stored');
-  return <div className="gm-preview" style={previewStyle(rect)} onPointerEnter={onHold} onPointerLeave={onLeave} onFocus={onHold}>
-    <header><Ship size={16}/> Vaga {slot.code}<span>{slot.block}</span></header>
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia(PHONE_QUERY);
+    const apply = () => setSheet(media.matches);
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, []);
+  useEffect(() => {
+    if (!sheet) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onLeave(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sheet, onLeave]);
+  return <>
+    {sheet ? <button type="button" className="gm-preview-scrim" aria-label="Fechar resumo" onClick={onLeave} /> : null}
+    <div className={'gm-preview' + (sheet ? ' is-sheet' : '')} style={sheet ? undefined : previewStyle(rect)} role={sheet ? 'dialog' : undefined} aria-modal={sheet ? true : undefined} aria-label={sheet ? 'Resumo da embarcação' : undefined} onPointerEnter={onHold} onPointerLeave={sheet ? undefined : onLeave} onFocus={onHold}>
+    <header><Ship size={16}/> Vaga {slot.code}<span>{slot.block}</span>{sheet ? <button type="button" className="gm-preview-close" aria-label="Fechar resumo" onClick={onLeave}>Fechar</button> : null}</header>
     <SlotFacts admin={admin} slot={slot} onFinance={() => open('finance')} />
     {!slot.restricted && <footer>
       <button type="button" onClick={()=>open('info')}>Gerenciar</button>
       {slot.vessel_id && <button type="button" disabled={!canLaunch} title={canLaunch?'Abrir solicitação':'Já há uma operação em andamento'} onClick={()=>open('request')}>Solicitar Descida</button>}
     </footer>}
-  </div>;
+  </div>
+  </>;
 }
 
 function BrokenMap() {
@@ -334,18 +357,34 @@ export function GarageMap({initial}: {initial: GarageData}) {
   ], [stages]);
   const consumeAsk = useCallback(() => setAsk(null), []);
   const previewHold = useRef(0);
+  const previewPinned = useRef(false);
   const showPreview = useCallback((code: string | null, rect?: DOMRect) => {
     window.clearTimeout(previewHold.current);
-    if (!code) { previewHold.current = window.setTimeout(() => setPreview(null), 220); return; }
+    if (!code) {
+      if (previewPinned.current) return;
+      previewHold.current = window.setTimeout(() => setPreview(null), 220);
+      return;
+    }
     setPreview({code, rect});
   }, []);
+  const closePreview = useCallback(() => {
+    previewPinned.current = false;
+    window.clearTimeout(previewHold.current);
+    setPreview(null);
+  }, []);
+  const openSummary = useCallback((slot: Slot, rect?: DOMRect) => {
+    previewPinned.current = phoneLayout();
+    showPreview(slot.code, rect);
+  }, [showPreview]);
   function openFromScene(code:string) {
     const slot=placed.find(s=>s.code===code);
     if(!slot)return;
     if(selecting)toggle(slot);
+    else if(phoneLayout()) openSummary(slot);
     else commitOpen([slot]);
   }
   const commitOpen = useCallback((slots: Slot[], source?: HTMLElement | null, mode:DrawerMode='info') => {
+    previewPinned.current = false;
     setDrawerMode(mode);
     setPreview(null);
     opener.current = source ?? (document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement ? document.activeElement : null);
@@ -712,7 +751,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
                   id={focusCode === slot.code ? 'gm-focus' : undefined}
                   className={hit ? 'is-hit' : undefined}
                   aria-label={described(slot)}
-                  onClick={event => selecting ? toggle(slot) : commitOpen([slot], event.currentTarget)}
+                  onClick={event => selecting ? toggle(slot) : phoneLayout() ? openSummary(slot, event.currentTarget.getBoundingClientRect()) : commitOpen([slot], event.currentTarget)}
                   onMouseEnter={event => showPreview(slot.code,event.currentTarget.getBoundingClientRect())}
                   onMouseLeave={() => showPreview(null)}
                   onFocus={event => showPreview(slot.code,event.currentTarget.getBoundingClientRect())}
@@ -765,7 +804,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
         </section> : null}
       </aside>
     </div>
-    {previewSlot && !drawerSlots ? <SlotPreview admin={data.admin} slot={previewSlot} rect={preview?.rect} onHold={() => window.clearTimeout(previewHold.current)} onLeave={()=>showPreview(null)} open={mode=>commitOpen([previewSlot],null,mode)} /> : null}
+    {previewSlot && !drawerSlots ? <SlotPreview admin={data.admin} slot={previewSlot} rect={preview?.rect} onHold={() => window.clearTimeout(previewHold.current)} onLeave={closePreview} open={mode=>commitOpen([previewSlot],null,mode)} /> : null}
     {menu && targetSlot ? <div ref={popup} className="gm-context" style={{left: menu.x, top: menu.y}} role="group" aria-label={'Ações da vaga ' + menu.code}
       onPointerLeave={() => setMenu(null)} onClick={e => {if ((e.target as Element).closest('button')) setMenu(null);}}>
       <header>

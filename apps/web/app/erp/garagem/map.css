@@ -276,3 +276,12 @@ em.gm-stage{background:#eef3ff;border-color:#d5e2fb;color:var(--gm-blue)}
 .gs-scene .gs-svg{max-width:none;max-height:none}
 @media(max-width:560px){.gm .gm-canvas{height:clamp(510px,70dvh,710px)}}
 .erp-shell-v8 .gm .gm-preview>footer button:first-child:hover{background:#183c64;color:white}
+.gm-preview-scrim{position:fixed;inset:0;z-index:29;border:0;border-radius:0;background:#0b203e4d;padding:0}
+.gm .gm-preview.is-sheet{top:auto;right:0;bottom:0;left:0;width:100%;max-height:min(78dvh,640px);border-radius:20px 20px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom));animation:gm-sheet-in .48s cubic-bezier(.16,1,.3,1) both}
+.gm .gm-preview.is-sheet>header{padding-right:0}
+.gm .gm-preview-close{margin-left:auto;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:#eef3f9;color:#123053;font-size:13px;font-weight:650}
+@keyframes gm-sheet-in{from{transform:translateY(108%)}to{transform:translateY(0)}}
+@media (max-width:800px), (max-height:560px) and (max-width:1024px) and (pointer:coarse){
+  .gm .gm-preview{top:auto;right:0;bottom:0;left:0;width:100%;max-height:min(78dvh,640px);border-radius:20px 20px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom));animation:gm-sheet-in .48s cubic-bezier(.16,1,.3,1) both}
+}
+@media (prefers-reduced-motion:reduce){.gm .gm-preview,.gm .gm-preview.is-sheet{animation:none}}
