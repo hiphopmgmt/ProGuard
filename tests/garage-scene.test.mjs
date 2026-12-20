@@ -235,14 +235,16 @@ test('projection stays finite, frames every bay and keeps codes', () => {
   assert.equal(clampZoom(0.1), 0.6);
 });
 
-test('a fitted floor stays centered and phone layouts keep both blocks in view',()=>{
+test('a fitted floor stays centered and phone layouts keep the desktop columns',()=>{
   assert.deepEqual(clampPan(-210,120,360,500,360,500,1),{x:0,y:0});
   const slots=['A','B'].flatMap(block=>Array.from({length:8},(_,i)=>slot(block+(i+1),block)));
   for (const width of [320,390,768,1200]) {
     const layout=composeScene(slots,true,width,520);
+    assert.equal(layout.columns.filter((column) => column[0]?.startsWith('A')).length, 2);
+    assert.equal(layout.columns.filter((column) => column[0]?.startsWith('B')).length, 2);
     assert.ok(layout.width<=width+.01);
     assert.equal(new Set(layout.columns.flat()).size,slots.length);
-    for(const bay of layout.bays) assert.ok(bay.label.x>=0 && bay.label.x<=width);
+    for(const bay of layout.bays) assert.ok(bay.label.x>=0 && bay.label.x<=layout.width);
   }
 });
 
@@ -346,14 +348,15 @@ test('phone overview fits long uneven rows and the external jet block',()=>{
  }
 });
 
-test('A and B keep one lane per side on portrait and rotated phones, two each on desktop',()=>{
+test('A and B keep two lanes per side on phones and on desktop',()=>{
   const slots=['A','B'].flatMap(block=>Array.from({length:9},(_,i)=>slot(block+(i+1),block,{occupied:true,vessel_type:'Jet ski'})));
   for(const [width,height,phone] of [[320,510,false],[390,620,false],[560,510,false],[844,390,true],[932,430,true],[1100,680,false]]){
     const {columns,bays}=composeScene(slots,true,width,height,{phone});
     assert.equal(bays.length,slots.length);
+    assert.equal(columns.length,4);
     for(const block of ['A','B']){
       const lanes=columns.filter(c=>c[0]?.startsWith(block));
-      assert.equal(lanes.length,width===1100?2:1);
+      assert.equal(lanes.length,2);
       assert.deepEqual(lanes.flat().sort(),slots.filter(s=>s.block===block).map(s=>s.code).sort());
     }
   }
