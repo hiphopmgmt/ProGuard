@@ -24,3 +24,16 @@ Run node apps/api/src/mary-probe.mjs for offline configuration checks. For an ap
 Run readiness-audit.sql and feed its JSON to node apps/api/src/mary-release-check.mjs within five minutes. The proposed freshness policy requires the latest semantic_v3 record to pass 6/6 within 24 hours. This aggregate cannot identify a build. Verify revision separately. A failure blocks rollout. For an approved pilot, restore the prior worker revision and semantic flag on regression, then verify deterministic processing and reconcile pending leases before retry.
 
 Coverage in tests/mary-probe.test.mjs, tests/mary-semantic.test.mjs and tests/mary-release*.test.mjs. Local suite passed 216 tests using simulated provider responses. Local configuration blocked on missing approval, key and model. Live verification and activation remain open.
+
+## Grounded customer turns, 2026-12-21
+
+The baseline is ProGuard develop c26bb9f. In a read-only aggregate check of proguard-dev, all 30 inbound messages over the previous 24 hours were associated with active staff contacts. The existing semantic privacy filter excludes those contacts. Zero semantic jobs does not establish a provider outage. Do not send staff history to the model. Verify the provider separately with synthetic non-staff data.
+
+| Sprint | Evidence | Limits |
+| --- | --- | --- |
+| 02, 04 | The migration isolates semantic history by department and group. A service menu stores a service code, fleet fingerprint and event time. Confirmations expire after 15 minutes. | No new long-term memory. Existing privacy restrictions remain. |
+| 05 | tests/mary-semantic.test.mjs covers wrong topics, price and capacity evidence, missing context, unrelated answers and availability. | The provider is simulated. Unknown topics can require human review. |
+| 06 | tests/mary-erp-integration.test.mjs applies all migrations and runs tests/integration/mary-erp.sql with synthetic owners. It exercises fuel, service menus, scheduled descent, named vessels, expired ownership, repeated requests, missing staff and semantic routing. | PGlite stubs managed Auth and Storage. This does not certify RLS, live delivery or concurrent traffic. |
+| 07 | The lodging reply uses the current enabled knowledge entry. A scheduled descent is labelled as planned. | It does not reserve rental inventory or authorize payments. |
+
+Run pnpm test, node --test apps/web/tests/*.test.mjs and pnpm --filter @proguard/api build. Before rollout capture pg_get_functiondef for each replaced signature in 20261221210000_mary_grounding.sql. Verify with an isolated Supabase project and approved synthetic provider probe. Require release signoff before applying the migration and shipping the worker. For rollback pause processing, restore saved definitions and previous worker, keep additive columns and audit records, then reconcile pending requests before resuming. Never replay a channel message to undo a service.

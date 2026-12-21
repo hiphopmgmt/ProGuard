@@ -12,6 +12,7 @@
     "test": "node --test tests/*.test.mjs packages/booking/*.test.mjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "turbo": "^2.5.0",
     "typescript": "^5.9.0"
   }

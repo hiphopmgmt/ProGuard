@@ -40,3 +40,24 @@ test('misconfigured semantics does not disable healthy inbound runtime',()=>{
  const r=runtimePlan({SUPABASE_URL:'https://example.supabase.co',MARY_INBOUND_WORKER_ENABLED:'true',MARY_WORKER_SUPABASE_KEY:'fixture',MARY_SEMANTIC_ENABLED:'true'});
  assert.equal(r.ok,true);assert.equal(r.inbound,true);assert.equal(r.semantic.ready,false);assert.equal(r.semantic.enabled,true);
 });
+
+test('a real topic still needs to support the current request',async()=>{
+ const facts=[...input.facts,{topic:'jetski',answer:'Somente com habilitação.'}];
+ for(const [message,fact] of [
+  ['Qual o telefone?', 'valentina'],
+  ['Como está o clima?', 'valentina'],
+  ['Qual a capacidade da Valentina?', 'valentina'],
+  ['Quanto custa o jet ski?', 'jetski'],
+  ['A Valentina está disponível amanhã?', 'valentina'],
+  ['Quero reservar a Valentina', 'valentina'],
+  ['Preço da Valentina e do jet ski?', 'valentina'],
+  ['E o valor?', 'jetski'],
+ ]){
+  const p=await planConversation({...input,message,facts},env,()=>response({...plan,fact}));
+  assert.equal(p.action,'handoff',message);
+  assert.equal(p.fact,'none');
+ }
+ const p=await planConversation({...input,history:[]},env,()=>response(plan));
+ assert.equal(p.question,'service');
+ assert.equal(p.fact,'none');
+});
