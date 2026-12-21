@@ -5,8 +5,16 @@
   overflow:hidden; font-size:14px; text-align:left; white-space:normal;
 }
 .gd::backdrop { background:#0b203e4d; backdrop-filter:blur(2px) }
-.gd[open] { animation:gd-in .22s ease-out }
-@keyframes gd-in { from { opacity:0;transform:translateX(30px) } }
+.gd[open] { animation:gd-in 560ms cubic-bezier(.16,1,.3,1) both }
+.gd[open]::backdrop { animation:gd-fade-in 480ms ease both }
+.gd.is-leaving { animation:gd-out 480ms cubic-bezier(.4,0,.2,1) both }
+.gd.is-leaving::backdrop { animation:gd-fade-out 420ms ease both }
+@keyframes gd-in { from { transform:translateX(108%) } to { transform:translateX(0) } }
+@keyframes gd-out { from { transform:translateX(0) } to { transform:translateX(108%) } }
+@keyframes gd-sheet-in { from { transform:translateY(108%) } to { transform:translateY(0) } }
+@keyframes gd-sheet-out { from { transform:translateY(0) } to { transform:translateY(108%) } }
+@keyframes gd-fade-in { from { opacity:0 } to { opacity:1 } }
+@keyframes gd-fade-out { from { opacity:1 } to { opacity:0 } }
 .gd-inner { display:flex;flex-direction:column;height:100% }
 .gd-top,.gd-identity,.gd nav,.gd-stats,.gd-buttons { display:flex;align-items:center;gap:8px }
 .gd-top { justify-content:space-between;padding:20px 20px 10px;overflow-wrap:anywhere }

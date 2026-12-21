@@ -31,12 +31,12 @@
 .pg10-modal-backdrop.is-entering,.pg10-modal-backdrop.is-closing{opacity:0}
 .pg10-modal-backdrop>.pg10-modal-panel,.pg10-modal-backdrop.is-closing>.pg10-modal-panel{animation:none!important;transition:transform 300ms cubic-bezier(.22,1,.36,1),opacity 250ms ease;opacity:1;transform:translateY(0) scale(1)}
 .pg10-modal-backdrop.is-entering>.pg10-modal-panel,.pg10-modal-backdrop.is-closing>.pg10-modal-panel{opacity:0;transform:translateY(10px) scale(.985)}
-.pg10-drawer>.pg10-modal-panel{transition:transform 320ms cubic-bezier(.22,1,.36,1),opacity 250ms ease}
+.pg10-drawer>.pg10-modal-panel{transition:transform 540ms cubic-bezier(.16,1,.3,1),opacity 420ms ease}
 .pg10-drawer.is-entering>.pg10-modal-panel,.pg10-drawer.is-closing>.pg10-modal-panel{opacity:1;transform:translateX(100%)}
 .pg10-popover,.pg10-popover.is-open,.pg10-popover.is-closing,.pg11-chat,.pg11-chat.is-closing{animation:none!important;transition:opacity 220ms ease,transform 250ms cubic-bezier(.22,1,.36,1);opacity:1;transform:translateY(0) scale(1)}
 .pg10-popover.is-entering,.pg10-popover.is-closing,.pg11-chat.is-entering,.pg11-chat.is-closing{opacity:0;transform:translateY(9px) scale(.985)}
 .pg11-attach-menu{max-height:min(195px,calc(var(--pg11-vh,100dvh) - 155px));overflow:auto}
-@media(max-width:800px){.pg10-sheet>.pg10-modal-panel{transition:transform 320ms cubic-bezier(.22,1,.36,1),opacity 250ms ease}.pg10-sheet.is-entering>.pg10-modal-panel,.pg10-sheet.is-closing>.pg10-modal-panel{opacity:1;transform:translateY(100%)}}
+@media(max-width:800px){.pg10-sheet>.pg10-modal-panel{transition:transform 540ms cubic-bezier(.16,1,.3,1),opacity 420ms ease}.pg10-sheet.is-entering>.pg10-modal-panel,.pg10-sheet.is-closing>.pg10-modal-panel{opacity:1;transform:translateY(100%)}}
 @media(prefers-reduced-motion:reduce){.pg10-modal-backdrop,.pg10-modal-backdrop>.pg10-modal-panel,.pg10-popover,.pg11-chat{transition:none!important}}
 
 /* v0.12 — mobile viewport and uninterrupted sidebar motion */
