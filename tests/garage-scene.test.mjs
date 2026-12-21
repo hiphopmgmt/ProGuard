@@ -242,6 +242,7 @@ test('a fitted floor stays centered and phone layouts keep the desktop columns',
     const layout=composeScene(slots,true,width,520);
     assert.equal(layout.columns.filter((column) => column[0]?.startsWith('A')).length, 2);
     assert.equal(layout.columns.filter((column) => column[0]?.startsWith('B')).length, 2);
+    assert.ok(layout.width<=width+.01);
     assert.equal(new Set(layout.columns.flat()).size,slots.length);
     for(const bay of layout.bays) assert.ok(bay.label.x>=0 && bay.label.x<=layout.width);
   }
@@ -334,4 +335,29 @@ test('launch uses registered hull paint while preserving fixed fittings and exis
     return b > r + 30 && red.solids.some(q => q.d === p.d && hexToRgb(q.fill)[0] > 120);
   }));
   assert.notEqual(blue.solids.length, scene('azul marinho','Veleiro').solids.length);
+});
+
+test('phone overview fits long uneven rows and the external jet block',()=>{
+ const slots=['A','B','JET-FORA'].flatMap((block,k)=>Array.from({length:[24,25,1][k]},(_,i)=>slot(block+(i+1),block,{occupied:k!==0||i<16,vessel_type:'Jet ski',hull_color:'azul'})));
+ for(const width of [320,375,390,430]){
+ const scene=composeScene(slots,true,width,440);
+ assert.equal(scene.stamps.length,42);
+ assert.equal(scene.bays.length,50);
+ assert.ok(scene.width<=width+.01&&scene.height<=440.01);
+ for(const jet of scene.stamps)assert.ok(jet.x>=0&&jet.y>=0&&jet.x+jet.w<=width&&jet.y+jet.h<=440);
+ }
+});
+
+test('A and B keep two lanes per side on phones and on desktop',()=>{
+  const slots=['A','B'].flatMap(block=>Array.from({length:9},(_,i)=>slot(block+(i+1),block,{occupied:true,vessel_type:'Jet ski'})));
+  for(const [width,height,phone] of [[320,510,false],[390,620,false],[560,510,false],[844,390,true],[932,430,true],[1100,680,false]]){
+    const {columns,bays}=composeScene(slots,true,width,height,{phone});
+    assert.equal(bays.length,slots.length);
+    assert.equal(columns.length,4);
+    for(const block of ['A','B']){
+      const lanes=columns.filter(c=>c[0]?.startsWith(block));
+      assert.equal(lanes.length,2);
+      assert.deepEqual(lanes.flat().sort(),slots.filter(s=>s.block===block).map(s=>s.code).sort());
+    }
+  }
 });

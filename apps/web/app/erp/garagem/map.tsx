@@ -8,7 +8,7 @@ import {alerts, askMary, matches, stages, type GarageData, type Slot} from './da
 import {Brand} from './brand';
 import {GarageDrawer} from './drawer';
 import {GarageScene} from './scene';
-import {paintOf} from './models.mjs';
+import {kindOf,paintOf} from './models.mjs';
 import {readJetPaints} from './jet-paint';
 import type {JetOverride} from './models.mjs';
 import {type GarageEvent} from './schedule';
@@ -195,9 +195,15 @@ function described(slot: Slot): string {
   return parts.join(', ');
 }
 
+const PHONE_QUERY = '(max-width: 800px), (max-height: 560px) and (max-width: 1024px) and (pointer: coarse)';
+
+function phoneLayout() {
+  return typeof window !== 'undefined' && window.matchMedia(PHONE_QUERY).matches;
+}
+
 function previewStyle(rect?: DOMRect): {top: number; left: number} {
   const width = 288;
-  const height = 430;
+  const height = 530;
   if (typeof window === 'undefined') return {top: 16, left: 16};
   if (!rect) return {top: 76, left: Math.max(16, Math.round(window.innerWidth / 2 - width / 2))};
   let left = rect.right + 12;
@@ -222,7 +228,7 @@ function HullLine({slot}: {slot: Slot}) {
   return <span className="gm-hull"><i style={{background: paint.hull}} aria-hidden /><span>{slot.hull_color || 'Cor não informada'}</span></span>;
 }
 
-function SlotFacts({slot, onFinance}: {slot: Slot; onFinance?: (slot: Slot) => void}) {
+function SlotFacts({slot, onFinance, admin}: {slot: Slot; admin:boolean; onFinance?: (slot: Slot) => void}) {
   const occupied = isOccupied(slot);
   return <>
     <strong>{slot.name || (occupied ? 'Embarcação sem nome' : 'Vaga livre')}</strong>
@@ -237,7 +243,7 @@ function SlotFacts({slot, onFinance}: {slot: Slot; onFinance?: (slot: Slot) => v
     </span>
     {occupied ? <FuelGauge value={slot.fuel_percent} size={84} /> : <span>Sem embarcação nesta vaga.</span>}
     {occupied ? <span>Giro motor: {slot.engine_due ? 'Pendente' : slot.last_engine_turn ? 'Em dia' : 'Não registrado'}</span> : null}
-    {occupied ? <button type="button" className={'gm-pay' + (slot.finance_pending > 0 ? ' is-late' : '')} onClick={event => { event.stopPropagation(); onFinance?.(slot); }}>{slot.finance_pending > 0 ? 'Inadimplente · ' + slot.finance_pending + ' pendência(s)' : 'Regular'}</button> : null}
+    {occupied && admin && !slot.restricted ? <button type="button" className={'gm-pay' + (slot.finance_pending > 0 ? ' is-late' : '')} onClick={event => { event.stopPropagation(); onFinance?.(slot); }}>{slot.finance_pending > 0 ? 'Em aberto · ' + slot.finance_pending + ' pendência(s)' : 'Sem pendências'}</button> : null}
     {occupied ? <span>Vaga {['A', 'B', 'BOX', 'JET-FORA'].includes(slot.block) ? 'seca' : 'molhada'}</span> : null}
     {occupied && slot.owner_name ? <span>{slot.owner_name}</span> : null}
     <AlertNames slot={slot} />
@@ -247,40 +253,34 @@ function SlotFacts({slot, onFinance}: {slot: Slot; onFinance?: (slot: Slot) => v
   </>;
 }
 
-function SlotPreview({slot, rect, onFinance, onHold}: {slot: Slot; rect?: DOMRect; onFinance: (slot: Slot) => void; onHold: () => void}) {
-  const place = previewStyle(rect);
-  return <div className="gm-preview" style={place} onPointerEnter={onHold}>
-    <SlotFacts slot={slot} onFinance={onFinance} />
-  </div>;
-}
-
-function FinanceDrawer({slot, onClose}: {slot: Slot; onClose: () => void}) {
-  const [leaving, setLeaving] = useState(false);
-  const requestClose = useCallback(() => {
-    if (leaving) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { onClose(); return; }
-    setLeaving(true);
-  }, [leaving, onClose]);
+type DrawerMode = 'info' | 'request' | 'finance';
+function SlotPreview({slot, rect, open, onHold, onLeave,admin}: {slot: Slot; admin:boolean; rect?: DOMRect; open: (mode: DrawerMode) => void; onHold: () => void; onLeave: () => void}) {
+  const canLaunch = slot.vessel_id && !slot.restricted && (!slot.stage || slot.stage==='returned' || slot.stage==='stored');
+  const [sheet, setSheet] = useState(false);
   useEffect(() => {
-    if (!leaving) return;
-    const id = window.setTimeout(onClose, 500);
-    return () => window.clearTimeout(id);
-  }, [leaving, onClose]);
+    const media = window.matchMedia(PHONE_QUERY);
+    const apply = () => setSheet(media.matches);
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, []);
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') requestClose(); };
+    if (!sheet) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onLeave(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [requestClose]);
-  return <aside className={'gm-finance' + (leaving ? ' is-leaving' : '')} role="dialog" aria-label="Financeiro da embarcação">
-    <header><strong>{slot.name || slot.code}</strong><button type="button" onClick={requestClose}>Fechar</button></header>
-    <p className={slot.finance_pending > 0 ? 'is-late' : ''}>{slot.finance_pending > 0 ? 'Inadimplente' : 'Regular'}</p>
-    <p>{slot.finance_pending > 0 ? slot.finance_pending + ' pendência(s) vinculada(s). O valor de cada conta continua no financeiro, sem estimativa.' : 'Nenhuma pendência vinculada nesta leitura.'}</p>
-    <div>
-      <a href={'mailto:?subject=' + encodeURIComponent('Pendência da embarcação ' + (slot.name || slot.code)) + '&body=' + encodeURIComponent('Olá, há pendência registrada para ' + (slot.name || 'a embarcação') + ' na vaga ' + slot.code + '.')}>Cobrar por e-mail</a>
-      <a href={'https://wa.me/?text=' + encodeURIComponent('Olá, há pendência registrada para ' + (slot.name || 'a embarcação') + ' na vaga ' + slot.code + '.')} target="_blank" rel="noopener">Cobrar por WhatsApp</a>
-      <a href="/erp/financeiro">Abrir financeiro</a>
-    </div>
-  </aside>;
+  }, [sheet, onLeave]);
+  return <>
+    {sheet ? <button type="button" className="gm-preview-scrim" aria-label="Fechar resumo" onClick={onLeave} /> : null}
+    <div className={'gm-preview' + (sheet ? ' is-sheet' : '')} style={sheet ? undefined : previewStyle(rect)} role={sheet ? 'dialog' : undefined} aria-modal={sheet ? true : undefined} aria-label={sheet ? 'Resumo da embarcação' : undefined} onPointerEnter={onHold} onPointerLeave={sheet ? undefined : onLeave} onFocus={onHold}>
+    <header><Ship size={16}/> Vaga {slot.code}<span>{slot.block}</span>{sheet ? <button type="button" className="gm-preview-close" aria-label="Fechar resumo" onClick={onLeave}>Fechar</button> : null}</header>
+    <SlotFacts admin={admin} slot={slot} onFinance={() => open('finance')} />
+    {!slot.restricted && <footer>
+      <button type="button" onClick={()=>open('info')}>Gerenciar</button>
+      {slot.vessel_id && <button type="button" disabled={!canLaunch} title={canLaunch?'Abrir solicitação':'Já há uma operação em andamento'} onClick={()=>open('request')}>Solicitar Descida</button>}
+    </footer>}
+  </div>
+  </>;
 }
 
 function BrokenMap() {
@@ -311,7 +311,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
   const [pin, setPin] = useState<string | null>(null);
   const [preview, setPreview] = useState<{code: string; rect?: DOMRect} | null>(null);
   const [drawerSlots, setDrawerSlots] = useState<Slot[] | null>(null);
-  const [finance, setFinance] = useState<Slot | null>(null);
+  const [drawerMode,setDrawerMode] = useState<DrawerMode>('info');
   const [menu, setMenu] = useState<{x: number; y: number; code: string} | null>(null);
   const [marquee, setMarquee] = useState<{x: number; y: number; w: number; h: number} | null>(null);
   const [maryText, setMaryText] = useState('');
@@ -340,10 +340,10 @@ export function GarageMap({initial}: {initial: GarageData}) {
     if (pin && !baseMarks.includes(pin)) return [...baseMarks, pin];
     return baseMarks;
   }, [pool, query, maryCodes, filter, departureIds, pin]);
-  const active = level === 'A+B' || blocks.some(block => block.code === level) ? level : 'A+B';
-  const pair = active === 'A+B';
-  const levelLabel = pair ? 'Bloco A + Bloco B' : blocks.find(block => block.code === active)?.label || active;
-  const placed = useMemo(() => slips.filter(slot => slotOnLevel(slot.block, active)).sort(compareSlots).map(slot => {
+  const active = level === 'all-jets' || level === 'A+B' || blocks.some(block => block.code === level) ? level : 'A+B';
+  const pair = active === 'A+B' || active==='all-jets';
+  const levelLabel = active==='all-jets'?'Todos os jets':pair ? 'Bloco A + Bloco B' : blocks.find(block => block.code === active)?.label || active;
+  const placed = useMemo(() => slips.filter(slot => active==='all-jets'?slot.occupied&&!slot.restricted&&kindOf(slot.vessel_type)==='jetski':slotOnLevel(slot.block, active)).sort(compareSlots).map(slot => {
     const paint = slot.vessel_id ? paints[slot.vessel_id] : undefined;
     return paint ? {...slot, paint} : slot;
   }), [slips, active, paints]);
@@ -357,18 +357,35 @@ export function GarageMap({initial}: {initial: GarageData}) {
   ], [stages]);
   const consumeAsk = useCallback(() => setAsk(null), []);
   const previewHold = useRef(0);
+  const previewPinned = useRef(false);
   const showPreview = useCallback((code: string | null, rect?: DOMRect) => {
     window.clearTimeout(previewHold.current);
-    if (!code) { previewHold.current = window.setTimeout(() => setPreview(null), 220); return; }
+    if (!code) {
+      if (previewPinned.current) return;
+      previewHold.current = window.setTimeout(() => setPreview(null), 220);
+      return;
+    }
     setPreview({code, rect});
   }, []);
+  const closePreview = useCallback(() => {
+    previewPinned.current = false;
+    window.clearTimeout(previewHold.current);
+    setPreview(null);
+  }, []);
+  const openSummary = useCallback((slot: Slot, rect?: DOMRect) => {
+    previewPinned.current = phoneLayout();
+    showPreview(slot.code, rect);
+  }, [showPreview]);
   function openFromScene(code:string) {
     const slot=placed.find(s=>s.code===code);
     if(!slot)return;
     if(selecting)toggle(slot);
+    else if(phoneLayout()) openSummary(slot);
     else commitOpen([slot]);
   }
-  const commitOpen = useCallback((slots: Slot[], source?: HTMLElement | null) => {
+  const commitOpen = useCallback((slots: Slot[], source?: HTMLElement | null, mode:DrawerMode='info') => {
+    previewPinned.current = false;
+    setDrawerMode(mode);
     setPreview(null);
     opener.current = source ?? (document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement ? document.activeElement : null);
     setDrawerSlots(slots);
@@ -679,7 +696,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
     {status ? <p className="gm-status" role="status">{status}</p> : null}
     <div className="gm-body">
       <div className="gm-canvas">
-        <div className={'gm-stage' + (view === 'list' ? ' is-inert' : '')} ref={stageRef} inert={view === 'list'} aria-label={pair ? 'Planta pareada dos blocos A e B' : 'Planta de ' + levelLabel}
+        <div className={'gm-stage' + (view === 'list' ? ' is-inert' : '')} ref={stageRef} inert={view === 'list'} aria-label={active==='A+B' ? 'Planta pareada dos blocos A e B' : 'Planta de ' + levelLabel}
           onPointerDown={event => startMarquee(event)}
           onContextMenu={event => openMenu(event)}>
           <GarageScene slots={placed} pair={pair} zoom={zoom} focusCode={focusCode} onOpen={openFromScene} onPreview={showPreview} selected={sceneSelected} highlighted={sceneMarks} heat={heat} resetKey={resetKey} />
@@ -689,18 +706,18 @@ export function GarageMap({initial}: {initial: GarageData}) {
               <button type="button" aria-label={'Notificações · ' + notifications.length} title="Notificações" aria-expanded={panel === 'notices'} onClick={() => setPanel(panel === 'notices' ? null : 'notices')}><Bell size={19}/>{notifications.length > 0 && <b>{notifications.length}</b>}</button>
             </div>
           <div className="gm-dock" hidden={panel !== "levels"} role="listbox" aria-label="Blocos da garagem">
-            {[{code: 'A+B', label: 'A + B'}, ...blocks.filter(block => block.code !== 'A' && block.code !== 'B')].map(item => {
-              const rows = slips.filter(slot => slotOnLevel(slot.block, item.code));
+            {[{code: 'A+B', label: 'A + B'}, {code:'all-jets',label:'Todos os jets'}, ...blocks.filter(block => block.code !== 'A' && block.code !== 'B')].map(item => {
+              const rows = slips.filter(slot => item.code==='all-jets'?slot.occupied&&!slot.restricted&&kindOf(slot.vessel_type)==='jetski':slotOnLevel(slot.block, item.code));
               const used = rows.filter(slot => slot.occupied).length;
               const warn = rows.some(slot => slot.warning || slot.pending > 0 || slot.maintenance > 0 || slot.engine_due || slot.fuel_alert);
-              return <button key={item.code} type="button" role="option" aria-selected={active === item.code} className={warn ? 'is-warn' : ''} onClick={() => {setLevel(item.code); setPanel(null);}}>
+              return <button key={item.code} type="button" role="option" aria-selected={active === item.code} className={warn ? 'is-warn' : ''} onClick={() => {setLevel(item.code); resetView(); setPanel(null);}}>
                 <span>{item.label}</span>
                 <b>{used}/{rows.length}</b>
                 {warn ? <i aria-label="Há ocorrências neste bloco" /> : null}
               </button>;
             })}
           </div>
-            <div className="gm-alerts" hidden={panel !== 'notices'}>
+            <div className="gm-notifications" hidden={panel !== 'notices'}>
         <GarageNotices items={notifications} onOpen={id => {
           setPanel(null);
           const slot = pool.find(item => item.vessel_id === id);
@@ -734,11 +751,11 @@ export function GarageMap({initial}: {initial: GarageData}) {
                   id={focusCode === slot.code ? 'gm-focus' : undefined}
                   className={hit ? 'is-hit' : undefined}
                   aria-label={described(slot)}
-                  onClick={event => selecting ? toggle(slot) : commitOpen([slot], event.currentTarget)}
-                  onMouseEnter={event => setPreview({code: slot.code, rect: event.currentTarget.getBoundingClientRect()})}
-                  onMouseLeave={() => setPreview(current => current?.code === slot.code ? null : current)}
-                  onFocus={event => setPreview({code: slot.code, rect: event.currentTarget.getBoundingClientRect()})}
-                  onBlur={() => setPreview(current => current?.code === slot.code ? null : current)}
+                  onClick={event => selecting ? toggle(slot) : phoneLayout() ? openSummary(slot, event.currentTarget.getBoundingClientRect()) : commitOpen([slot], event.currentTarget)}
+                  onMouseEnter={event => showPreview(slot.code,event.currentTarget.getBoundingClientRect())}
+                  onMouseLeave={() => showPreview(null)}
+                  onFocus={event => showPreview(slot.code,event.currentTarget.getBoundingClientRect())}
+                  onBlur={() => showPreview(null)}
                 >
                   <b>{slot.code}</b>
                   <span>
@@ -787,7 +804,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
         </section> : null}
       </aside>
     </div>
-    {previewSlot && !drawerSlots ? <SlotPreview slot={previewSlot} rect={preview?.rect} onHold={() => window.clearTimeout(previewHold.current)} onFinance={slot => { window.clearTimeout(previewHold.current); setFinance(slot); }} /> : null}
+    {previewSlot && !drawerSlots ? <SlotPreview admin={data.admin} slot={previewSlot} rect={preview?.rect} onHold={() => window.clearTimeout(previewHold.current)} onLeave={closePreview} open={mode=>commitOpen([previewSlot],null,mode)} /> : null}
     {menu && targetSlot ? <div ref={popup} className="gm-context" style={{left: menu.x, top: menu.y}} role="group" aria-label={'Ações da vaga ' + menu.code}
       onPointerLeave={() => setMenu(null)} onClick={e => {if ((e.target as Element).closest('button')) setMenu(null);}}>
       <header>
@@ -800,13 +817,12 @@ export function GarageMap({initial}: {initial: GarageData}) {
       <button type="button" onClick={() => locate(targetSlot,true)}><List/>Ver na lista</button>
       {targetSlot.vessel_id && !targetSlot.restricted && <>
         <button type="button" onClick={() => {toggle(targetSlot); setSelecting(true);}}><ListChecks/>{selected.includes(targetSlot.vessel_id) ? 'Desmarcar' : 'Selecionar'}</button>
-        <button type="button" onClick={() => setFinance(targetSlot)}><Wallet/>Financeiro</button>
+        <button type="button" onClick={() => commitOpen([targetSlot], null, 'finance')}><Wallet/>Financeiro</button>
         {targetSlot.registration && <button type="button" onClick={() => copyValue(targetSlot.registration!)}><Hash/>Copiar inscrição</button>}
       </>}
       <button type="button" onClick={() => copyValue(menu.code)}><Copy/>Copiar vaga</button>
     </div> : null}
-    {finance ? <FinanceDrawer slot={finance} onClose={() => setFinance(null)} /> : null}
-    {currentDrawer?.length === drawerSlots?.length && currentDrawer ? <GarageDrawer data={data} slots={currentDrawer} onClose={closeDrawer} onPaint={(id, paint) => setPaints(current => {
+    {currentDrawer?.length === drawerSlots?.length && currentDrawer ? <GarageDrawer mode={drawerMode} data={data} slots={currentDrawer} onClose={closeDrawer} onPaint={(id, paint) => setPaints(current => {
       const next = {...current};
       if (paint) next[id] = paint;
       else delete next[id];

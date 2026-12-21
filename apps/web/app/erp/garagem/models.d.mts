@@ -4,7 +4,7 @@ type Point={x:number;y:number};
 type Face={d:string;fill:string;opacity:number};
 export type SceneBay={
   code:string; block:string; kind:string; anchor:'start'|'end';
-  label:Point; center:Point; outline:string; codePx:number;
+  labelRoom:number|null; rowHeight:number; label:Point; center:Point; outline:string; codePx:number;
 };
 export type JetStamp={
   key:string; facing:number; hull:string; opacity:number;
@@ -16,7 +16,7 @@ export type Scene={
   ground:Face[]; shadows:Face[]; solids:Face[]; stamps:JetStamp[]; empty:boolean;
 };
 
-export function composeScene(slots:Slot[],pair:boolean,width:number,height:number,options?:{heat?:boolean;view?:{x:number;y:number;zoom:number}}):Scene;
+export function composeScene(slots:Slot[],pair:boolean,width:number,height:number,options?:{heat?:boolean;phone?:boolean;view?:{x:number;y:number;zoom:number}}):Scene;
 export function clampPan(x:number,y:number,viewW:number,viewH:number,width:number,height:number,zoom:number):Point;
 export function panToCenter(x:number,y:number,viewW:number,viewH:number,width:number,height:number,zoom:number):Point;
 export function clampZoom(value:number):number;

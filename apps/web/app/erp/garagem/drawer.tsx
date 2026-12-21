@@ -1,4 +1,5 @@
 'use client';
+import {exitDialog} from '../../components/dialog-exit';
 
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
@@ -11,6 +12,7 @@ import {alerts,stages,type GarageData,type Slot} from './data';
 import {Brand} from './brand';
 import {JetPaintStudio} from './jet-paint';
 import {kindOf, type JetOverride} from './models.mjs';
+import {VesselStatement} from './statement';
 import {Placement} from './placement';
 import {DateField} from '../../../components/ui/date-field';
 import {FuelGauge} from '../../../components/ui/fuel-gauge';
@@ -102,20 +104,20 @@ function RecordInfo({detail:d,slot:s,onUploaded}:{detail:Detail;slot:Slot;onUplo
   </>;
 }
 
-type Props={data:GarageData;slots:Slot[];onClose:()=>void;onPaint?:(id:string,paint:JetOverride|null)=>void};
-export function GarageDrawer({data,slots,onClose,onPaint}:Props){
+type Props={mode?:"request"|"finance"|"info";data:GarageData;slots:Slot[];onClose:()=>void;onPaint?:(id:string,paint:JetOverride|null)=>void};
+export function GarageDrawer({mode,data,slots,onClose:finish,onPaint}:Props){
   const dialog=useRef<HTMLDialogElement>(null);
+  const onClose=()=>exitDialog(dialog.current,finish);
   const router=useRouter();
   const batch=slots.length>1;
   const s=slots[0];
-  const [tab,setTab]=useState(batch?'care':s.occupied?'info':'place');
+  const [tab,setTab]=useState(batch?'care':s.occupied?(mode==='finance'?'finance':'info'):'place');
   const [kind,setKind]=useState<string>();
   const [action,setAction]=useState('');
   const [detail,setDetail]=useState<Detail|null|undefined>();
   const [result,setResult]=useState<NauticalResult|null>(null);
   const toast=useToast();
   const [busy,setBusy]=useState(false);
-  const [leaving,setLeaving]=useState(false);
   const key=useRef<string|null>(null);
   const refresh=useCallback(()=>router.refresh(),[router]);
   const vesselId=batch?null:s.vessel_id;
@@ -127,20 +129,10 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
     el.showModal();
     return ()=>el.close();
   },[]);
-  const requestClose=useCallback(()=>{
-    if(leaving)return;
-    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){onClose();return;}
-    setLeaving(true);
-  },[leaving,onClose]);
-  useEffect(()=>{
-    if(!leaving)return;
-    const id=window.setTimeout(onClose,500);
-    return ()=>window.clearTimeout(id);
-  },[leaving,onClose]);
   useEffect(()=>{
     let active=true;
     if(!vesselId)return;
-    setAction('');
+    setAction(mode==='request'&&!next[s.stage??'']?'request':'');
     key.current=null;
     setDetail(undefined);
     garageDetail(vesselId).then(d=>{if(active)setDetail(d);}).catch(()=>{if(active)setDetail(null);});
@@ -167,7 +159,7 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
       if(response.ok){
         setAction('');
         refresh();
-        if(tab==='place')requestClose();
+        if(tab==='place')onClose();
       }
     }catch{
       setResult({ok:false,message:'Falha de comunicação. Confira o mapa antes de tentar novamente.'});
@@ -178,15 +170,15 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
     setTab('care');
   }
   const transition=next[s.stage??''];
-  return <dialog className={'gd'+(leaving?' is-leaving':'')} ref={dialog} aria-labelledby="gd-name"
-    onCancel={e=>{e.preventDefault();if(!busy)requestClose();}}
-    onClick={e=>{if(e.target===dialog.current&&!busy)requestClose();}}>
+  return <dialog className="gd" ref={dialog} aria-labelledby="gd-name"
+    onCancel={e=>{e.preventDefault();if(!busy)onClose();}}
+    onClick={e=>{if(e.target===dialog.current && !busy)onClose();}}>
     <div className="gd-inner">
       <div className="gd-top">
         <div><small>{batch?'OPERAÇÃO EM LOTE':s.code?`VAGA ${s.code}`:'SEM VAGA'}</small>
           <h2 id="gd-name">{batch?`${records.length} embarcações`:s.name??(s.restricted?'Ocupação restrita':'Vaga livre')}</h2>
         </div>
-        <button type="button" aria-label="Fechar detalhes" disabled={busy||leaving} onClick={requestClose}><X size={19}/></button>
+        <button type="button" aria-label="Fechar detalhes" disabled={busy} onClick={onClose}><X size={19}/></button>
       </div>
       {vesselId&&<>
         <div className="gd-identity">
@@ -196,11 +188,13 @@ export function GarageDrawer({data,slots,onClose,onPaint}:Props){
         <nav aria-label="Detalhes da embarcação">
           <button aria-pressed={tab==='info'} onClick={()=>setTab('info')}><Ship size={15}/>Ficha</button>
           <button aria-pressed={tab==='care'} onClick={()=>service()}><ClipboardList size={15}/>Zeladoria</button>
+          <button aria-pressed={tab==='finance'} onClick={()=>setTab('finance')}>Financeiro</button>
           <button aria-pressed={tab==='place'} onClick={()=>setTab('place')}><MapPin size={15}/>Vaga</button>
         </nav>
       </>}
       <div className="gd-body">
         {s.restricted?<p>A vaga está ocupada. A ficha não está disponível no seu departamento.</p>:<>
+          {tab==='finance'&&vesselId&&<VesselStatement id={vesselId} pending={s.finance_pending}/>}
           {tab==='care'&&records.length>0&&<Care vessels={records} onChange={refresh} initialKind={kind}/>}
           {tab==='place'&&<fieldset disabled={busy}><Placement slot={s} data={data} submit={submit}/></fieldset>}
           {tab==='info'&&vesselId&&<>

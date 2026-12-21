@@ -16,20 +16,34 @@ function parseTime(s:string){if(s==='-')return null;if(!/^\d{4}-\d{2}-\d{2}T\d{2
 function num(s:string,max:number,integer=true){if(s==='-')return null;if(!/^\d+(?:[.,]\d{1,2})?$/.test(s))throw Error('Número inválido');const n=Number(s.replace(',','.'));if(n>max||integer&&!Number.isInteger(n))throw Error('Número inválido');return n;}
 function bounded(s:string,max:number){if(s==='-')return null;if(!s||s.length>max||/[\x00-\x1f]/.test(s))throw Error('Campo inválido');return s;}
 const isInsights=(s:string)=>/^(insights nauticos|alertas nauticos|habilitacoes nauticas|documentos nauticos)$/.test(s)||/\b(documentos?|habilitacoes?|carteiras?|pilotos?|marinheiros?|giro motor|manutencao|combustivel|retornos?)\b.*\b(vencid[oa]s?|vencendo|vencer|atrasad[oa]s?|pendentes?|revisao|validade|baix[oa]|alertas?|prazo)\b/.test(s)||/\b(vencid[oa]s?|vencendo|atrasad[oa]s?|pendentes?)\b.*\b(embarcacoes|pilotos|marinheiros|habilitacoes|documentos)\b/.test(s);
-const garageQuery=(message:string)=>!message.includes('|') && /(?:mary[, :]+)?(?:\b(?:mapa da garagem|garagem|vagas?|embarcac\w*|jet ?skis?|giro(?: do)? motor|combustivel|cotistas?|abastec\w*|navegando|descida|resumo da embarcacao)\b)/.test(normalize(message));
+const garageQuery=(message:string)=>!message.includes('|') && !isInsights(normalize(message)) && !/^(?:embarcacoes|kanban nautico|operacao nautica|ferramentas nauticas)$/.test(normalize(message)) && /(?:mary[, :]+)?(?:\b(?:mapa da garagem|garagem|vagas?|embarcac\w*|jet ?skis?|giro(?: do)? motor|combustivel|cotistas?|abastec\w*|navegando|descida|resumo da embarcacao)\b)/.test(normalize(message));
+const careQuery=(message:string)=>!message.includes('|') && /\b(zeladoria|lavagem|lavagens|cuidados?|polimento|abastecimentos? abertos?)\b/.test(normalize(message));
 export function nauticalRecognizes(message:string){
- if(garageQuery(message))return true;
+ if(careQuery(message)||garageQuery(message))return true;
  const op=normalize(message.split('|')[0].replace(/^\/?mary[,: ]+/i,''));
  return isInsights(op)||Object.hasOwn(actions,op)||['embarcacoes','operacao nautica','kanban nautico','ferramentas nauticas','ficha tecnica','atualizar ficha tecnica','embarcacao','registrar embarcacao','nova solicitacao nautica','atualizar embarcacao','enviar mensagem nautica'].includes(op)||/^(quais|quantas|liste|mostre|me mostre|como esta|qual o status|status|consultar)\b.*\b(embarcacao|embarcacoes|navegando|giro motor|operacao nautica)\b/.test(op);
 }
 export async function runMaryNautical(message:string,db:DB,actor:string,role:string):Promise<{reply:string;status?:number}>{
  if(!['admin','manager','operator'].includes(role))return {reply:'Seu perfil não possui acesso à operação náutica.',status:403};
+ if(careQuery(message)){
+  const board=await db.rpc('nautical_board');
+  if(board.error||!Array.isArray(board.data?.vessels))return {reply:'Zeladoria indisponível.',status:503};
+  const vessels=(board.data.vessels as Vessel[]).filter(v=>normalize(message).includes(normalize(v.name))||normalize(message).includes(normalize(v.registration)));
+  const chosen=vessels.length?vessels:(board.data.vessels as Vessel[]).slice(0,20);
+  if(!chosen.length)return {reply:'Nenhuma embarcação neste escopo.\n\nFonte: ERP. https://proguard-erp.vercel.app/erp/garagem'};
+  const care=await db.rpc('garage_care_read',{p_vessels:chosen.map(v=>v.id)});
+  const jobs=Array.isArray(care.data?.jobs)?care.data.jobs as {vessel_name?:string;title?:string;kind?:string;status?:string}[]:[];
+  const open=jobs.filter(job=>['scheduled','assigned','in_progress'].includes(String(job.status)));
+  if(care.error)return {reply:'Zeladoria indisponível.',status:503};
+  const lines=open.slice(0,20).map(job=>[job.vessel_name,job.title,job.status].filter(Boolean).join(' · '));
+  return {reply:(lines.length?lines.join('\n'):'Nenhum cuidado aberto neste escopo.')+'\n\nFonte: ERP. https://proguard-erp.vercel.app/erp/garagem'};
+ }
  if(garageQuery(message)){
   const snapshot=await db.rpc('garage_snapshot');
   const map=garageData(snapshot.data,role);
   if(snapshot.error||!map)return {reply:'Mapa da garagem indisponível.',status:503};
   const result=askMary(message,map.slips);
-  const lines=map.slips.filter(s=>result.codes.includes(s.code)||(s.vessel_id!=null&&result.codes.includes(s.vessel_id))).slice(0,25).map(s=>{
+  const lines=map.slips.filter(s=>result.codes.includes(s.code)||(s.vessel_id!=null&&result.codes.includes(s.vessel_id))).map(s=>{
    const who=String(s.owner_name||'').trim().split(/\s+/)[0];
    const stage=s.stage==='navigating'?'Navegando':s.stage==='requested'?'Descida solicitada':s.stage==='preparing'?'Em preparação':s.stage==='ready'?'Pronta':s.stage==='ascent'?'Aguardando subida':s.occupied?'Guardada':'Livre';
    return [s.code,s.name,who,stage].filter(Boolean).join(' · ');
@@ -82,7 +96,7 @@ export async function runMaryNautical(message:string,db:DB,actor:string,role:str
   }
   if(op==='embarcacao'||Object.hasOwn(actions,op)||['nova solicitacao nautica','atualizar embarcacao','enviar mensagem nautica'].includes(op)){
    if(!fields[0])return {reply:help,status:400};const matches=find(fields[0]);if(matches.length!==1)return {reply:matches.length?'Há mais de uma correspondência. Informe o número de registro.':'Embarcação não localizada no seu escopo.',status:409};
-   const v=matches[0];if(op==='embarcacao')return {reply:'*'+v.name+'* · '+v.registration+'\n'+v.department+' · '+stages[v.stage]+'\nProprietário: '+v.owner_name+'\nGiro Motor: '+fmt(v.last_engine_turn)+'\nÚltima descida: '+fmt(v.last_launch)+'\nÚltima subida: '+fmt(v.last_ascent)+'\nGasolina: '+(v.fuel_liters??'—')+' L · '+(v.fuel_percent??'—')+'%\nOcupação: '+(v.occupancy??'—')+' / '+(v.capacity??'—')+'\nReboque: '+v.trailer+'\nSaída prevista: '+fmt(v.planned_departure)+'\nRetorno previsto: '+fmt(v.planned_return)+'\nResponsável: '+(v.responsible||'—')+'\nDestino: '+(v.destination||'—')+'\nFinanceiro: '+(v.finance_link_count?(v.finance_remaining_minor/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+' em aberto · '+v.finance_pending+' pendência(s), '+v.finance_overdue+' vencida(s)':'Não vinculado')+'\nInsights: '+(v.engine_due?'Giro Motor pendente. ':'')+(v.fuel_low?'Combustível baixo. ':'')+(!v.engine_due&&!v.fuel_low?'Nenhum alerta configurado disparado.':'')+'\nVersão: '+v.version+'\nÚltimas atividades: '+v.history.slice(0,5).map(h=>h.operation+' ('+fmt(h.created_at)+')').join(', ')+'\nFonte: ERP.'};
+   const v=matches[0];if(op==='embarcacao')return {reply:'*'+v.name+'* · '+v.registration+'\n'+v.department+' · '+stages[v.stage]+'\nProprietário: '+v.owner_name+'\nGiro Motor: '+fmt(v.last_engine_turn)+'\nÚltima descida: '+fmt(v.last_launch)+'\nÚltima subida: '+fmt(v.last_ascent)+'\nGasolina: '+(v.fuel_liters??'—')+' L · '+(v.fuel_percent??'—')+'%\nOcupação: '+(v.occupancy??'—')+' / '+(v.capacity??'—')+'\nReboque: '+v.trailer+'\nSaída prevista: '+fmt(v.planned_departure)+'\nRetorno previsto: '+fmt(v.planned_return)+'\nResponsável: '+(v.responsible||'—')+'\nDestino: '+(v.destination||'—')+'\nFinanceiro: '+(v.finance_link_count?v.finance_remaining_minor==null?'Valor restrito':(v.finance_remaining_minor/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+' em aberto · '+v.finance_pending+' pendência(s), '+v.finance_overdue+' vencida(s)':'Não vinculado')+'\nInsights: '+(v.engine_due?'Giro Motor pendente. ':'')+(v.fuel_low?'Combustível baixo. ':'')+(!v.engine_due&&!v.fuel_low?'Nenhum alerta configurado disparado.':'')+'\nVersão: '+v.version+'\nÚltimas atividades: '+v.history.slice(0,5).map(h=>h.operation+' ('+fmt(h.created_at)+')').join(', ')+'\nFonte: ERP.'};
    if(op==='enviar mensagem nautica'){
     if(fields.length!==3||!refValid(fields[2])||fields[1].length>1000)return {reply:help,status:400};
     const r=await db.rpc('nautical_message',{p_vessel:v.id,p_body:fields[1],p_key:key(actor,op,fields[2])});return r.error||!r.data?{reply:'Contato verificado ou janela de atendimento indisponível.',status:409}:{reply:'Mensagem registrada para revisão no Inbox. Ainda não foi entregue. ID '+r.data};

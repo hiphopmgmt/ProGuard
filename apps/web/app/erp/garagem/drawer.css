@@ -76,12 +76,26 @@
 .gd-files a, .gd-files button { display:inline-flex; align-items:center; gap:4px; min-height:32px; padding:0 8px; border:1px solid #d5deea; border-radius:999px; background:#fff; color:#16325c; text-decoration:none; cursor:pointer; }
 .gd-stats { align-items:center; }
 .gd-stats .gauge-root { flex: none; margin-left: auto; }
-@media (max-width:560px) {
+@media (max-width:800px), (max-height:560px) and (max-width:1024px) and (pointer:coarse) {
   .gd { inset:auto 0 0;width:100%;height:91dvh;border-radius:20px 20px 0 0 }
-  .gd[open] { animation-name:gd-sheet-in }
-  .gd.is-leaving { animation-name:gd-sheet-out }
+  .gd[open] { animation:gd-sheet-in .48s cubic-bezier(.16,1,.3,1) both }
   .gd-body { padding:14px 16px calc(22px + env(safe-area-inset-bottom)) }
 }
-@media (prefers-reduced-motion:reduce) {
-  .gd[open], .gd.is-leaving, .gd[open]::backdrop, .gd.is-leaving::backdrop { animation:none }
-}
+@keyframes gd-sheet-in { from { transform:translateY(108%) } to { transform:translateY(0) } }
+@media (prefers-reduced-motion:reduce) { .gd[open] { animation:none } }
+dialog.gd .gd-top{padding:22px 20px 14px;background:linear-gradient(125deg,#f0f5fc,#fff)}
+dialog.gd .gd-top small{color:#47607d;font-weight:650;letter-spacing:.12em}
+dialog.gd .gd-top h2{font-size:24px;letter-spacing:-.04em}
+dialog.gd .gd-identity{padding-top:10px}
+dialog.gd nav{gap:3px;margin:0 12px 12px;padding:4px;background:#eef2f7;border-radius:14px;overflow:auto;border:0;flex-shrink:0}
+dialog.gd nav button{flex:1 0 auto;justify-content:center;border:0;border-radius:10px;color:#4f647f;padding:10px 8px;font-size:12px;background:transparent}
+dialog.gd nav button[aria-pressed=true]{color:#102847;background:white;box-shadow:0 2px 5px #17355016}
+dialog.gd .gd-body{overscroll-behavior:contain;padding-bottom:calc(30px + env(safe-area-inset-bottom))}
+dialog.gd .gd-stats{background:#f4f7fb;border-radius:18px;padding:12px 17px;justify-content:space-between}
+dialog.gd .gd-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+dialog.gd .gd-buttons>button{justify-content:center;min-height:42px;border-radius:12px}
+dialog.gd .gd-buttons>.gd-main{grid-column:1/-1;background:#102c50}
+.gd-register{display:grid;gap:8px;padding:18px;margin:18px 0;background:linear-gradient(140deg,#edf3fb,#f8fafc);border-radius:18px}
+.gd .gd-register a{display:flex;justify-content:center;align-items:center;gap:8px;background:#112e52;color:white;padding:13px 10px;border-radius:12px;text-decoration:none}
+.gd-register small{text-align:center;color:#526680}
+@media(max-width:440px){dialog.gd nav svg{display:none}dialog.gd nav button{padding:10px 6px}}

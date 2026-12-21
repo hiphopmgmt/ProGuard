@@ -178,3 +178,20 @@
 .nt-rank li strong{font-size:13px}
 .nt-rank small{color:#64748b;font-size:12px}
 @media(max-width:760px){.nt-insight-grid{grid-template-columns:1fr}}
+.nt-board .nt-column{border-radius:21px;background:#f3f6fa;border:1px solid #e8edf3}
+.nt-board .nt-column>header{padding:16px;align-items:center}
+.nt-board .nt-column h2{font-size:16px;letter-spacing:-.035em;font-weight:650}
+.nt-board .nt-column .nt-card{border-radius:18px;border:1px solid #e0e7f0;box-shadow:0 4px 13px #112d5008,0 1px 2px #112d5006;background:white;transition:box-shadow .25s,border-color .25s}
+.nt-board .nt-card:focus-within,.nt-board .nt-card:hover{border-color:#bbcde2;box-shadow:0 9px 25px #142e5012}
+.nt-board .nt-card-body{padding:16px}
+.nt-board .nt-card .nt-identity h3{font-size:18px;letter-spacing:-.04em;line-height:1.25;color:#102748}
+.nt-board .nt-card .nt-owner{display:flex;align-items:center;gap:7px;font-size:13px;color:#4e6681}
+.nt-board .nt-card .nt-photo>div{background:radial-gradient(ellipse at 80% 10%,#e8eef5,transparent),linear-gradient(135deg,#dbe7f4,#f4f7fb);color:#59738f}
+.nt-board .nt-card .nt-finance{border:0;border-radius:13px;padding:12px}
+.nt-board .nt-card .nt-finance strong{font-size:17px;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.nt-board .nt-card .nt-gear{background:white;box-shadow:0 3px 12px #122d5021;border-radius:12px}
+.nt-sheet .nt-sheet-header{padding:21px;background:linear-gradient(115deg,#f1f6fc,#fff)}
+.nt-sheet .nt-sheet-header h2{letter-spacing:-.04em;color:#102843}
+.nt-sheet .nt-detail-tabs{display:flex;overflow:auto;gap:5px;padding:7px 12px}
+.nt-sheet .nt-detail-tabs button{flex-shrink:0;border:0;border-radius:11px;padding:11px;color:#415975}
+.nt-sheet .nt-detail-tabs button.active{background:#112d50;color:#fff}

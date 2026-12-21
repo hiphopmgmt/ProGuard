@@ -109,5 +109,7 @@ export function askMary(query, slips, now = Date.now()) {
   if (/zeladoria/.test(q)) return answer(rows.filter(s => s.pending),'Serviços pendentes');
   if (/navegando|na agua/.test(q)) return answer(rows.filter(s => s.stage==='navigating'),'Navegando');
   if (/pendenc|alerta/.test(q)) return answer(rows.filter(s => s.warning),'Com alertas');
+  if (jet) return answer(rows,'Jets na garagem');
+  if (/descida/.test(q)) return answer(rows.filter(s=>s.stage==='requested'),'Descidas solicitadas');
   return {message:'Consulte vagas livres, dias sem uso, abastecimento, giro motor, documentos, manutenção ou navegação. Não altero registros pelo mapa.',codes:[]};
 }

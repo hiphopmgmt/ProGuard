@@ -289,3 +289,11 @@ export async function planMaryOperationalCommand(message:string,role:Role,actor:
  const ref='nl-'+createHash('sha256').update(JSON.stringify([actor,thread??'',clean])).digest('hex').slice(0,40);
  return [plan.operation,...plan.fields,ref].join(' | ');
 }
+
+export function guidedTools(role:Role){
+ const tools=Object.entries(actions).filter(([,a])=>a.roles.includes(role)).map(([op,a])=>({
+  template:help(op,a),approval:!!a.approval,
+  fields:a.fields.map(f=>({kind:f.kind,optional:!!f.optional,choices:f.choices}))
+ }));
+ return tools;
+}

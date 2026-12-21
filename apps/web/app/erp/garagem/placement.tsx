@@ -64,6 +64,11 @@ export function Placement({slot,data,submit}:{slot:Slot;data:GarageData;submit:S
       slot.rules.trailer==='required'?'Com reboque':slot.rules.trailer==='forbidden'?'Sem reboque':'',
       ...Object.entries(dimensions).map(([key,label])=>slot.rules[key as Measure]?`${label}: ${slot.rules[key as Measure]}`:'')
     ].filter(Boolean).join(' · ')}</p>}
+    {!slot.occupied&&!slot.restricted&&slot.code&&<div className="gd-register">
+      <strong>Primeiro cadastro?</strong><p>Leve a vaga {slot.code} para a ficha e confira os dados antes de salvar.</p>
+      <a href={'/erp/embarcacoes?'+new URLSearchParams({create:'1',block:slot.block,slip:slot.code})}>Cadastrar nova embarcação <ArrowRight size={16}/></a>
+      <small>Ou vincule uma embarcação já cadastrada</small>
+    </div>}
     {!slot.restricted&&<form onSubmit={e=>{
       e.preventDefault();
       if(allowed)submit(key=>saveSpace({key,vessel:source.vessel_id!,version:source.version!,code:dest?.code??''}));
