@@ -781,7 +781,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
         </div> : null}
       </div>
       <aside className="gm-aside">
-        <GarageAgenda events={schedule} onSelect={locateEvent} />
+        <GarageAgenda events={schedule} slots={[...slips, ...unslotted]} onSelect={locateEvent} />
         {unslotted.length ? <section className="gm-card" aria-labelledby="gm-loose">
           <header className="gm-card-head">
             <div>

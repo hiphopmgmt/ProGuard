@@ -15,7 +15,7 @@ export type Slot=Partial<Record<Measure,string|null>> & {
 };
 export type GarageData={
   blocks:{code:string;label:string}[]; slips:Slot[]; unslotted:Slot[];
-  schedule:{vessel_id:string;name:string;code:string|null;time:string;label:string;late:boolean;planned:string|null;stage:string}[];
+  schedule:{vessel_id:string;name:string;code:string|null;time:string;label:string;late:boolean;planned:string|null;stage:string;owner_name?:string|null;responsible?:string|null;destination?:string|null;occupancy?:number|null;planned_departure?:string|null;planned_return?:string|null}[];
   manage:boolean; admin:boolean;
 };
 export const dimensions:Record<Measure,string>;
