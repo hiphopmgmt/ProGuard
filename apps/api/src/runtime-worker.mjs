@@ -22,5 +22,5 @@ const steps={ops:()=>runOperations(),inbound:()=>runMaryWorker(),autoFAQ:async()
 let failures=0;
 while(!abort.signal.aborted){try{const r=await runCycle(plan,steps);if(stripe){const db=createClient(process.env.SUPABASE_URL,process.env.STRIPE_SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});r.checkout=await checkoutTick(db,stripe);}console.log(JSON.stringify({status:'cycle_completed',result:r}));failures=0;}catch{failures++;console.error(JSON.stringify({status:'cycle_failed',failures}));}
  if(abort.signal.aborted)break;
- try{await delay(Math.min(300000,plan.intervalMs*Math.max(1,failures)),undefined,{signal:abort.signal});}catch(e){if(e?.name!=='AbortError')throw e;}
+ try{await delay(plan.intervalMs,undefined,{signal:abort.signal});}catch(e){if(e?.name!=='AbortError')throw e;}
 }
