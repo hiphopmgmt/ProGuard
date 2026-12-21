@@ -6,6 +6,7 @@ const nautical = readFileSync(new URL('../apps/web/lib/mary-nautica.ts', import.
 
 const sql = readFileSync(new URL('../supabase/migrations/20261220230000_mary_intelligence.sql', import.meta.url), 'utf8');
 const psql = (database, args) => spawnSync('sudo', ['-u', 'postgres', 'psql', '-d', database, '-v', 'ON_ERROR_STOP=1', ...args], {encoding: 'utf8'});
+const postgresReady = psql('postgres', ['-c', 'select 1']).status === 0;
 
 test('intelligence migration keeps questions, orders and owner balance on separate paths', () => {
   assert.equal(sql.includes('mary_customer_open_care'), true);
@@ -14,7 +15,7 @@ test('intelligence migration keeps questions, orders and owner balance on separa
   assert.equal(sql.includes('mary_money_question'), true);
 });
 
-test('normalized marina phrases keep a question from becoming an order', () => {
+test('normalized marina phrases keep a question from becoming an order', {skip: !postgresReady}, () => {
   const db = 'mary_intelligence_' + process.pid;
   assert.equal(psql('postgres', ['-c', `drop database if exists ${db};`]).status, 0);
   assert.equal(psql('postgres', ['-c', `create database ${db};`]).status, 0);

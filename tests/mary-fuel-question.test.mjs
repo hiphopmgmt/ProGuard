@@ -5,8 +5,9 @@ import {spawnSync} from 'node:child_process';
 
 const sql = readFileSync(new URL('../supabase/migrations/20261221010000_mary_fuel_question.sql', import.meta.url), 'utf8');
 const psql = (database, args) => spawnSync('sudo', ['-u', 'postgres', 'psql', '-d', database, '-v', 'ON_ERROR_STOP=1', ...args], {encoding: 'utf8'});
+const postgresReady = psql('postgres', ['-c', 'select 1']).status === 0;
 
-test('a fuel need question stays a read and an explicit order still requests fuel', () => {
+test('a fuel need question stays a read and an explicit order still requests fuel', {skip: !postgresReady}, () => {
   const db = 'mary_fuel_question_' + process.pid;
   assert.equal(psql('postgres', ['-c', `drop database if exists ${db};`]).status, 0);
   assert.equal(psql('postgres', ['-c', `create database ${db};`]).status, 0);
