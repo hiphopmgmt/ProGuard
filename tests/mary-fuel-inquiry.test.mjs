@@ -5,6 +5,7 @@ import {spawnSync} from 'node:child_process';
 
 const sql = readFileSync(new URL('../supabase/migrations/20261220223000_mary_fuel_inquiry.sql', import.meta.url), 'utf8');
 const psql = (database, args) => spawnSync('sudo', ['-u', 'postgres', 'psql', '-d', database, '-v', 'ON_ERROR_STOP=1', ...args], {encoding: 'utf8'});
+const postgresReady = psql('postgres', ['-c', 'select 1']).status === 0;
 
 test('fuel inquiry migration keeps a level question off the refuel path', () => {
   assert.equal(sql.includes('mary_fuel_request'), true);
@@ -13,7 +14,7 @@ test('fuel inquiry migration keeps a level question off the refuel path', () => 
   assert.equal(sql.includes("minha|meu|nossa|nosso"), false);
 });
 
-test('normalized phrases separate a fuel question from a fuel request', () => {
+test('normalized phrases separate a fuel question from a fuel request', {skip: !postgresReady}, () => {
   const db = 'mary_fuel_inquiry_' + process.pid;
   const dropped = psql('postgres', ['-c', `drop database if exists ${db};`]);
   assert.equal(dropped.status, 0, dropped.stderr);

@@ -35,6 +35,21 @@ export function buildSend(job,config){
  }
  return {url:'https://'+(config.channel==='whatsapp'?'graph.facebook.com':'graph.instagram.com')+'/'+config.version+'/'+config.recipient+'/messages',body};
 }
+const inboundId=v=>typeof v==='string'&&/^wamid\.[A-Za-z0-9._=-]{8,240}$/.test(v);
+export function buildTyping(messageId,config){
+ if(config?.channel!=='whatsapp'||!numeric(config.recipient)||!/^v\d{1,2}\.0$/.test(config.version||'')||!inboundId(messageId))throw Error('Invalid typing target');
+ return {url:'https://graph.facebook.com/'+config.version+'/'+config.recipient+'/messages',body:{messaging_product:'whatsapp',status:'read',message_id:messageId,typing_indicator:{type:'text'}}};
+}
+export async function showTyping(messageId,config,fetcher=fetch){
+ let request;try{request=buildTyping(messageId,config);}catch{return false;}
+ try{
+  const r=await fetcher(request.url,{method:'POST',headers:{Authorization:'Bearer '+config.token,'Content-Type':'application/json'},body:JSON.stringify(request.body),redirect:'error',signal:AbortSignal.timeout(8000)});
+  const text=await r.text();
+  if(!r.ok||text.length>4096)return false;
+  const j=JSON.parse(text);
+  return j?.success===true&&!j.error;
+ }catch{return false;}
+}
 export async function sendMeta(job,config,fetcher=fetch){
  let request;try{request=buildSend(job,config);}catch{return {outcome:'failed',provider:null,code:'invalid_payload'};}
  try{
@@ -52,6 +67,7 @@ export async function sendMeta(job,config,fetcher=fetch){
 export async function deliverOne(db,config,fetcher=fetch){
  const c=await db.rpc('claim_meta_outbound',{p_channel:config.channel,p_account:config.account,p_recipient:config.recipient});
  if(c.error)throw Error('Claim failed');if(!c.data)return {status:'empty'};const job=c.data;
+ if(config.channel==='whatsapp'&&job.inbound_message_id)await showTyping(job.inbound_message_id,config,fetcher);
  const result=await sendMeta(job,config,fetcher);
  const f=await db.rpc('finish_meta_outbound',{p_id:job.id,p_lease:job.lease,p_outcome:result.outcome,p_provider:result.provider,p_code:result.code});
  if(f.error||f.data!==true)throw Error('Result persistence failed; never retry ambiguous send');

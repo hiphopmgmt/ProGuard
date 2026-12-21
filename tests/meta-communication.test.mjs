@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {createHmac} from 'node:crypto';import {parseCommunication,sendConfig,buildSend,sendMeta,deliverOne} from '../apps/api/src/meta-communication.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {createHmac} from 'node:crypto';import {parseCommunication,sendConfig,buildSend,buildTyping,showTyping,sendMeta,deliverOne} from '../apps/api/src/meta-communication.mjs';
 const secret='test-secret';const signed=o=>{const raw=Buffer.from(JSON.stringify(o));return [raw,'sha256='+createHmac('sha256',secret).update(raw).digest('hex')];};
 const config={channel:'whatsapp',account:'123',recipient:'456',token:'fake',version:'v27.0'};
 const job={id:'job',lease:'lease',channel:'whatsapp',account:'123',recipient:'456',to:'789',kind:'text',text:'Olá'};
@@ -8,3 +8,20 @@ test('double opt-in config and account mismatch',()=>{assert.equal(sendConfig({}
 test('fixed official hosts and payloads; no arbitrary URLs',()=>{assert.equal(buildSend(job,config).url,'https://graph.facebook.com/v27.0/456/messages');assert.equal(buildSend(job,config).body.recipient_type,'individual');assert.equal(buildSend(job,config).body.text.preview_url,false);assert.equal(buildSend({...job,audience:'group',to:'120363421234567890@g.us'},config).body.recipient_type,'group');assert.throws(()=>buildSend({...job,audience:'group',to:'789'},config));const ig={...config,channel:'instagram',account:'456'};assert.equal(buildSend({...job,channel:'instagram',account:'456'},ig).url,'https://graph.instagram.com/v27.0/456/messages');assert.equal(buildSend({...job,kind:'audio',asset:{kind:'audio',provider_ref:'555'}},config).body.audio.id,'555');assert.equal(buildSend({...job,kind:'template',asset:{kind:'template',provider_ref:'approved_name',language:'pt_BR'}},config).body.template.name,'approved_name');assert.throws(()=>buildSend({...job,kind:'image',asset:{kind:'image',provider_ref:'https://example.invalid'}},config));});
 test('accepted response only when provider ID exists; no blind retry',async()=>{const r=await sendMeta(job,config,async(u,req)=>{assert.equal(req.redirect,'error');return new Response(JSON.stringify({messages:[{id:'wamid.test'}]}));});assert.equal(r.outcome,'accepted');assert.equal((await sendMeta(job,config,async()=>new Response('{}'))).outcome,'uncertain');assert.equal((await sendMeta(job,config,async()=>{throw Error('timeout')})).outcome,'uncertain');assert.equal((await sendMeta(job,config,async()=>new Response('{"error":{"code":4}}',{status:429}))).outcome,'rate_limited');assert.equal((await sendMeta(job,config,async()=>new Response('{"error":{"code":190}}',{status:401}))).outcome,'failed');assert.equal((await sendMeta(job,config,async()=>new Response('{"error":{"code":2}}',{status:500}))).outcome,'uncertain');});
 test('one claim and finish with lease, persistence failure not resent',async()=>{const calls=[];let sends=0;const db={rpc:async(name,args)=>{calls.push([name,args]);return name==='claim_meta_outbound'?{data:job}:{data:false};}};await assert.rejects(deliverOne(db,config,async()=>{sends++;return new Response('{"messages":[{"id":"x"}]}');}));assert.equal(sends,1);assert.equal(calls[1][1].p_lease,'lease');});
+test('typing indicator marks the inbound WhatsApp message read and does not block the reply',async()=>{
+ const messageId='wamid.HBgMNTU4NDg2MzIwMDAwFQIAEhgUMkExRTg4NjY3MjAyMDVEMTk0N0MA';
+ assert.equal(buildTyping(messageId,config).url,'https://graph.facebook.com/v27.0/456/messages');
+ assert.deepEqual(buildTyping(messageId,config).body,{messaging_product:'whatsapp',status:'read',message_id:messageId,typing_indicator:{type:'text'}});
+ assert.throws(()=>buildTyping('not-a-wamid',config));
+ assert.equal(await showTyping(messageId,config,async()=>new Response('{"success":true}')),true);
+ assert.equal(await showTyping(messageId,config,async()=>new Response('{"error":{"code":131009}}',{status:400})),false);
+ const calls=[];
+ const db={rpc:async(name,args)=>{calls.push(name);return name==='claim_meta_outbound'?{data:{...job,inbound_message_id:messageId}}:{data:true};}};
+ const bodies=[];
+ const delivered=await deliverOne(db,config,async(_url,req)=>{bodies.push(JSON.parse(req.body));return new Response(bodies.length===1?'{"success":true}':'{"messages":[{"id":"wamid.reply"}]}');});
+ assert.equal(delivered.status,'accepted');
+ assert.equal(bodies[0].typing_indicator.type,'text');
+ assert.equal(bodies[1].type,'text');
+ const failedTyping=await deliverOne(db,config,async(_url,req)=>{const body=JSON.parse(req.body);return new Response(body.typing_indicator?'{"error":{"code":131009}}':'{"messages":[{"id":"wamid.reply"}]}',{status:body.typing_indicator?400:200});});
+ assert.equal(failedTyping.status,'accepted');
+});
