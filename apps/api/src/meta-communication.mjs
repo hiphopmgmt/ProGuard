@@ -26,6 +26,11 @@ export function buildSend(job,config){
  else if(!numeric(job.to))throw Error('Account mismatch');
  let body;
  if(job.kind==='text'){if(typeof job.text!=='string'||!job.text.trim()||job.text.length>1000)throw Error('Invalid text');body=config.channel==='whatsapp'?{messaging_product:'whatsapp',recipient_type:audience,to:job.to,type:'text',text:{body:job.text,preview_url:false}}:{recipient:{id:job.to},message:{text:job.text}};}
+ else if(job.kind==='interactive'){
+  if(config.channel!=='whatsapp'||audience!=='individual'||typeof job.text!=='string'||!job.text.trim()||job.text.length>1000||!Array.isArray(job.buttons)||job.buttons.length<1||job.buttons.length>3)throw Error('Invalid interactive');
+  const buttons=job.buttons.map(button=>{if(!button||typeof button.id!=='string'||typeof button.title!=='string'||!/^[A-Za-z0-9:_-]{1,256}$/.test(button.id)||button.title.trim().length<1||button.title.trim().length>20)throw Error('Invalid button');return {type:'reply',reply:{id:button.id,title:button.title.trim()}};});
+  body={messaging_product:'whatsapp',recipient_type:'individual',to:job.to,type:'interactive',interactive:{type:'button',body:{text:job.text},action:{buttons}}};
+ }
  else{
   if(config.channel!=='whatsapp'||!job.asset||job.asset.kind!==job.kind)throw Error('Invalid asset');
   const ref=job.asset.provider_ref;

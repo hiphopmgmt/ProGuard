@@ -30,10 +30,11 @@ export function parseMetaBatch(raw,signature,secret,channel,account,recipient){
    for(const m of value.messages||[]){
     const kind=['text','image','audio','video','document','interactive'].includes(m.type)?m.type:'other';
     const media=['image','audio','video','document'].includes(kind)?m[kind]?.id:null;
+    const buttonId=kind==='interactive'&&m.interactive?.type==='button_reply'?m.interactive?.button_reply?.id:null;
     const rawGroup=m.group_id;
     const groupRef=rawGroup==null||rawGroup===''?null:identifier(String(rawGroup),128);
     if(groupRef&&!/^\d{5,32}(@g\.us)?$/.test(groupRef))throw Error('Invalid group');
-    events.push({event_id:identifier(m.id,255),sender_ref:identifier(m.from,128),kind,text:kind==='text'?messageText(m.text?.body):null,media_ref:media==null?null:identifier(media,255),group_ref:groupRef,profile_name:contactName(value.contacts,m.from)});
+    events.push({event_id:identifier(m.id,255),sender_ref:identifier(m.from,128),kind,text:kind==='text'?messageText(m.text?.body):typeof buttonId==='string'?messageText(buttonId):null,media_ref:media==null?null:identifier(media,255),group_ref:groupRef,profile_name:contactName(value.contacts,m.from)});
    }
   }
  }else if(channel==='instagram'){
