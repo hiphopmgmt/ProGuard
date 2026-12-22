@@ -14,6 +14,8 @@ do $$
 declare claimed record; dept uuid; customer uuid; thread uuid; vessel uuid; actor uuid:=gen_random_uuid(); r text;
 begin
  select id into strict dept from departments where name='Marina';
+ insert into meta_channel_accounts(channel,provider_account_id,provider_recipient_id,department_id,active,outbound_enabled)
+ values('whatsapp','1172289471849809','1418409091364984',dept,true,true);
  insert into customers(name,department_id) values('Synthetic Owner',dept) returning id into customer;
  insert into mary_threads(department_id,channel,account_ref,recipient_ref,sender_ref)
  values(dept,'whatsapp','1172289471849809','1418409091364984','synthetic-owner') returning id into thread;
@@ -68,8 +70,6 @@ begin
  r:=pg_temp.turn('Quanto custa a hospedagem?');
  assert r like '%Tarifa sintética atualizada%',coalesce(r,'null');
  update channel_inbox set status='processed';
- insert into meta_channel_accounts(channel,provider_account_id,provider_recipient_id,department_id,active,outbound_enabled)
- values('whatsapp','1172289471849809','1418409091364984',dept,true,true);
  r:=pg_temp.turn('Qual o endereço da marina?');
  select * into strict claimed from public.mary_semantic_claim(2);
  assert public.mary_semantic_finish(claimed.inbox_id,claimed.lease,'{"action":"clarify","goal":"information","fact":"none","question":"details"}'::jsonb);
