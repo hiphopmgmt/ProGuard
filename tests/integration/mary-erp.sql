@@ -66,7 +66,7 @@ begin
  assert (select count(*) from garage_care_jobs where vessel_id=vessel and kind='washing')=1,coalesce(r,'null');
  r:=pg_temp.turn('sim');
  assert (select count(*) from garage_care_jobs)=2;
- update mary_public_kb set answer='Tarifa sintética atualizada' where topic='hospedagem_valor';
+ update mary_public_kb set answer='Tarifa sintética atualizada R$ 123' where topic='hospedagem_valor';
  r:=pg_temp.turn('Quanto custa a hospedagem?');
  assert r like '%Tarifa sintética atualizada%',coalesce(r,'null');
  update channel_inbox set status='processed';
