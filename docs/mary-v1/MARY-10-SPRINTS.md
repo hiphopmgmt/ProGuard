@@ -37,3 +37,13 @@ The baseline is ProGuard develop c26bb9f. In a read-only aggregate check of prog
 | 07 | The lodging reply uses the current enabled knowledge entry. A scheduled descent is labelled as planned. | It does not reserve rental inventory or authorize payments. |
 
 Run pnpm test, node --test apps/web/tests/*.test.mjs and pnpm --filter @proguard/api build. Before rollout capture pg_get_functiondef for each replaced signature in 20261221210000_mary_grounding.sql. Verify with an isolated Supabase project and approved synthetic provider probe. Require release signoff before applying the migration and shipping the worker. For rollback pause processing, restore saved definitions and previous worker, keep additive columns and audit records, then reconcile pending requests before resuming. Never replay a channel message to undo a service.
+
+## Sprint 02 — public inquiry continuity
+
+Migration 20261221220000 follows 20261221210000. The migration keeps the most recent public booking subject, date, party and duration available for follow-ups within 30 days of the last contextual turn. Past dates are discarded. This is a lookup limit, not a data deletion job. Older owner commands cannot be resumed through this extension. The 15-minute service selection and confirmation limit remains in force. “Começar de novo” starts a fresh topic and preserves existing orders and audit records.
+
+The semantic claim sends at most eight recent text or transcribed turns within 24 hours. A reset or unsafe text bounds history. The new digest covers identity, input, bounded history and enabled facts. Finish rejects a changed snapshot, expired lease, reset, or replay. Changes to unrelated facts may also invalidate a plan. The existing deterministic dispatcher can still handle the current message. No new model, worker flags, outbound permission or provider calls are required.
+
+Run `node --test tests/mary-erp-integration.test.mjs`. The disposable database applies every migration and rolls back each fixture. `tests/integration/mary-continuity.sql` covers three-hour and two-day follow-ups, spoken quantities, expired dates, 30-day cutoff, resets, sender/account/department/group separation, price changes, lease timeout, replay and dispatcher precedence. PGlite does not exercise live PostgREST, delivery, concurrent workers or managed Auth.
+
+For a controlled release, drain leased work first. Save the previous definitions of mary_contextual_turn, mary_semantic_claim, mary_semantic_finish and mary_semantic_render. To roll back, pause the worker, restore those definitions, leave additive columns and helpers intact, reconcile pending leases and resume. Never rerun processed requests.
