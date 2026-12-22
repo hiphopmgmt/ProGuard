@@ -16,7 +16,9 @@ test('Mary processes synthetic conversations against the complete migration chai
     create schema extensions;
     create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,
       deleted_at timestamptz,raw_user_meta_data jsonb);
-    create function auth.uid() returns uuid language sql as $$select null::uuid$$;
+    create function auth.uid() returns uuid language sql as $$
+      select (current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid
+    $$;
     create function auth.jwt() returns jsonb language sql as $$
       select current_setting('request.jwt.claims',true)::jsonb
     $$;
@@ -33,4 +35,5 @@ test('Mary processes synthetic conversations against the complete migration chai
   }
   await db.exec(await readFile(new URL('integration/mary-erp.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('integration/mary-continuity.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('integration/mary-memory.sql',import.meta.url),'utf8'));
 });
