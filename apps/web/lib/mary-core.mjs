@@ -91,6 +91,9 @@ export async function executeCore(decisionValue,role,message,rpc,now=new Date())
   return {reply:renderReply('Conhecimento publicado\n\n'+body),remember:false};
  }
  const r=planRange({intent:d.intent==='verified_cash'?'obligations':d.intent,period:d.period},now);
+ return executeRead(d,r,rpc);
+}
+async function executeRead(d,r,rpc){
  const args={p_from:r.from,p_to:r.to};let reply;
  if(d.intent==='bookings')reply=bookingReadReply(await rpc('staff_booking_summary',{p_from:r.fromUtc,p_to:r.toUtc}),{...r,intent:'bookings'});
  else if(d.intent==='tasks')reply=taskReply(await rpc('mary_task_summary',args),r);
@@ -98,4 +101,66 @@ export async function executeCore(decisionValue,role,message,rpc,now=new Date())
  else if(d.intent==='obligations'||d.intent==='finance_drafts')reply=financialReply(await rpc(d.intent==='obligations'?'mary_obligation_summary':'finance_draft_summary',args),r,d.intent);
  else throw Error('Unknown tool');
  return {reply:renderReply(reply),remember:true};
+}
+
+const domains=new Map([
+ ['reservas','bookings'],['tarefas','tasks'],['obrigacoes financeiras','obligations'],
+ ['contas aprovadas','obligations'],['rascunhos financeiros','finance_drafts'],
+ ['liquidacoes verificadas','verified_cash'],['movimentacoes verificadas','verified_cash']
+]);
+const calendar=/^(esta semana|semana passada|proxima semana|este mes|mes passado|proximo mes)$/;
+const clarify='Informe um período comum para as consultas ou separe os pedidos. Por exemplo, “reservas e tarefas desta semana”.';
+
+// Parse only complete read requests. Never let ignored filters turn into a report for today.
+export function readBundle(input){
+ if(typeof input!=='string'||input.length>350||input.includes('|')||risk(input))return null;
+ const s=norm(input).replace(/\s+/g,' ').replace(/[?!.]+$/,'')
+  .replace(/^mary[, ]+/, '').replace(/^por favor[, ]+/,'')
+  .replace(/^(?:(?:pode )?(?:me )?(?:mostrar|mostre|diga|listar|liste|traga)|quais sao|quantas|resumo de|como estao) /,'')
+  .replace(/^(?:as |os )/,'')
+  .replace(/\b(?:desta|nessa|nesta|essa) semana\b/g,'esta semana')
+  .replace(/\b(?:deste|nesse|neste|esse) mes\b/g,'este mes');
+ const parts=s.split(/, (?:e )?| e /).map(x=>x.replace(/^(as|os) /,''));
+ const periods=new Set(),intents=new Set();
+ const domainHits=[...domains.keys()].filter(k=>s.includes(k));
+ if(!domainHits.length)return null;
+ const invalid={clarify:true};
+ for(const part of parts){
+  const name=[...domains.keys()].find(k=>part===k||part.startsWith(k+' '));
+  const period=name?part.slice(name.length).trim().replace(/^(?:temos |tem )/,'').replace(/^(?:para |de |da |do |na |no |nos |dos |a )/,''):'';
+  if(!name||period&&!(calendar.test(period)||Object.hasOwn(periodNames,period))){
+   return domainHits.length>1||/\b(semana|mes|trimestre|ano|dias|segunda|terca|quarta|quinta|sexta|sabado|domingo|anteontem|depois de amanha)\b/.test(s)||parts.length>1?invalid:null;
+  }
+  if(period)periods.add(period);
+  intents.add(domains.get(name));
+ }
+ if(periods.size>1||intents.size>3||intents.size!==parts.length)return invalid;
+ const period=[...periods][0]||'hoje';
+ if(parts.length===1&&!calendar.test(period))return null;
+ return {intents:[...intents],period};
+}
+
+function calendarRange(today,period){
+ const start=new Date(today+'T00:00:00Z');
+ const shift=/passad/.test(period)?-1:/proxim/.test(period)?1:0;
+ const month=period.includes('mes');
+ if(month)start.setUTCMonth(start.getUTCMonth()+shift,1);
+ else start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7+7*shift);
+ const from=start.toISOString().slice(0,10);
+ if(month)start.setUTCMonth(start.getUTCMonth()+1);
+ else start.setUTCDate(start.getUTCDate()+7);
+ const to=start.toISOString().slice(0,10);
+ return {from,to,fromUtc:new Date(from+'T00:00:00-03:00').toISOString(),toUtc:new Date(to+'T00:00:00-03:00').toISOString()};
+}
+
+export async function runReadBundle(input,role,rpc,now=new Date()){
+ const bundle=readBundle(input);
+ if(!bundle)return null;
+ if(bundle.clarify)return {reply:clarify,status:200};
+ if(!bundle.intents.every(intent=>canUse(role,intent)))return {reply:'Seu perfil não possui acesso a todas as consultas solicitadas.',status:403};
+ const range=calendar.test(bundle.period)
+  ?calendarRange(planRange(decision('tasks'),now).from,bundle.period)
+  :planRange(decision('tasks',periodNames[bundle.period]),now);
+ const results=await Promise.all(bundle.intents.map(intent=>executeRead({intent},range,rpc)));
+ return {reply:results.map(x=>x.reply).join('\n\n'),status:200};
 }

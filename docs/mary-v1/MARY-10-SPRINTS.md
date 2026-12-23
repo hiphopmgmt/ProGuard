@@ -105,3 +105,7 @@ Migration 20261222050000 prevents resume while any case is owned. Resolution and
 ## Sprint 10 · Release evidence
 
 The sanitized readiness audit now checks matched receipts from active accounts for both channels, uncertain Instagram deliveries and expired send leases. Old snapshots cannot clear the new checks. Run the release tests and the migrated database fixture including RLS with a missing subject. A disposable PostgreSQL 17 cluster reproduced competing authenticated holds (one 23P01), template-clone recovery, transactional rollback and RLS denial. This is a local clone drill only. Production backup restoration, remote CI for the release revision, approvals and pilot evidence remain open. Keep rollout blocked. Roll back evaluator and audit SQL together.
+
+## Sprint 11 · Combined ERP reads (additional scope)
+
+The authenticated ERP chat accepts up to three supported summaries with a common period, including Monday-based weeks and calendar months in Fortaleza. It clears ambiguous context, validates the complete permission set before reads and routes only to the existing summaries. Test with tests/mary-bundle.test.mjs. Restore the previous web revision to revert. This does not add new write authority.

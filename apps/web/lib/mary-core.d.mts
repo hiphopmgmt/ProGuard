@@ -16,3 +16,5 @@ export function modelEligible(message:string):boolean;
 export function classifyCore(message:string,role:string,config:{enabled:boolean;privacyApproved:boolean;key?:string;model?:string;dailyLimit:number},reserve:(limit:number)=>Promise<boolean>,fetcher?:typeof fetch):Promise<CoreDecision|null>;
 export function renderReply(text:string):string;
 export function executeCore(decision:CoreDecision,role:string,message:string,rpc:(name:string,args:Record<string,string>)=>Promise<unknown[]>,now?:Date):Promise<{reply:string;remember:boolean}>;
+export function readBundle(input:string):{clarify:true}|{intents:string[],period:string}|null;
+export function runReadBundle(input:string,role:string,rpc:(name:string,args:Record<string,string>)=>Promise<unknown[]>,now?:Date):Promise<{reply:string,status:number}|null>;
