@@ -45,9 +45,12 @@ test('Mary processes synthetic conversations against the complete migration chai
   await db.exec(await readFile(new URL('integration/mary-channels.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('integration/mary-isolation.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('integration/mary-shortcuts.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('integration/mary-nautical-edits.sql',import.meta.url),'utf8'));
   const audit=await db.query(await readFile(new URL('../docs/mary-v1/readiness-audit.sql',import.meta.url),'utf8'));
   const evidence=audit.rows[0].readiness_evidence;
   assert.equal(evaluateRelease(evidence).status,'NO_GO');
+  assert.equal(evidence.database.nautical_migration,true);
+  assert.equal(evidence.database.erp_integration,true);
   assert.equal(evidence.channels.instagram_delivered_or_read,0);
   assert.equal(evidence.channels.expired_sends,0);
 });

@@ -20,6 +20,7 @@ export function evaluateRelease(e,now=new Date()){
  gate('semantic_v3',elapsed>=0&&elapsed<=86400000&&s.total===6&&s.passed===6&&s.failed===0,'Latest semantic_v3 requires six passes within 24 hours of audit.');
  gate('context',d.context_migration,'Context migration present');
  gate('nautical',d.nautical_migration,'Bounded nautical migration present');
+ gate('erp_integration',d.erp_integration===true,'CRM, language, reservation, sandbox evidence, shortcut and active handoff checks');
  gate('knowledge',d.public_knowledge_enabled,'Published public knowledge enabled');
  gate('catalog',c.services_active>0&&c.services_active_priced>0&&c.resources_active>0,'Active priced services and reservable resources');
  gate('jetski',c.jetski_resources_active>0,'Active jet ski resource');

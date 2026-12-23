@@ -7,7 +7,16 @@ select jsonb_build_object(
    order by created_at desc, failed desc, id desc limit 1),
  'database',jsonb_build_object(
    'context_migration',exists(select 1 from information_schema.columns where table_schema='proguard_private' and table_name='mary_contextual_turns' and column_name='service_subject'),
-   'nautical_migration',to_regprocedure('proguard_private.nautical_mary_edit_payload(jsonb,jsonb)') is not null,
+   'nautical_migration',to_regprocedure('proguard_private.nautical_mary_edit_payload(jsonb,jsonb)') is not null
+    and exists(select from pg_proc where oid=to_regprocedure('proguard_private.nautical_action(text,jsonb,uuid,text)')
+     and position('proguard_private.nautical_mary_edit_payload(' in prosrc)>0),
+   'erp_integration',to_regprocedure('proguard_private.mary_crm_link(uuid,uuid)') is not null
+    and to_regprocedure('proguard_private.mary_language_plan(text)') is not null
+    and to_regprocedure('public.reschedule_booking_hold(uuid,bigint,timestamptz)') is not null
+    and to_regprocedure('public.mary_read_shortcut(text,text,text,text)') is not null
+    and to_regprocedure('public.record_asaas_sandbox_evidence(text,text,text,uuid,bigint,text)') is not null
+    and exists(select from pg_trigger where tgrelid=to_regclass('proguard_private.mary_threads')
+      and tgname='mary_guard_resume' and tgenabled in ('O','A') and tgfoid=to_regprocedure('proguard_private.mary_guard_resume()')),
    'repeat_history_migration',to_regprocedure('proguard_private.mary_repeat_service(uuid,uuid)') is not null,
    'public_knowledge_enabled',exists(select 1 from proguard_private.mary_public_kb_control where enabled)),
  'catalog',jsonb_build_object(
