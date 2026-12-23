@@ -16,7 +16,7 @@ export function audioConfigurationIssues(env){
  for(const k of ['META_WA_ACCESS_TOKEN','MARY_OPENAI_API_KEY'])if(typeof env[k]!=='string'||!env[k].trim())issues.push(k+' missing');
  if(!/^v\d{1,2}\.0$/.test(env.META_GRAPH_VERSION||''))issues.push('META_GRAPH_VERSION invalid');
  if(!validId(env.META_WA_RECIPIENT_ID))issues.push('META_WA_RECIPIENT_ID invalid');
- if(env.MARY_TRANSCRIPTION_MODEL!==undefined&&!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(env.MARY_TRANSCRIPTION_MODEL))issues.push('MARY_TRANSCRIPTION_MODEL invalid');
+ if(typeof env.MARY_TRANSCRIPTION_MODEL!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(env.MARY_TRANSCRIPTION_MODEL))issues.push('MARY_TRANSCRIPTION_MODEL invalid');
  return issues;
 }
 function format(bytes,mime){
@@ -28,7 +28,7 @@ function format(bytes,mime){
  fail('format');
 }
 export async function transcribeWhatsApp(mediaId,env,fetcher=fetch){
- const token=env.META_WA_ACCESS_TOKEN,key=env.MARY_OPENAI_API_KEY,version=env.META_GRAPH_VERSION,phone=env.META_WA_RECIPIENT_ID,model=env.MARY_TRANSCRIPTION_MODEL||'gpt-transcribe';
+ const token=env.META_WA_ACCESS_TOKEN,key=env.MARY_OPENAI_API_KEY,version=env.META_GRAPH_VERSION,phone=env.META_WA_RECIPIENT_ID,model=env.MARY_TRANSCRIPTION_MODEL;
  if(audioConfigurationIssues(env).length||!validId(mediaId))fail('config');
  const auth={Authorization:'Bearer '+token.trim()};
  const meta=await json(await fetcher('https://graph.facebook.com/'+version+'/'+mediaId+'?phone_number_id='+phone,{headers:auth,redirect:'error',signal:AbortSignal.timeout(8000)}),'metadata');
