@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {NextResponse} from 'next/server';
 import {supabase,configured} from '../../../lib/supabase';
-import {readBundle,runReadBundle,uuid,canUse,validateDecision,followupPeriod,localDecision,classifyCore,executeCore,NO_ANSWER,CORE_VERSION} from '../../../lib/mary-core.mjs';
+import {runShortcut,readBundle,runReadBundle,uuid,canUse,validateDecision,followupPeriod,localDecision,classifyCore,executeCore,NO_ANSWER,CORE_VERSION} from '../../../lib/mary-core.mjs';
 import {customerCommand,customerReply} from '../../../lib/mary-customer.mjs';
 import {availabilityCommand,availabilityReply} from '../../../lib/mary-sales.mjs';
 import {financialCommand,reportRange,financialReportReply} from '../../../lib/mary-finance.mjs';
@@ -28,11 +28,17 @@ export async function POST(request:Request){
   const {data:budget,error:budgetError}=await db.rpc('consume_mary_request');
   if(budgetError)return response('Não foi possível validar o limite de consultas.',503);
   if(budget!==true)return response('Limite de consultas atingido. Tente novamente no próximo minuto.',429);
-  if(readBundle(input)){
+  if(/^(?:(?:ensinar|corrigir|esquecer)\s+)?atalhos?\b/i.test(input)||readBundle(input)){
    if(thread){
     const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});
     if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);
    }
+   const shortcut=await runShortcut(input,m.role,async(name,args)=>{
+    const {data,error}=await db.rpc(name,args);
+    if(error)throw Error('Shortcut unavailable');
+    return data;
+   });
+   if(shortcut!==null)return response(shortcut);
    const report=await runReadBundle(input,m.role,async(name,args)=>{
     const {data,error}=await db.rpc(name,args);
     if(error||!Array.isArray(data))throw Error('ERP query failed');

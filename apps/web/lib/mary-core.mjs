@@ -164,3 +164,27 @@ export async function runReadBundle(input,role,rpc,now=new Date()){
  const results=await Promise.all(bundle.intents.map(intent=>executeRead({intent},range,rpc)));
  return {reply:results.map(x=>x.reply).join('\n\n'),status:200};
 }
+
+const shortcutHelp='Ensinar atalho | rotina | tarefas hoje\nAtalho | rotina\nCorrigir atalho | rotina | reservas amanhã\nEsquecer atalho | rotina\n\nUse um nome curto sem dados pessoais. Cada atalho é privado e consulta o ERP novamente.';
+export async function runShortcut(input,role,rpc){
+ const [command,label,target,...extra]=input.split('|').map(x=>norm(x).replace(/\s+/g,' '));
+ if(command==='atalhos')return shortcutHelp;
+ const actions=new Map([['ensinar atalho','save'],['corrigir atalho','replace'],['esquecer atalho','forget'],['atalho','read']]);
+ const action=actions.get(command);
+ if(!action)return null;
+ const save=action==='save'||action==='replace';
+ if(!label||label.length>48||!/^[a-z]{2,24}( [a-z]{2,24}){0,3}$/.test(label)||extra.length||save!==(target!==undefined))return shortcutHelp;
+ const plan=save?localPlan(target):null;
+ if(save&&(!plan||!canUse(role,plan.intent)))return 'Escolha uma consulta permitida de reservas, tarefas, rascunhos financeiros ou contas aprovadas.';
+ const result=await rpc('mary_read_shortcut',{p_action:action,p_label:label,p_intent:plan?.intent??null,p_period:plan?.period??null});
+ if(result===null)return 'Atalho indisponível. Digite “atalhos” para consultar os exemplos.';
+ if(result==='conflict')return 'Este nome já está em uso. Use “corrigir atalho” para substituir a consulta.';
+ if(result==='full')return 'Você atingiu 50 atalhos. Esqueça um antes de criar outro.';
+ if(action==='read'){
+  const d=validateDecision(result,role);
+  if(!readTools.includes(d.intent))throw Error('Invalid stored query');
+  return (await executeCore(d,role,input,rpc)).reply;
+ }
+ if(result!==true)throw Error('Shortcut not confirmed');
+ return action==='forget'?'Atalho removido.':'Atalho salvo. Para consultar, digite “atalho | '+label+'”.';
+}

@@ -109,3 +109,7 @@ The sanitized readiness audit now checks matched receipts from active accounts f
 ## Sprint 11 · Combined ERP reads (additional scope)
 
 The authenticated ERP chat accepts up to three supported summaries with a common period, including Monday-based weeks and calendar months in Fortaleza. It clears ambiguous context, validates the complete permission set before reads and routes only to the existing summaries. Test with tests/mary-bundle.test.mjs. Restore the previous web revision to revert. This does not add new write authority.
+
+## Sprint 12 · Personal shortcuts (additional scope)
+
+Migration 20261222060000 adds user-scoped, explicit shortcuts for standard read summaries. Use “atalhos” for help. A save stores a hashed label, intent and relative period. Replacement and deletion are explicit. A replay cannot alter an existing definition. Only the current authenticated user can retrieve the shortcut and the query is reauthorized on every use. No raw answers are learned. Tests cover cross-user isolation, access downgrade, MFA, invalid operations, correction and deletion. Restore the previous web build and revoke authenticated execution on both mary_read_shortcut functions to disable.
