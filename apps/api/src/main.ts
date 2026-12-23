@@ -6,6 +6,7 @@ import { validateCustomer,isUuid } from './validation.mjs';
 import {MetaIngressController} from './meta-controller.js';
 import {OpsController} from './ops-controller.js';
 import {StripeController} from './stripe-controller.js';
+import {AsaasSandboxController} from './asaas-controller.js';
 import {validateWorkflow} from './workflows.mjs';
 async function authorized(header:string|undefined,roles=['admin','manager','operator']){
  const match=/^Bearer ([^ ]+)$/.exec(header||'');if(!match)throw new UnauthorizedException();
@@ -95,5 +96,5 @@ class AppController {
  @Post('finance/drafts/:id/review') async financeReview(@Param('id') id:string,@Body() body:unknown,@Headers('authorization') auth?:string){checkId(id);const db=await authorized(auth,['admin','finance']);const {data,error}=await db.rpc('review_finance_draft',{p_id:id,...workflow('finance_decision',body)});dbError(error);return data;}
 
 }
-@Module({controllers:[AppController,MetaIngressController,OpsController,StripeController]}) class AppModule{}
+@Module({controllers:[AppController,MetaIngressController,OpsController,StripeController,AsaasSandboxController]}) class AppModule{}
 const app=await NestFactory.create(AppModule,{rawBody:true});app.setGlobalPrefix('v1');await app.listen(Number(process.env.PORT||3001),'0.0.0.0');
