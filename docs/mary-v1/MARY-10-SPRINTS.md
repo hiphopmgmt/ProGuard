@@ -75,3 +75,9 @@ Migration 20261222010000 follows Sprint 04. Local Portuguese routing checks publ
 Run `node --test tests/mary-semantic.test.mjs tests/mary-probe.test.mjs tests/mary-erp-integration.test.mjs`. The isolated language fixture covers multi-topic requests, partial information, ambiguity, attempted instruction overrides, compound commands, price changes and withdrawal after queueing. These are bounded patterns, not proof of coverage for arbitrary phrasing. Provider responses are simulated. Actual channel delivery, model quality and concurrent update tests remain release checks.
 
 Before approved rollout, pause processing, reconcile pending replies and save mary_contextual_turn, mary_public_candidate and mary_semantic_safe_text. Apply the migration and deploy the matching worker. Roll back by restoring those three definitions and the prior worker, preserving additive columns for audit. Do not replay prior service requests.
+
+## Sprint 06 · ERP operations
+
+Migration 20261222020000 routes detected corrections, constrained service orders and superseded requests to review before the service router. Named licensing requests require staff verification and never enroll the sender. Explicit direct orders still count as requests, and the low-fuel offer still requires assent. No new staff privileges or automatic work approval.
+
+Run `node --test tests/mary-erp-integration.test.mjs`. The ERP fixture exercises authorization with and without MFA, work-order audit and changed retries, stale requests, fuel assent, vessel selection, maintenance, descent and licensing review. Live staff handoff and the pilot service actor configuration remain deployment checks. To revert, restore mary_contextual_turn from 20261222010000 after pausing the worker. Preserve recorded jobs and events.

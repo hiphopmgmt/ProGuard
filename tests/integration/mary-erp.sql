@@ -36,6 +36,17 @@ begin
  assert r like '%Não consegui registrar%',coalesce(r,'null');
  insert into auth.users(id) values(actor);
  insert into memberships(user_id,role) values(actor,'admin');
+ insert into channel_inbox(channel,provider_event_id,body_sha256,provider_account_id,provider_recipient_id,sender_ref,department_id,message_kind,message_text,provider_event_at)
+ select channel,gen_random_uuid()::text,repeat('1',64),account_ref,recipient_ref,sender_ref,department_id,'text','Pode abastecer',now() from mary_threads where id=thread;
+ r:=mary_contextual_turn((select id from channel_inbox where provider_event_at=now()),thread);
+ assert r like '%Não registrei%',coalesce(r,'null');
+ r:=pg_temp.turn('Pode abastecer até metade do tanque');
+ assert r like '%Não registrei%',coalesce(r,'null');
+ r:=pg_temp.turn('Cancele a lavagem');
+ assert r like '%Não registrei%',coalesce(r,'null');
+ r:=pg_temp.turn('Quero tirar arrais');
+ assert r like '%Nenhuma inscrição%' and exists(select 1 from mary_contextual_turns where topic='licensing' and needs_review),coalesce(r,'null');
+ assert not exists(select from garage_care_jobs);
  r:=pg_temp.turn('Precisa abastecer?');
  r:=pg_temp.turn('Sim');
  assert r like '%ABASTECIMENTO SOLICITADO%',coalesce(r,'null');
@@ -89,5 +100,18 @@ begin
  r:=pg_temp.turn('Pode abastecer a Brisa');
  assert r like '%verificar%' and r not like '%Aurora%',coalesce(r,'null');
  assert (select count(*) from garage_care_jobs where kind='fuel')=1;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated','aal','aal1')::text,true);
+ begin
+  perform create_work_order(dept,customer,null,'Revisão','Verificar motor','normal',null,vessel);
+  raise exception 'Missing MFA accepted';
+ exception when insufficient_privilege then null; end;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated','aal','aal2')::text,true);
+ perform create_work_order(dept,customer,null,'Revisão','Verificar motor','normal',null,vessel);
+ perform create_work_order(dept,customer,null,'Revisão','Verificar motor','normal',null,vessel);
+ assert (select count(*) from service_work_events where actor_id=actor and event='created')=1;
+ begin
+  perform create_work_order(dept,customer,null,'Outro pedido','Verificar motor','normal',null,vessel);
+  raise exception 'Changed replay accepted';
+ exception when unique_violation then null; end;
 end $$;
 rollback;
