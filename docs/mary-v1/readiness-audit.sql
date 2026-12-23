@@ -21,7 +21,16 @@ select jsonb_build_object(
    'whatsapp_enabled',exists(select 1 from proguard_private.meta_channel_accounts where channel='whatsapp' and active and outbound_enabled),
    'instagram_enabled',exists(select 1 from proguard_private.meta_channel_accounts where channel='instagram' and active and outbound_enabled),
    'outbound_accepted',(select count(*) from proguard_private.meta_outbound where channel='whatsapp' and status='accepted'),
-   'outbound_delivered_or_read',(select count(*) from proguard_private.meta_outbound o where o.channel='whatsapp' and o.status='accepted' and o.provider_status in ('delivered','read') and exists(select 1 from proguard_private.meta_delivery_events e where (e.channel,e.account_ref,e.recipient_ref,e.provider_id,e.sender_ref)=(o.channel,o.account_ref,o.recipient_ref,o.provider_id,o.sender_ref) and e.status in ('delivered','read'))),
+   'outbound_delivered_or_read',(select count(*) from proguard_private.meta_outbound o where o.channel='whatsapp' and o.status='accepted'
+     and exists(select from proguard_private.meta_channel_accounts a
+      where (a.channel,a.provider_account_id,a.provider_recipient_id,a.department_id)=(o.channel,o.account_ref,o.recipient_ref,o.department_id)
+       and a.active and a.outbound_enabled) and o.provider_status in ('delivered','read') and exists(select 1 from proguard_private.meta_delivery_events e where (e.channel,e.account_ref,e.recipient_ref,e.provider_id,e.sender_ref)=(o.channel,o.account_ref,o.recipient_ref,o.provider_id,o.sender_ref) and e.status in ('delivered','read'))),
+   'instagram_delivered_or_read',(select count(*) from proguard_private.meta_outbound o where o.channel='instagram' and o.status='accepted'
+     and exists(select from proguard_private.meta_channel_accounts a
+      where (a.channel,a.provider_account_id,a.provider_recipient_id,a.department_id)=(o.channel,o.account_ref,o.recipient_ref,o.department_id)
+       and a.active and a.outbound_enabled) and o.provider_status in ('delivered','read') and exists(select 1 from proguard_private.meta_delivery_events e where (e.channel,e.account_ref,e.recipient_ref,e.provider_id,e.sender_ref)=(o.channel,o.account_ref,o.recipient_ref,o.provider_id,o.sender_ref) and e.status in ('delivered','read'))),
+   'instagram_uncertain',(select count(*) from proguard_private.meta_outbound where channel='instagram' and status='uncertain'),
+   'expired_sends',(select count(*) from proguard_private.meta_outbound where status='sending' and (lease_until is null or lease_until<=clock_timestamp())),
    'outbound_uncertain',(select count(*) from proguard_private.meta_outbound where channel='whatsapp' and status='uncertain'),
    'audio_jobs_total',(select count(*) from proguard_private.mary_audio_jobs),
    'audio_jobs_transcribed',(select count(*) from proguard_private.mary_audio_jobs where state='transcribed')),

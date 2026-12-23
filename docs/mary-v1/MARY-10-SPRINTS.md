@@ -101,3 +101,7 @@ Run `node --test tests/asaas-sandbox.test.mjs tests/mary-erp-integration.test.mj
 ## Sprint 09 · Human control and channel recovery
 
 Migration 20261222050000 prevents resume while any case is owned. Resolution and release still require explicit resume. Set MARY_TRANSCRIPTION_MODEL before enabling audio. Without it no lease is claimed. The isolated channel fixture covers both channels, wrong leases, rate limits, uncertain sends and takeover. Audio uses simulated provider responses and checks integrity before transcription. Real controlled-account tests remain open. Revert the worker and disable mary_guard_resume only after reconciling owned cases.
+
+## Sprint 10 · Release evidence
+
+The sanitized readiness audit now checks matched receipts from active accounts for both channels, uncertain Instagram deliveries and expired send leases. Old snapshots cannot clear the new checks. Run the release tests and the migrated database fixture including RLS with a missing subject. A disposable PostgreSQL 17 cluster reproduced competing authenticated holds (one 23P01), template-clone recovery, transactional rollback and RLS denial. This is a local clone drill only. Production backup restoration, remote CI for the release revision, approvals and pilot evidence remain open. Keep rollout blocked. Roll back evaluator and audit SQL together.

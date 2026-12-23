@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import {evaluateRelease} from '../apps/api/src/mary-release-gates.mjs';
 import test from 'node:test';
 import {readFile, readdir} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
@@ -12,6 +14,7 @@ test('Mary processes synthetic conversations against the complete migration chai
     create role authenticated;
     create role service_role;
     create schema auth;
+    grant usage on schema auth to authenticated;
     create schema storage;
     create schema extensions;
     create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,
@@ -40,4 +43,10 @@ test('Mary processes synthetic conversations against the complete migration chai
   await db.exec(await readFile(new URL('integration/mary-language.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('integration/mary-bookings.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('integration/mary-channels.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('integration/mary-isolation.sql',import.meta.url),'utf8'));
+  const audit=await db.query(await readFile(new URL('../docs/mary-v1/readiness-audit.sql',import.meta.url),'utf8'));
+  const evidence=audit.rows[0].readiness_evidence;
+  assert.equal(evaluateRelease(evidence).status,'NO_GO');
+  assert.equal(evidence.channels.instagram_delivered_or_read,0);
+  assert.equal(evidence.channels.expired_sends,0);
 });
