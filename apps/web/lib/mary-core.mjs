@@ -42,6 +42,8 @@ export function localDecision(message,context=null){
  if(/\b(disponibilidade|vagas|livres|quanto custa|preco|tarifa|quanto fatur|faturamento|receita|lucro|saldo|margem|ticket medio|ocupacao|clientes|nomes|telefone|lista de)\b/.test(s))return decision('none');
  const domains=[['bookings',/\breservas\b/],['tasks',/\btarefas\b/],['obligations',/\b(?:contas aprovadas|obrigacoes financeiras)\b/],['finance_drafts',/\brascunhos financeiros\b/],['verified_cash',/\b(?:movimentacoes verificadas|liquidacoes verificadas)\b/]].filter(([,r])=>r.test(s));
  const periodMatches=Object.entries(periodNames).filter(([name])=>new RegExp('\\b'+name+'\\b').test(s));
+ if(domains.length>1||periodMatches.length>1)return decision('none');
+ if(domains.length&&/\b(apenas|somente|exceto|sem|menos|mais de|antes|depois|por cliente|por pessoa|por funcionario|por departamento|por hora|minhas|dele|dela|canceladas|confirmadas|atrasadas|pendentes|abertas|concluidas|amanha de manha|de tarde|a noite|ontem a noite|semana|mes|ano)\b/.test(s))return decision('none');
  if(domains.length===1&&periodMatches.length<=1&&/^(?:mary,? )?(?:quantas?|qual|quais|me (?:diga|mostre)|pode (?:me )?(?:dizer|mostrar)|temos|total|resumo|como estao|como esta)\b/.test(s)&&!/\b(?:e|tambem) (?:quant|qual|total|mostr|me )/.test(s))return decision(domains[0][0],periodMatches[0]?.[1]||'today');
  if(/^(?:mary,? )?(?:como funciona|qual (?:e |a |o )?(?:regra|politica|procedimento|horario)|onde (?:fica|encontro)|o que (?:e|significa)|quais (?:sao )?(?:as )?(?:regras|politicas|orientacoes))\b/.test(s))return decision('knowledge');
  return null;
@@ -87,10 +89,12 @@ export async function executeCore(decisionValue,role,message,rpc,now=new Date())
   const rows=await rpc('search_mary_knowledge',{p_query:q});
   if(!Array.isArray(rows))throw Error('Invalid knowledge result');
   if(!rows.length)return {reply:'Não encontrei conteúdo publicado para essa pergunta no seu escopo. Solicite a revisão da equipe responsável.',remember:false};
-  const body=rows.slice(0,2).map(row=>{if(typeof row.title!=='string'||typeof row.answer!=='string'||typeof row.source_reference!=='string'||row.title.length>160||row.answer.length>4000||row.source_reference.length>500)throw Error('Invalid knowledge result');return row.title+'\n'+row.answer+'\nFonte: '+row.source_reference;}).join('\n\n');
-  return {reply:renderReply('Conhecimento publicado\n\n'+body),remember:false};
+  return {reply:knowledgeReply(rows),remember:false};
  }
  const r=planRange({intent:d.intent==='verified_cash'?'obligations':d.intent,period:d.period},now);
+ return executeRead(d,r,rpc);
+}
+async function executeRead(d,r,rpc){
  const args={p_from:r.from,p_to:r.to};let reply;
  if(d.intent==='bookings')reply=bookingReadReply(await rpc('staff_booking_summary',{p_from:r.fromUtc,p_to:r.toUtc}),{...r,intent:'bookings'});
  else if(d.intent==='tasks')reply=taskReply(await rpc('mary_task_summary',args),r);
@@ -98,4 +102,107 @@ export async function executeCore(decisionValue,role,message,rpc,now=new Date())
  else if(d.intent==='obligations'||d.intent==='finance_drafts')reply=financialReply(await rpc(d.intent==='obligations'?'mary_obligation_summary':'finance_draft_summary',args),r,d.intent);
  else throw Error('Unknown tool');
  return {reply:renderReply(reply),remember:true};
+}
+
+const domains=new Map([
+ ['reservas','bookings'],['tarefas','tasks'],['obrigacoes financeiras','obligations'],
+ ['contas aprovadas','obligations'],['rascunhos financeiros','finance_drafts'],
+ ['liquidacoes verificadas','verified_cash'],['movimentacoes verificadas','verified_cash']
+]);
+const calendar=/^(esta semana|semana passada|proxima semana|este mes|mes passado|proximo mes)$/;
+const clarify='Informe um período comum para as consultas ou separe os pedidos. Por exemplo, “reservas e tarefas desta semana”.';
+
+// Parse only complete read requests. Never let ignored filters turn into a report for today.
+export function readBundle(input){
+ if(typeof input!=='string'||input.length>2000||input.includes('|')||risk(input))return null;
+ const s=norm(input).replace(/\s+/g,' ').replace(/[?!.]+$/,'')
+  .replace(/^mary[, ]+/, '').replace(/^por favor[, ]+/,'')
+  .replace(/^(?:(?:pode )?(?:me )?(?:mostrar|mostre|diga|listar|liste|traga)|quais sao|quantas|resumo de|como estao) /,'')
+  .replace(/^(?:as |os )/,'')
+  .replace(/\b(?:desta|nessa|nesta|essa) semana\b/g,'esta semana')
+  .replace(/\b(?:deste|nesse|neste|esse) mes\b/g,'este mes');
+ const parts=s.split(/, (?:e )?| e /).map(x=>x.replace(/^(as|os) /,''));
+ const periods=new Set(),intents=new Set();
+ const domainHits=[...domains.keys()].filter(k=>s.includes(k));
+ if(!domainHits.length)return null;
+ const invalid={clarify:true};
+ for(const part of parts){
+  const name=[...domains.keys()].find(k=>part===k||part.startsWith(k+' '));
+  const period=name?part.slice(name.length).trim().replace(/^(?:temos |tem )/,'').replace(/^(?:para |de |da |do |na |no |nos |dos |a )/,''):'';
+  if(!name||period&&!(calendar.test(period)||Object.hasOwn(periodNames,period))){
+   return domainHits.length>1||/\b(semana|mes|trimestre|ano|dias|segunda|terca|quarta|quinta|sexta|sabado|domingo|anteontem|depois de amanha)\b/.test(s)||parts.length>1?invalid:null;
+  }
+  if(period)periods.add(period);
+  intents.add(domains.get(name));
+ }
+ if(periods.size>1||intents.size>3||intents.size!==parts.length)return invalid;
+ const period=[...periods][0]||'hoje';
+ if(parts.length===1&&!calendar.test(period))return null;
+ return {intents:[...intents],period};
+}
+
+function calendarRange(today,period){
+ const start=new Date(today+'T00:00:00Z');
+ const shift=/passad/.test(period)?-1:/proxim/.test(period)?1:0;
+ const month=period.includes('mes');
+ if(month)start.setUTCMonth(start.getUTCMonth()+shift,1);
+ else start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7+7*shift);
+ const from=start.toISOString().slice(0,10);
+ if(month)start.setUTCMonth(start.getUTCMonth()+1);
+ else start.setUTCDate(start.getUTCDate()+7);
+ const to=start.toISOString().slice(0,10);
+ return {from,to,fromUtc:new Date(from+'T00:00:00-03:00').toISOString(),toUtc:new Date(to+'T00:00:00-03:00').toISOString()};
+}
+
+export async function runReadBundle(input,role,rpc,now=new Date()){
+ const bundle=readBundle(input);
+ if(!bundle)return null;
+ if(bundle.clarify)return {reply:clarify,status:200};
+ if(!bundle.intents.every(intent=>canUse(role,intent)))return {reply:'Seu perfil não possui acesso a todas as consultas solicitadas.',status:403};
+ const range=calendar.test(bundle.period)
+  ?calendarRange(planRange(decision('tasks'),now).from,bundle.period)
+  :planRange(decision('tasks',periodNames[bundle.period]),now);
+ const results=await Promise.all(bundle.intents.map(intent=>executeRead({intent},range,rpc)));
+ return {reply:results.map(x=>x.reply).join('\n\n'),status:200};
+}
+
+const shortcutHelp='Ensinar atalho | rotina | tarefas hoje\nAtalho | rotina\nCorrigir atalho | rotina | reservas amanhã\nEsquecer atalho | rotina\n\nUse um nome curto sem dados pessoais. Cada atalho é privado e consulta o ERP novamente.';
+export async function runShortcut(input,role,rpc){
+ const [command,label,target,...extra]=input.split('|').map(x=>norm(x).replace(/\s+/g,' '));
+ if(command==='atalhos')return shortcutHelp;
+ const actions=new Map([['ensinar atalho','save'],['corrigir atalho','replace'],['esquecer atalho','forget'],['atalho','read']]);
+ const action=actions.get(command);
+ if(!action)return null;
+ const save=action==='save'||action==='replace';
+ if(!label||label.length>48||!/^[a-z]{2,24}( [a-z]{2,24}){0,3}$/.test(label)||extra.length||save!==(target!==undefined))return shortcutHelp;
+ const plan=save?localPlan(target):null;
+ if(save&&(!plan||!canUse(role,plan.intent)))return 'Escolha uma consulta permitida de reservas, tarefas, rascunhos financeiros ou contas aprovadas.';
+ const result=await rpc('mary_read_shortcut',{p_action:action,p_label:label,p_intent:plan?.intent??null,p_period:plan?.period??null});
+ if(result===null)return 'Atalho indisponível. Digite “atalhos” para consultar os exemplos.';
+ if(result==='conflict')return 'Este nome já está em uso. Use “corrigir atalho” para substituir a consulta.';
+ if(result==='full')return 'Você atingiu 50 atalhos. Esqueça um antes de criar outro.';
+ if(action==='read'){
+  const d=validateDecision(result,role);
+  if(!readTools.includes(d.intent))throw Error('Invalid stored query');
+  return (await executeCore(d,role,input,rpc)).reply;
+ }
+ if(result!==true)throw Error('Shortcut not confirmed');
+ return action==='forget'?'Atalho removido.':'Atalho salvo. Para consultar, digite “atalho | '+label+'”.';
+}
+
+// The same rule applies to explicit knowledge queries and fallback search.
+export function knowledgeReply(rows){
+ if(!Array.isArray(rows)||!rows.length||rows.length>5)throw Error('Invalid knowledge result');
+ for(const row of rows){
+  for(const [field,max] of [['title',160],['answer',4000],['source_reference',500]]){
+   if(typeof row?.[field]!=='string'||!row[field].trim()||row[field].length>max)throw Error('Incomplete source');
+  }
+ }
+ const first=rows[0];
+ if(rows.some(row=>row.answer.trim()!==first.answer.trim())){
+  const options=[...new Set(rows.map(row=>row.title.trim()+' · '+row.source_reference.trim()))];
+  return renderReply('Encontrei mais de uma orientação publicada. Qual delas você quer consultar?\n\n'+
+   options.map(option=>'• '+option).join('\n')+'\n\nUse “base de conhecimento: ” seguido do título ou de termos mais específicos.');
+ }
+ return renderReply('Conhecimento publicado\n\n'+first.title+'\n'+first.answer+'\nFonte: '+first.source_reference);
 }

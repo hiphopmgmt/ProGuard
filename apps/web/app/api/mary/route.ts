@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {NextResponse} from 'next/server';
 import {supabase,configured} from '../../../lib/supabase';
-import {uuid,canUse,validateDecision,followupPeriod,localDecision,classifyCore,executeCore,NO_ANSWER,CORE_VERSION} from '../../../lib/mary-core.mjs';
+import {knowledgeReply,runShortcut,readBundle,runReadBundle,uuid,canUse,validateDecision,followupPeriod,localDecision,classifyCore,executeCore,NO_ANSWER,CORE_VERSION} from '../../../lib/mary-core.mjs';
 import {customerCommand,customerReply} from '../../../lib/mary-customer.mjs';
 import {availabilityCommand,availabilityReply} from '../../../lib/mary-sales.mjs';
 import {financialCommand,reportRange,financialReportReply} from '../../../lib/mary-finance.mjs';
@@ -28,6 +28,24 @@ export async function POST(request:Request){
   const {data:budget,error:budgetError}=await db.rpc('consume_mary_request');
   if(budgetError)return response('Não foi possível validar o limite de consultas.',503);
   if(budget!==true)return response('Limite de consultas atingido. Tente novamente no próximo minuto.',429);
+  if(/^(?:(?:ensinar|corrigir|esquecer)\s+)?atalhos?\b/i.test(input)||readBundle(input)){
+   if(thread){
+    const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});
+    if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);
+   }
+   const shortcut=await runShortcut(input,m.role,async(name,args)=>{
+    const {data,error}=await db.rpc(name,args);
+    if(error)throw Error('Shortcut unavailable');
+    return data;
+   });
+   if(shortcut!==null)return response(shortcut);
+   const report=await runReadBundle(input,m.role,async(name,args)=>{
+    const {data,error}=await db.rpc(name,args);
+    if(error||!Array.isArray(data))throw Error('ERP query failed');
+    return data;
+   });
+   if(report)return response(report.reply,report.status);
+  }
   const message=maryReadAlias(input,m.role);
   if(nauticalRecognizes(message)){
    if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
@@ -91,13 +109,13 @@ export async function POST(request:Request){
   }
   const erp=await executeMaryErp(db,m.role,message);if(erp)return response(erp.reply,erp.status);
   // Only authorized typed tools are executable; natural language never selects sensitive operations.
-  if(!message.includes('|')){
+  if(!message.includes('|')&&(!localDecision(message)||/^(?:mary[, ]+)?(?:por favor[, ]+)?(?:crie|criar|abra|abrir|registre|registrar|cadastre|cadastrar|programe|programar|solicite|solicitar|adicione|adicionar)\b/i.test(message))){
    try{
     const natural=await planMaryOperationalCommand(message,m.role as Parameters<typeof runMaryToolkit>[3],auth.user.id,thread,async()=>{const limit=Number(process.env.MARY_MODEL_DAILY_LIMIT||50);if(!Number.isSafeInteger(limit)||limit<1||limit>100)return false;const r=await db.rpc('reserve_mary_model_call',{p_limit:limit});return !r.error&&r.data===true;});
     if(natural&&toolkitRecognizes(natural)){
      if(thread){const clear=await db.rpc('remember_mary_context',{p_thread:thread,p_intent:'none',p_period:'today'});if(clear.error||clear.data!==true)return response('Não foi possível validar o contexto.',503);}
-     const result=await runMaryToolkit(natural,db,auth.user.id,m.role as Parameters<typeof runMaryToolkit>[3]);
-     return response(result.reply,result.status??200);
+     if(natural.includes('|'))return response('Revise os campos abaixo. Nenhuma alteração foi feita. Para confirmar, envie o comando completo na próxima mensagem.\n\n'+natural);
+     if(natural.startsWith('resumo de '))return response('Você quer consultar “'+natural+'”? Envie essa consulta para verificar os dados no ERP.');
     }
    }catch{/* Fail closed to established local query paths. */}
   }
@@ -120,12 +138,12 @@ export async function POST(request:Request){
   if(!plan && message.length<=200){
    const {data:articles,error:knowledgeError}=await db.rpc('search_mary_knowledge',{p_query:message});
    if(knowledgeError)return response('A base de conhecimento está indisponível no momento.',503);
-   const article=Array.isArray(articles)?articles[0]:undefined;
-   if(typeof article?.answer==='string' && typeof article?.source_reference==='string'){
-    const guidance=/^quero\s+uma\s+lancha\s+para\s+\d+\s+pessoas[?.! ]*$/i.test(message)
+   if(!Array.isArray(articles))return response('A base de conhecimento está indisponível no momento.',503);
+   if(articles.length){
+    const guidance=articles.length===1&&/^quero\s+uma\s+lancha\s+para\s+\d+\s+pessoas[?.! ]*$/i.test(message)
      ? '\n\nQual é a data desejada? A disponibilidade precisa ser consultada no ERP.'
      : '';
-    return response(article.answer+guidance+'\n\nFonte: '+article.source_reference);
+    return response(knowledgeReply(articles)+guidance);
    }
   }
   if(!plan){

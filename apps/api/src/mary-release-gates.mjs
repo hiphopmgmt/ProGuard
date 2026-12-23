@@ -20,11 +20,13 @@ export function evaluateRelease(e,now=new Date()){
  gate('semantic_v3',elapsed>=0&&elapsed<=86400000&&s.total===6&&s.passed===6&&s.failed===0,'Latest semantic_v3 requires six passes within 24 hours of audit.');
  gate('context',d.context_migration,'Context migration present');
  gate('nautical',d.nautical_migration,'Bounded nautical migration present');
+ gate('erp_integration',d.erp_integration===true,'CRM, language, reservation, sandbox evidence, shortcut and active handoff checks');
  gate('knowledge',d.public_knowledge_enabled,'Published public knowledge enabled');
  gate('catalog',c.services_active>0&&c.services_active_priced>0&&c.resources_active>0,'Active priced services and reservable resources');
  gate('jetski',c.jetski_resources_active>0,'Active jet ski resource');
  gate('whatsapp',h.whatsapp_enabled&&h.outbound_delivered_or_read>0&&h.outbound_uncertain===0,'Channel enabled and delivery evidence recorded, no uncertain send in audit');
- gate('instagram',h.instagram_enabled,'Instagram channel enabled');
+ gate('instagram',h.instagram_enabled&&count(h.instagram_delivered_or_read)&&h.instagram_delivered_or_read>0&&h.instagram_uncertain===0,'Instagram enabled with matching receipts and no uncertain sends');
+ gate('delivery_leases',h.expired_sends===0,'No expired or untracked sending leases');
  gate('audio',h.audio_jobs_transcribed>0,'Recorded successful transcription');
  gate('memory',o.memory_events>0,'Persistent customer memory evidence recorded');
  gate('handoff',o.pending_handoffs===0,'Pending handoffs require review');
