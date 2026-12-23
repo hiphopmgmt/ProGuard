@@ -103,3 +103,27 @@
   .gs-bay.is-selected .gs-outline,
   .gs-bay.is-highlighted .gs-outline { stroke: Highlight; }
 }
+
+.gs-bay[data-draggable] { cursor: grab; -webkit-touch-callout: none; }
+.gs-bay[data-drop] .gs-outline {
+  stroke-width: calc(4px / var(--gs-zoom));
+  stroke-dasharray: none;
+}
+.gs-bay[data-drop="valid"] .gs-outline { fill: #16a34a35; stroke: #15803d; }
+.gs-bay[data-drop="invalid"] .gs-outline { fill: #dc262630; stroke: #b91c1c; }
+.gs-transfer {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  transform: translateX(-50%);
+  max-width: 190px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #163766;
+  color: white;
+  box-shadow: 0 4px 14px #0f294533;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.gs-transfer strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-transfer[data-invalid="true"] { background: #991b1b; }

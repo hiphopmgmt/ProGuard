@@ -82,3 +82,11 @@ psql "$ISOLATED_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/garage-operations
 ```
 
 The last command requires a disposable database with the full migration history and a test role able to create temporary auth fixtures and switch to `authenticated`. It rolls back. It tests role isolation, collisions and stale versions, profile edits, all-or-nothing batch writes, duplicate submissions, staff assignment, photo isolation, order transitions, fuel requests and engine evidence. For the race test, use two separate connections and two jet skis with current versions. Hold an uncommitted move in the first connection while requesting the same free destination in the second. After the first commits, the second must report occupied (`23505`) and retain its original berth.
+
+### Vessel relocation by touch or mouse (requirements 5, 6 and 9)
+
+On a mapped floor, drag from an occupied, accessible space to a compatible vacancy. Movement under 8 CSS pixels preserves tap and click. Drag the aisle to pan, or hold a vessel near the edge to pan during relocation. Escape, touch cancellation and release outside a space discard the move. Selection mode and the aggregate jet inventory do not initiate transfers. The placement form remains available for cross-floor moves.
+
+The map uses the existing saveSpace action and garage_move transaction with the original vessel version and a fresh request key. Occupancy changes only after a server refresh. Reverting the UI commit removes the gesture without a schema change.
+
+Run `node tests/garage-drag.cjs` with esbuild, playwright and pg available to Node, Chromium installed (or set CHROMIUM_PATH), MARY_DISPOSABLE_PG_SOCKET pointing to a disposable local socket and PGDATABASE naming a migrated test database. The test renders GarageMap with synthetic data, bridges the action directly to garage_move, and reads garage_snapshot after reload. It checks cancellation, occupied and incompatible drops, single-write relocation and tap/click in both input modes. Each database transaction rolls back.

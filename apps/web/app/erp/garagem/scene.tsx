@@ -5,14 +5,26 @@ import {baySummary, clampPan, clampZoom, composeScene, panToCenter, type JetStam
 import {jetBitmap, peekJetBitmap} from './jet-bitmap.mjs';
 import './scene.css';
 
-import {noticeCount, type Slot} from './data';
+import {noticeCount, mismatch, type Slot} from './data';
 import {ArrowDownToLine, LockKeyhole, Plus, Ship, Warehouse} from 'lucide-react';
+
+export function invalidDrop(source: Slot, target: Slot) {
+  if (target.restricted) return 'Vaga restrita.';
+  if (target.occupied || target.vessel_id) return 'Vaga já ocupada.';
+  return mismatch(target,source);
+}
+
+function canDrag(slot: Slot) {
+  return slot.occupied && !slot.restricted && !!slot.vessel_id && !!slot.version;
+}
 
 type SceneProps = {
   slots: Slot[];
   pair: boolean;
   zoom: number;
   focusCode: string | null;
+  onMove?: (source: Slot, target: Slot) => void;
+  onDragStart: () => void;
   onOpen: (code: string) => void;
   onPreview: (code: string | null, rect?: DOMRect) => void;
   selected: string[];
@@ -21,7 +33,7 @@ type SceneProps = {
   resetKey: number;
 };
 
-export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, selected, highlighted, heat, resetKey}: SceneProps) {
+export function GarageScene({slots, pair, zoom, focusCode, onMove, onDragStart, onOpen, onPreview, selected, highlighted, heat, resetKey}: SceneProps) {
   const uid = useId().replace(/:/g, '');
   const rootRef = useRef<HTMLElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
@@ -31,7 +43,8 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
   const [moving, setMoving] = useState(false);
   const [reduced, setReduced] = useState(false);
   const panRef = useRef(pan);
-  const dragRef = useRef<{id: number; x: number; y: number; panX: number; panY: number; moved: boolean} | null>(null);
+  const dragRef = useRef<{id: number; x: number; y: number; panX: number; panY: number; moved: boolean; source?: Slot} | null>(null);
+  const [transfer, setTransfer] = useState<{source: Slot; code?: string; x: number; y: number} | null>(null);
   const suppressRef = useRef(false);
   const aimed = useRef<string | null>(null);
   const hoverRef = useRef<string | null>(null);
@@ -42,6 +55,7 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
   panRef.current = pan;
   const scale = clampZoom(zoom);
   const list = Array.isArray(slots) ? slots : [];
+  const byCode = useMemo(() => new Map(list.map(slot => [slot.code, slot])), [list]);
   const selectedSet = useMemo(() => new Set(selected || []), [selected]);
   const highlightedSet = useMemo(() => new Set(highlighted || []), [highlighted]);
   const scene = useMemo(
@@ -160,15 +174,69 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
     return view && scene ? {viewW: view.width, viewH: view.height, stageW: scene.width, stageH: scene.height} : null;
   };
 
+  // Pointer capture keeps the gesture alive, so event.target is not the drop target.
+  function bayAt(x: number, y: number) {
+    const bay = document.elementFromPoint(x, y)?.closest<SVGGElement>('.gs-bay');
+    return bay && viewRef.current?.contains(bay) ? bay.dataset.code : undefined;
+  }
+  function stopGesture() {
+    dragRef.current = null;
+    setDrag(false);
+    setTransfer(null);
+  }
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') stopGesture(); };
+    window.addEventListener('blur', stopGesture);
+    window.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('blur', stopGesture);
+      window.removeEventListener('keydown', escape);
+    };
+  }, []);
+  useEffect(() => { stopGesture(); }, [resetKey, slots[0]?.block, scale, size]);
+
+  // Scroll a zoomed floor under a held pointer near the edge, including on touch.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!transfer || !view || !scene) return;
+    const box = view.getBoundingClientRect();
+    if (transfer.x < box.left || transfer.x > box.right || transfer.y < box.top || transfer.y > box.bottom) return;
+    const edge = (v: number, limit: number) => v < 32 ? 6 : v > limit - 32 ? -6 : 0;
+    const dx = edge(transfer.x - box.left, box.width);
+    const dy = edge(transfer.y - box.top, box.height);
+    if (!dx && !dy) return;
+    let frame = 0;
+    function tick() {
+      if (!dragRef.current?.source || !scene || !transfer) return;
+      const current = panRef.current;
+      const next = clampPan(current.x + dx, current.y + dy, box.width, box.height, scene.width, scene.height, scale);
+      const code = bayAt(transfer.x, transfer.y);
+      if (code !== transfer.code) setTransfer({...transfer, code});
+      if (current.x === next.x && current.y === next.y) return;
+      setPan(next);
+      frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [transfer, scene, scale]);
+
+  const destination = transfer?.code && transfer.code !== transfer.source.code ? byCode.get(transfer.code) : undefined;
+  const reason = transfer && destination ? invalidDrop(transfer.source, destination) : null;
+  const rect = transfer && viewRef.current?.getBoundingClientRect();
   return <section ref={rootRef} className={'gs-scene' + (drag ? ' is-dragging' : '')} style={{['--gs-zoom' as string]: String(scale)}} aria-label="Mapa tridimensional da garagem">
-    <p className="gs-sr">Mapa esquemático. Arraste para mover o piso. Cada vaga é um botão: Enter abre o detalhe e o foco mostra o resumo.</p>
+    <p className="gs-sr">Mapa esquemático. Arraste uma embarcação até uma vaga livre. Arraste o piso para mover a planta. Cada vaga é um botão: Enter abre o detalhe e o foco mostra o resumo.</p>
     <div
       ref={viewRef}
       className="gs-view"
       onPointerDown={(event) => {
-        if (event.button !== 0 || !event.isPrimary) return;
+        if (!event.isPrimary) { stopGesture(); return; }
+        if (event.button !== 0) return;
+        const bay = (event.target as Element).closest<SVGGElement>('.gs-bay');
+        const source = onMove && list.find(s => s.code === bay?.dataset.code && canDrag(s));
+        // Capture on the bay first to preserve the click target for a tap.
+        (bay ?? event.currentTarget).setPointerCapture(event.pointerId);
         suppressRef.current = false;
-        dragRef.current = {id: event.pointerId, x: event.clientX, y: event.clientY, panX: panRef.current.x, panY: panRef.current.y, moved: false};
+        dragRef.current = {id: event.pointerId, x: event.clientX, y: event.clientY, panX: panRef.current.x, panY: panRef.current.y, moved: false, source};
       }}
       onPointerMove={(event) => {
         const current = dragRef.current;
@@ -178,28 +246,50 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
         if (!current.moved && Math.hypot(dx, dy) < 8) return;
         if (!current.moved) {
           event.currentTarget.setPointerCapture(event.pointerId);
-          previewRef.current(null);
+          hoverRef.current = null;
+          onDragStart();
         }
         current.moved = true;
         suppressRef.current = true;
         setDrag(true);
         setMoving(false);
+        if (current.source) {
+          const {clientX: x, clientY: y} = event;
+          setTransfer({source: current.source, code: bayAt(x,y), x, y});
+          return;
+        }
         const box = bounds();
         if (!box) return;
         setPan(clampPan(current.panX + dx, current.panY + dy, box.viewW, box.viewH, box.stageW, box.stageH, scale));
       }}
       onPointerUp={(event) => {
-        if (dragRef.current?.id === event.pointerId) dragRef.current = null;
-        setDrag(false);
+        const current = dragRef.current;
+        if (!current || current.id !== event.pointerId) return;
+        stopGesture();
+        if (!current.moved || !current.source || !onMove) return;
+        const code = bayAt(event.clientX,event.clientY);
+        const target = code && byCode.get(code);
+        if (target && target.code !== current.source.code) onMove(current.source,target);
       }}
-      onPointerCancel={() => { dragRef.current = null; setDrag(false); }}
+      onPointerCancel={stopGesture}
+      onLostPointerCapture={event => {
+        if (event.target === event.currentTarget && dragRef.current?.id === event.pointerId) stopGesture();
+      }}
+      onContextMenu={event => {
+        if (dragRef.current?.source) { event.preventDefault(); event.stopPropagation(); }
+      }}
       onClickCapture={(event) => {
-        if (!suppressRef.current) return;
+        if (!suppressRef.current || event.detail === 0) return;
         event.preventDefault();
         event.stopPropagation();
         suppressRef.current = false;
       }}
     >
+      {transfer && rect && <div className="gs-transfer" aria-hidden="true" data-invalid={!!reason}
+        style={{left: Math.max(100, Math.min(rect.width-100,transfer.x-rect.left)), top: Math.max(8,transfer.y-rect.top-76)}}>
+        <strong>{transfer.source.name || transfer.source.code}</strong>
+        <span>{reason || (destination ? transfer.source.code+' → '+destination.code : 'Solte em uma vaga livre')}</span>
+      </div>}
       {scene && <div className={'gs-pan' + (moving && !reduced ? ' is-moving' : '')} style={{transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px))`}}>
         <div className="gs-zoom" style={{width: scene.width, height: scene.height, transform: `scale(${scale})`}}>
           <svg className="gs-svg" width={scene.width} height={scene.height} viewBox={`0 0 ${scene.width} ${scene.height}`} role="presentation">
@@ -214,12 +304,14 @@ export function GarageScene({slots, pair, zoom, focusCode, onOpen, onPreview, se
             </defs>
             <Geometry scene={scene} uid={uid} bitmapsReady={bitmapsReady}/>
             {scene.bays.map((bay: SceneBay) => {
-              const slot = list.find(s=>s.code===bay.code)!;
+              const slot = byCode.get(bay.code)!;
               const chosen = selectedSet.has(bay.code);
               const marked = highlightedSet.has(bay.code);
               const summary = baySummary(slot, {heat, selected: chosen, highlighted: marked});
               return <g
                 key={bay.block + ':' + bay.code}
+                data-draggable={onMove && canDrag(slot) ? 'true' : undefined}
+                data-drop={destination?.code === bay.code ? (reason ? 'invalid' : 'valid') : undefined}
                 className={'gs-bay' + (chosen ? ' is-selected' : '') + (marked ? ' is-highlighted' : '')}
                 role="button"
                 tabIndex={0}

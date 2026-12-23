@@ -7,7 +7,9 @@ import {fuelStop} from '../../../lib/nautical-sheet.mjs';
 import {alerts, askMary, matches, stages, type GarageData, type Slot} from './data';
 import {Brand} from './brand';
 import {GarageDrawer} from './drawer';
-import {GarageScene} from './scene';
+import {GarageScene, invalidDrop} from './scene';
+import {saveSpace} from './actions';
+import {useToast} from '../../../components/ui/toaster';
 import {kindOf,paintOf} from './models.mjs';
 import {readJetPaints} from './jet-paint';
 import type {JetOverride} from './models.mjs';
@@ -376,6 +378,33 @@ export function GarageMap({initial}: {initial: GarageData}) {
     previewPinned.current = phoneLayout();
     showPreview(slot.code, rect);
   }, [showPreview]);
+  const toast = useToast();
+  const [savingSpace,setSavingSpace] = useState(false);
+  const submitting = useRef(false);
+  async function moveVessel(source: Slot, target: Slot) {
+    if (submitting.current || selecting || !source.vessel_id || !source.version) return;
+    const latest = slips.find(s => s.code === source.code);
+    if (!latest || latest.restricted || latest.vessel_id !== source.vessel_id || latest.version !== source.version) {
+      toast.error('A origem mudou. Confira o mapa antes de mover.');
+      router.refresh();
+      return;
+    }
+    const reason = invalidDrop(latest,target);
+    if (reason) { toast.error(reason); return; }
+    submitting.current = true;
+    setSavingSpace(true);
+    try {
+      const result = await saveSpace({vessel:source.vessel_id, version:source.version, code:target.code, key:crypto.randomUUID()});
+      if (result.ok) toast.success((source.name || 'Embarcação')+' movida de '+source.code+' para '+target.code+'.');
+      else toast.error(result.message);
+    } catch {
+      toast.error('Não foi possível confirmar a mudança. Confira o mapa antes de tentar novamente.');
+    } finally {
+      submitting.current = false;
+      setSavingSpace(false);
+      start(() => router.refresh());
+    }
+  }
   function openFromScene(code:string) {
     const slot=placed.find(s=>s.code===code);
     if(!slot)return;
@@ -699,7 +728,10 @@ export function GarageMap({initial}: {initial: GarageData}) {
         <div className={'gm-stage' + (view === 'list' ? ' is-inert' : '')} ref={stageRef} inert={view === 'list'} aria-label={active==='A+B' ? 'Planta pareada dos blocos A e B' : 'Planta de ' + levelLabel}
           onPointerDown={event => startMarquee(event)}
           onContextMenu={event => openMenu(event)}>
-          <GarageScene slots={placed} pair={pair} zoom={zoom} focusCode={focusCode} onOpen={openFromScene} onPreview={showPreview} selected={sceneSelected} highlighted={sceneMarks} heat={heat} resetKey={resetKey} />
+          <GarageScene onDragStart={() => {closePreview();setMenu(null);setPanel(null);}}
+            onMove={selecting || savingSpace || pending || active === 'all-jets' ? undefined : moveVessel}
+            slots={placed} pair={pair} zoom={zoom} focusCode={focusCode} onOpen={openFromScene} onPreview={showPreview} selected={sceneSelected} highlighted={sceneMarks} heat={heat} resetKey={resetKey} />
+          {savingSpace && <span className="gm-hint" role="status">Salvando mudança de vaga…</span>}
           <div className="gm-tools" ref={toolsRef} onPointerDown={e => e.stopPropagation()}>
             <div className="gm-switches">
               <button type="button" aria-label={'Níveis · ' + levelLabel} title={levelLabel} aria-expanded={panel === 'levels'} onClick={() => setPanel(panel === 'levels' ? null : 'levels')}><Layers size={19}/></button>
