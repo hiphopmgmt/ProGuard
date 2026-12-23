@@ -38,4 +38,5 @@ test('Mary processes synthetic conversations against the complete migration chai
   await db.exec(await readFile(new URL('integration/mary-memory.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('integration/mary-crm.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('integration/mary-language.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('integration/mary-bookings.sql',import.meta.url),'utf8'));
 });

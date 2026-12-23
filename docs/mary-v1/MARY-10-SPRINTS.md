@@ -81,3 +81,11 @@ Before approved rollout, pause processing, reconcile pending replies and save ma
 Migration 20261222020000 routes detected corrections, constrained service orders and superseded requests to review before the service router. Named licensing requests require staff verification and never enroll the sender. Explicit direct orders still count as requests, and the low-fuel offer still requires assent. No new staff privileges or automatic work approval.
 
 Run `node --test tests/mary-erp-integration.test.mjs`. The ERP fixture exercises authorization with and without MFA, work-order audit and changed retries, stale requests, fuel assent, vessel selection, maintenance, descent and licensing review. Live staff handoff and the pilot service actor configuration remain deployment checks. To revert, restore mary_contextual_turn from 20261222010000 after pausing the worker. Preserve recorded jobs and events.
+
+## Sprint 07 · Reservations
+
+Migration 20261222030000 adds a staff-only move from the reservations page. Only an unpriced, unexpired HELD booking with a single active allocation can move. Converted quotes, approved terms and confirmed bookings stay outside this action. The resource and duration stay fixed. The deadline cannot increase. Changes of Fortaleza date rotate the current code. The original slot survives conflicts. A stale version fails without emitting another event.
+
+Run `node --test tests/mary-erp-integration.test.mjs` for buffer conflicts, retries, cancellation, expiry preservation and terms. Separate local PostgreSQL 17 check on a disposable migrated database used two authenticated transactions with distinct keys for one resource and slot. Session B blocked until A committed, then received 23P01. One blocking allocation remained. Repeat this race before release with the target database settings. No production booking or price was used.
+
+Deploy SQL before web. Revert the UI and revoke execution on both reschedule_booking_hold functions from authenticated to disable. Preserve allocation, code and audit history. The chat has no automatic rescheduling authority.
