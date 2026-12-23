@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {spawnSync} from 'node:child_process';
+import {psql} from './disposable-postgres.mjs';
 
 const sql = readFileSync(new URL('../supabase/migrations/20261221153000_mary_descent_followup.sql', import.meta.url), 'utf8');
-const psql = (database, args) => spawnSync('sudo', ['-u', 'postgres', 'psql', '-d', database, '-v', 'ON_ERROR_STOP=1', ...args], {encoding: 'utf8'});
 const postgresReady = psql('postgres', ['-c', 'select 1']).status === 0;
 
 test('a descent time answer stays on the launch and does not become a restaurant question', () => {

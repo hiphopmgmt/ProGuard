@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {spawnSync} from 'node:child_process';
+import {psql} from './disposable-postgres.mjs';
 const nautical = readFileSync(new URL('../apps/web/lib/mary-nautica.ts', import.meta.url), 'utf8');
 
 const sql = readFileSync(new URL('../supabase/migrations/20261220230000_mary_intelligence.sql', import.meta.url), 'utf8');
-const psql = (database, args) => spawnSync('sudo', ['-u', 'postgres', 'psql', '-d', database, '-v', 'ON_ERROR_STOP=1', ...args], {encoding: 'utf8'});
 const postgresReady = psql('postgres', ['-c', 'select 1']).status === 0;
 
 test('intelligence migration keeps questions, orders and owner balance on separate paths', () => {

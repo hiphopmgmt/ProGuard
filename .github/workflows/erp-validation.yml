@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: '22'
       - run: npx --yes pnpm@10.15.1 install --no-frozen-lockfile
-      - run: npx --yes pnpm@10.15.1 test
+      - run: bash tests/run-isolated-postgres.sh
       - run: node --test apps/web/tests/*.test.mjs
       - run: npx --yes pnpm@10.15.1 --filter @proguard/api build
       - run: npx --yes pnpm@10.15.1 --filter @proguard/web build

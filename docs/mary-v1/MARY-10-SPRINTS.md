@@ -15,6 +15,14 @@ Baseline 50295e18. Each sprint closes with reproducible evidence for the reviewe
 | 09 | Channels and handoff | Verify authorized WhatsApp and Instagram delivery, audio transcription, retries, uncertain sends, queue ownership and human takeover/resume in controlled accounts. |
 | 10 | Release | Run full regression, RLS, concurrency, recovery and rollback drills. Review exact revision CI, signoffs and pilot metrics before staged expansion. |
 
+### Additional local implementation scope
+
+| Sprint | Scope | Evidence |
+| --- | --- | --- |
+| 11 | ERP language | Shared periods, civil weeks and months, mixed access denial |
+| 12 | Supervised personalization | Private read shortcuts, explicit correction and removal |
+| 13 | Answer and action verification | Ambiguous sources, operation previews, endpoint and regression tests |
+
 ## Sprint 01 execution
 
 On 2026-12-17 UTC, the read-only proguard-dev audit returned NO_GO. Last semantic_v3 was 6/6 on December 11. Semantic jobs and memory events were zero. Pending handoffs were 22. Context, nautical, Instagram, audio and attestation checks also blocked. Railway worker deployment success alone does not identify the database or prove provider access.
@@ -113,3 +121,11 @@ The authenticated ERP chat accepts up to three supported summaries with a common
 ## Sprint 12 · Personal shortcuts (additional scope)
 
 Migration 20261222060000 adds user-scoped, explicit shortcuts for standard read summaries. Use “atalhos” for help. A save stores a hashed label, intent and relative period. Replacement and deletion are explicit. A replay cannot alter an existing definition. Only the current authenticated user can retrieve the shortcut and the query is reauthorized on every use. No raw answers are learned. Tests cover cross-user isolation, access downgrade, MFA, invalid operations, correction and deletion. Restore the previous web build and revoke authenticated execution on both mary_read_shortcut functions to disable.
+
+## Sprint 13 · Answer and action verification (additional scope)
+
+The internal ERP route now previews planner-generated changes. Staff must inspect and submit a complete typed command for normal validation. Ambiguous knowledge results list titles and sources for clarification. Unsupported filters and mixed periods cannot authorize a generic report through the tested paths. Restore the previous web revision to revert these routing changes.
+
+Run `bash tests/run-isolated-postgres.sh` with PostgreSQL binaries, psql and a non-root user. PG_BINDIR can specify a local server installation. Use a disposable runner. The script starts a separate Unix-socket cluster for legacy tests. Run `node --test apps/web/tests/*.test.mjs` separately. Local results were 250 and 50 passing respectively, zero failures or skips. API and web builds and type checks passed. The chat route test uses a synthetic authenticated session and mock RPCs. Migrated PostgreSQL fixtures test the domain functions separately. On PostgreSQL 17 a local pg_dump archive was restored into a separate database and retained the single active allocation. The channel and shortcut fixtures passed on that restore.
+
+Release remains blocked. The local offline semantic probe found no explicit model, credential or privacy approval. The original discovery archive, provider pilot, live audio, WhatsApp and Instagram receipt evidence, Asaas sandbox verification, remote revision CI, restore against target infrastructure and signoffs remain outstanding. Do not enable providers or deploy from these results alone.

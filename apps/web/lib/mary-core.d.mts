@@ -19,3 +19,4 @@ export function executeCore(decision:CoreDecision,role:string,message:string,rpc
 export function readBundle(input:string):{clarify:true}|{intents:string[],period:string}|null;
 export function runReadBundle(input:string,role:string,rpc:(name:string,args:Record<string,string>)=>Promise<unknown[]>,now?:Date):Promise<{reply:string,status:number}|null>;
 export function runShortcut(input:string,role:string,rpc:(name:string,args:Record<string,string|null>)=>Promise<unknown>):Promise<string|null>;
+export function knowledgeReply(rows:unknown[]):string;

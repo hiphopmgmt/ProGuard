@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {spawnSync} from 'node:child_process';
+import {psql} from './disposable-postgres.mjs';
 
 const sql = readFileSync(new URL('../supabase/migrations/20261221041000_mary_inbound_delay.sql', import.meta.url), 'utf8');
 const worker = readFileSync(new URL('../apps/api/src/runtime-worker.mjs', import.meta.url), 'utf8');
-const psql = (database, args) => spawnSync('sudo', ['-u', 'postgres', 'psql', '-d', database, '-v', 'ON_ERROR_STOP=1', ...args], {encoding: 'utf8'});
 const postgresReady = psql('postgres', ['-c', 'select 1']).status === 0;
 
 test('inbound delay migration isolates a failed message and lets an owner balance question through', () => {

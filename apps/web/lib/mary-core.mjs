@@ -42,6 +42,8 @@ export function localDecision(message,context=null){
  if(/\b(disponibilidade|vagas|livres|quanto custa|preco|tarifa|quanto fatur|faturamento|receita|lucro|saldo|margem|ticket medio|ocupacao|clientes|nomes|telefone|lista de)\b/.test(s))return decision('none');
  const domains=[['bookings',/\breservas\b/],['tasks',/\btarefas\b/],['obligations',/\b(?:contas aprovadas|obrigacoes financeiras)\b/],['finance_drafts',/\brascunhos financeiros\b/],['verified_cash',/\b(?:movimentacoes verificadas|liquidacoes verificadas)\b/]].filter(([,r])=>r.test(s));
  const periodMatches=Object.entries(periodNames).filter(([name])=>new RegExp('\\b'+name+'\\b').test(s));
+ if(domains.length>1||periodMatches.length>1)return decision('none');
+ if(domains.length&&/\b(apenas|somente|exceto|sem|menos|mais de|antes|depois|por cliente|por pessoa|por funcionario|por departamento|por hora|minhas|dele|dela|canceladas|confirmadas|atrasadas|pendentes|abertas|concluidas|amanha de manha|de tarde|a noite|ontem a noite|semana|mes|ano)\b/.test(s))return decision('none');
  if(domains.length===1&&periodMatches.length<=1&&/^(?:mary,? )?(?:quantas?|qual|quais|me (?:diga|mostre)|pode (?:me )?(?:dizer|mostrar)|temos|total|resumo|como estao|como esta)\b/.test(s)&&!/\b(?:e|tambem) (?:quant|qual|total|mostr|me )/.test(s))return decision(domains[0][0],periodMatches[0]?.[1]||'today');
  if(/^(?:mary,? )?(?:como funciona|qual (?:e |a |o )?(?:regra|politica|procedimento|horario)|onde (?:fica|encontro)|o que (?:e|significa)|quais (?:sao )?(?:as )?(?:regras|politicas|orientacoes))\b/.test(s))return decision('knowledge');
  return null;
@@ -87,8 +89,7 @@ export async function executeCore(decisionValue,role,message,rpc,now=new Date())
   const rows=await rpc('search_mary_knowledge',{p_query:q});
   if(!Array.isArray(rows))throw Error('Invalid knowledge result');
   if(!rows.length)return {reply:'Não encontrei conteúdo publicado para essa pergunta no seu escopo. Solicite a revisão da equipe responsável.',remember:false};
-  const body=rows.slice(0,2).map(row=>{if(typeof row.title!=='string'||typeof row.answer!=='string'||typeof row.source_reference!=='string'||row.title.length>160||row.answer.length>4000||row.source_reference.length>500)throw Error('Invalid knowledge result');return row.title+'\n'+row.answer+'\nFonte: '+row.source_reference;}).join('\n\n');
-  return {reply:renderReply('Conhecimento publicado\n\n'+body),remember:false};
+  return {reply:knowledgeReply(rows),remember:false};
  }
  const r=planRange({intent:d.intent==='verified_cash'?'obligations':d.intent,period:d.period},now);
  return executeRead(d,r,rpc);
@@ -113,7 +114,7 @@ const clarify='Informe um período comum para as consultas ou separe os pedidos.
 
 // Parse only complete read requests. Never let ignored filters turn into a report for today.
 export function readBundle(input){
- if(typeof input!=='string'||input.length>350||input.includes('|')||risk(input))return null;
+ if(typeof input!=='string'||input.length>2000||input.includes('|')||risk(input))return null;
  const s=norm(input).replace(/\s+/g,' ').replace(/[?!.]+$/,'')
   .replace(/^mary[, ]+/, '').replace(/^por favor[, ]+/,'')
   .replace(/^(?:(?:pode )?(?:me )?(?:mostrar|mostre|diga|listar|liste|traga)|quais sao|quantas|resumo de|como estao) /,'')
@@ -187,4 +188,21 @@ export async function runShortcut(input,role,rpc){
  }
  if(result!==true)throw Error('Shortcut not confirmed');
  return action==='forget'?'Atalho removido.':'Atalho salvo. Para consultar, digite “atalho | '+label+'”.';
+}
+
+// The same rule applies to explicit knowledge queries and fallback search.
+export function knowledgeReply(rows){
+ if(!Array.isArray(rows)||!rows.length||rows.length>5)throw Error('Invalid knowledge result');
+ for(const row of rows){
+  for(const [field,max] of [['title',160],['answer',4000],['source_reference',500]]){
+   if(typeof row?.[field]!=='string'||!row[field].trim()||row[field].length>max)throw Error('Incomplete source');
+  }
+ }
+ const first=rows[0];
+ if(rows.some(row=>row.answer.trim()!==first.answer.trim())){
+  const options=[...new Set(rows.map(row=>row.title.trim()+' · '+row.source_reference.trim()))];
+  return renderReply('Encontrei mais de uma orientação publicada. Qual delas você quer consultar?\n\n'+
+   options.map(option=>'• '+option).join('\n')+'\n\nUse “base de conhecimento: ” seguido do título ou de termos mais específicos.');
+ }
+ return renderReply('Conhecimento publicado\n\n'+first.title+'\n'+first.answer+'\nFonte: '+first.source_reference);
 }
