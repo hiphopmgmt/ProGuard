@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {combineIntake,readIntakePage} from '../apps/web/lib/nautical-intake.mjs';
+import {combineIntake,readIntakePage,ownerProposal} from '../apps/web/lib/nautical-intake.mjs';
 
 const title=`Título de inscrição de embarcação
 Nome da embarcação: Brisa Azul
@@ -51,4 +51,39 @@ test('split OCR labels preserve exact values',()=>{
  const page=readIntakePage(title.replace('Nome da embarcação','Nom e da em barcação'));
  assert.equal(page.fields.name,'Brisa Azul');
  assert.equal(readIntakePage(license.replace('Número','Núm ero')).driver.number,'876543210');
+});
+test('the owner dialog gets a compatible license identity without changing vessel data',()=>{
+ const card=readIntakePage(license+'\nCPF: 123.456.789-09\nEndereço: Rua Fictícia, 100');
+ assert.deepEqual(ownerProposal([card],{}),{owner_name:'Pedro Oliveira Teste',owner_document:'12345678909',owner_address:'Rua Fictícia, 100'});
+ assert.equal(combineIntake([card]).fields.registration,undefined);
+ assert.deepEqual(ownerProposal([card],{owner_name:'Maria Silva Teste'}),{});
+ assert.deepEqual(ownerProposal([card],{owner_name:'Pedro Oliveira Teste',owner_document:'98765432100'}),{});
+ assert.deepEqual(ownerProposal([card,card],{}),{});
+ assert.equal(ownerProposal([card],{owner_name:'PEDRO OLIVEIRA TESTE'}).owner_document,'12345678909');
+});
+test('registration preserves separated digits, check digits and leading zeros',()=>{
+ for(const [source,expected] of [['381 M 2023 0000007','381M20230000007'],['001 234 567 - 8','001234567-8'],['39.201.456 - 7','39201456-7']]){
+  const r=readIntakePage('TÍTULO DE INSCRIÇÃO DE EMBARCAÇÃO\nNº DE INSCRIÇÃO / REGISTRATION NUMBER\n'+source);
+  assert.equal(r.fields.registration,expected);
+ }
+});
+test('a bilingual draft keeps the left registration and zeros apart from the engine column',()=>{
+ const text='TÍTULO DE INSCRIÇÃO DE EMBARCAÇÃO\nNÚMERO DE INSCRIÇÃO / REGISTRATION NUMBER\nTIPO DE PROPULSÃO / TYPE OF PROPULSION';
+ const box=(text,x,y,w)=>({text,x,y,w,h:10});
+ const boxes=[box('NÚMERO DE INSCRIÇÃO / REGISTRATION NUMBER',90,100,220),
+  box('381',160,118,18),box('M',180,118,7),box('20230000007',190,118,68),
+  box('TIPO DE PROPULSÃO / TYPE OF PROPULSION',510,123,210),box('Motor',610,141,33),
+  box('NOME DA EMBARCAÇÃO / NAME OF VESSEL',110,226,200),box('MESTRE LEO',164,247,85),
+  box('FABRICANTE - MARCA - MODELO / MANUFACTURER - BRAND - MODEL',460,255,330),
+  box('********',590,275,80),box('NÚMERO DE TRIPULANTES',42,448,130),box('NÚMERO DE PASSAGEIROS',240,448,134),
+  box('0',100,476,8),box('0',304,476,8),box('COMPRIMENTO / LENGTH',54,546,117),box('4.00',98,564,24)];
+ const {fields}=readIntakePage(text,boxes);
+ assert.equal(fields.registration,'381M20230000007');
+ assert.equal(fields.name,'MESTRE LEO');
+ assert.equal(fields.propulsion,'Motor');
+ assert.equal(fields.length_m,'4.00');
+ assert.equal(fields.crew_limit,'0');
+ assert.equal(fields.passenger_limit,'0');
+ assert.equal(fields.manufacturer,'');
+ assert.equal(fields.model,'');
 });

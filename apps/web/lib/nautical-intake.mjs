@@ -43,11 +43,16 @@ export function readIntakePage(raw,boxes=[]){
  const mixed=license&&title;
  if(mixed)return {kind:'mixed'};
  if(license){
-  const name=get(/^nom\s*e(?: completo| do amador| do condutor)?\b/);
-  const category=get(/^c\s*ategoria\b/)||text.match(/(?:arrais|mestre|capitão)[ -]+amador|motonauta/i)?.[0]||'';
-  const number=get(/^(?:n(?:umero|[º°o.]?)(?: d[aeo])? )?(?:inscricao|registro|habilitacao|cha)\b/);
-  const expiry=date(get(/^val[i]?dade(?: da habilitacao)?\b/));
-  return {kind:'license',driver:{name,category,number:/^[\d./ -]{4,32}$/.test(number)?number:'',expiry}};
+  const name=get(/^nom\s*e(?: completo| do amador| do condutor| do habilitado)?\b(?:\s*\/\s*name)?/);
+  const category=get(/^c\s*ategoria\b(?:\s*\/\s*category)?/)||text.match(/(?:arrais|mestre|capitão)[ -]+amador|motonauta/i)?.[0]||'';
+  const number=get(/^(?:n(?:umero|[º°o.]?)(?: d[aeo])? )?(?:inscricao|registro|habilitacao|cha)\b(?:\s*\/\s*registration number)?/);
+  const expiry=date(get(/^(?:data de )?val[i]?dade(?: da habilitacao)?\b/));
+  const cpf=get(/^c\.?\s*p\.?\s*f\b/).match(/\d{3}[. ]?\d{3}[. ]?\d{3}[- ]?\d{2}/)?.[0]?.replace(/\D/g,'')||'';
+  const address=get(/^endereco(?: residencial)?\b/);
+  const driver={name,category,number:/^[\d./ -]{4,32}$/.test(number)?number.trim():'',expiry};
+  if(validDocument(cpf))driver.document=cpf;
+  if(address.length>=5)driver.address=address.slice(0,300);
+  return {kind:'license',driver};
  }
  const insurer=get(/^(?:nome da )?seguradora\b/);
  const policy=get(/^(?:numero da |n[º°o.]? (?:da )?)?apolice\b(?: de seguro)?(?: n[º°o.]?)?/);
@@ -57,7 +62,27 @@ export function readIntakePage(raw,boxes=[]){
   insurance_expiry:date(get(/^(?:validade da apolice|fim (?:da |de )?vigencia|final de vigencia|vigencia ate|validade do seguro)\b/))
  }:{};
  if(!title||(!titleHeader&&policy&&insurer))return {kind:insurer||policy?'insurance':'unknown',fields:insurance};
- const parsed=mergeVesselReads([readVesselDocument(text),readVesselLayout(boxes)]);
+ const layout=readVesselLayout(boxes);
+ const plain=readVesselDocument(text);
+ const parsed=mergeVesselReads([plain,layout]);
+ // A Brazilian title can have vessel particulars on the left and engines
+ // on the right. Resolve each column independently before using flat text.
+ if(boxes.length&&/nameofvessel|registrationnumber/.test(key)){
+  const start=Math.min(...boxes.map(b=>b.x));
+  const end=Math.max(...boxes.map(b=>b.x+b.w));
+  const center=(start+end)/2;
+  const left=boxes.filter(b=>b.x+b.w/2<center);
+  const right=boxes.filter(b=>b.x+b.w/2>=center);
+  if(left.some(b=>/inscri|registration/i.test(b.text))&&right.some(b=>/propuls|engine/i.test(b.text))){
+   const vessel=readVesselLayout(left);
+   const engines=readVesselLayout(right);
+   for(const k of ['registration','vessel_type','name','title_expiry','length_m','activity','navigation_area','capacity','crew_limit','passenger_limit','build_year']){
+    if(vessel[k])parsed[k]=vessel[k];
+   }
+   if(engines.propulsion)parsed.propulsion=engines.propulsion;
+  }
+ }
+
  const ownerIndex=lines.findIndex(s=>/\bproprietario\b/.test(fold(s)));
  const ownerLines=ownerIndex<0?[]:lines.slice(ownerIndex,ownerIndex+9);
  const end=ownerLines.findIndex(s=>/co[- ]?proprietario|armador|condutor|representante legal/.test(fold(s)));
@@ -67,6 +92,17 @@ export function readIntakePage(raw,boxes=[]){
  if(!parsed.owner_name){parsed.owner_phone='';parsed.owner_email='';}
  const address=field(ownerLines,/^endereco(?: do proprietario| residencial)?\b/);
  return {kind:'title',fields:{...parsed,...insurance,owner_document:parsed.owner_name&&validDocument(document)?document:'',owner_address:parsed.owner_name?address.slice(0,300):''}};
+}
+
+// Only propose a personal identity inside the new-owner dialog.
+export function ownerProposal(pages,fields){
+ const cards=pages.flatMap(p=>p.driver?[p.driver]:[]);
+ const titleName=fields.owner_name||'';
+ const doc=fields.owner_document||'';
+ const matching=cards.filter(c=>c.name&&(!titleName||compact(c.name)===compact(titleName))&&(!doc||!c.document||doc===c.document));
+ if(matching.length!==1)return {};
+ const card=matching[0];
+ return {owner_name:titleName||card.name,owner_document:doc||card.document||'',owner_address:fields.owner_address||card.address||''};
 }
 
 export function combineIntake(pages){

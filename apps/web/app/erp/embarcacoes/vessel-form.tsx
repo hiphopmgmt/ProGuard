@@ -1,6 +1,6 @@
 'use client';
-import {useState} from 'react';
-import {Fuel} from 'lucide-react';
+import {useState,useId} from 'react';
+import {Fuel,Search} from 'lucide-react';
 import {vesselTypes,manufacturers,models} from '../../../lib/nautical-document.mjs';
 import {FUEL_STOPS,fuelStop,inspectBytes} from '../../../lib/nautical-sheet.mjs';
 import {nauticalForm,nauticalStoreFile} from './actions';
@@ -13,7 +13,49 @@ export function yearOptions(current?:string|number){
  if(/^\d{4}$/.test(extra)&&!years.includes(extra))years.unshift(extra);
  return years;
 }
-export function CatalogField({label,name,options,value,onChange,disabled}:{label:string;name:string;options:string[];value:string;onChange:(value:string)=>void;disabled?:boolean}){
+const sortNames=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
+const searchKey=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+type CatalogProps={label:string;name:string;options:string[];value:string;onChange:(value:string)=>void;disabled?:boolean};
+function SearchCatalog({label,name,options,value,onChange,disabled}:CatalogProps){
+ const id=useId();
+ const [open,setOpen]=useState(false);
+ const [filter,setFilter]=useState('');
+ const [active,setActive]=useState(-1);
+ const list=[...new Set(options)].sort(sortNames.compare).filter(item=>searchKey(item).includes(searchKey(filter)));
+ const choose=(item:string)=>{onChange(item);setFilter('');setOpen(false);setActive(-1);};
+ const move=(index:number)=>{
+  setActive(index);
+  requestAnimationFrame(()=>document.getElementById(id+'-'+index)?.scrollIntoView({block:'nearest'}));
+ };
+ return <div className="nt-catalog">
+  <label htmlFor={id}>{label}</label>
+  <div className="nt-catalog-entry"><Search size={16} aria-hidden/>
+   <input id={id} name={name} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id+'-options'}
+    aria-activedescendant={open&&active>=0?id+'-'+active:undefined}
+    value={value} disabled={disabled} maxLength={160} autoComplete="off" placeholder={'Buscar '+label.toLowerCase()}
+    onFocus={e=>{setFilter('');setOpen(true);setActive(-1);e.currentTarget.select();}}
+    onClick={()=>setOpen(true)} onBlur={()=>setOpen(false)}
+    onChange={e=>{onChange(e.target.value);setFilter(e.target.value);setOpen(true);setActive(-1);}}
+    onKeyDown={e=>{
+     if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);return;}
+     if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();setOpen(true);
+      if(list.length)move(e.key==='ArrowDown'?(active+1)%list.length:active<=0?list.length-1:active-1);
+     }
+     if(e.key==='Enter'&&open){e.preventDefault();choose(list[active]??(list.length===1?list[0]:value));}
+    }}/>
+  </div>
+  {open&&<div id={id+'-options'} role="listbox" aria-label={label} className="nt-catalog-list">
+   {list.map((item,i)=><div id={id+'-'+i} role="option" key={item} aria-selected={value===item} data-active={i===active}
+    onMouseDown={e=>e.preventDefault()} onClick={()=>choose(item)}>{item}</div>)}
+   {!list.length&&<small>O valor digitado será usado.</small>}
+  </div>}
+ </div>;
+}
+export function CatalogField(props:CatalogProps){
+ return ['tech:manufacturer','tech:model'].includes(props.name)?<SearchCatalog {...props}/>:<SimpleCatalog {...props}/>;
+}
+function SimpleCatalog({label,name,options,value,onChange,disabled}:{label:string;name:string;options:string[];value:string;onChange:(value:string)=>void;disabled?:boolean}){
  const [custom,setCustom]=useState(value!==''&&!options.includes(value));
  const other=!options.includes(value)&&(custom||value!=='');
  return <label>{label}<select disabled={disabled} value={other?'__other':value} onChange={e=>{const next=e.target.value;if(next==='__other'){setCustom(true);onChange('');}else{setCustom(false);onChange(next);}}}><option value="">Não informado</option>{options.map(o=><option key={o} value={o}>{o}</option>)}<option value="__other">Outro</option></select>{other&&<input value={value} maxLength={160} placeholder="Informe o valor" disabled={disabled} onChange={e=>onChange(e.target.value)}/>}<input type="hidden" name={name} value={value}/></label>;
