@@ -35,6 +35,7 @@ type Props = {
   onChange?: (value: string) => void
   required?: boolean
   disabled?: boolean
+  allowEmpty?: boolean
   min?: string
   max?: string
   "aria-label"?: string
@@ -46,7 +47,7 @@ function allowed(day: string, min?: string, max?: string) {
   return true
 }
 
-export function DateField({ name, mode = "datetime", value, defaultValue, onChange, required, disabled, min, max, ...props }: Props) {
+export function DateField({ name, allowEmpty, mode = "datetime", value, defaultValue, onChange, required, disabled, min, max, ...props }: Props) {
   const today = fortalezaDay()
   const initial = (value || defaultValue || "").trim()
   const [day, setDay] = useState(initial.slice(0, 10) || today)
@@ -56,14 +57,15 @@ export function DateField({ name, mode = "datetime", value, defaultValue, onChan
   const [host, setHost] = useState<HTMLElement | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const pop = useRef<HTMLDivElement>(null)
-  const submitted = mode === "date" ? day : day + "T" + time
+  const submitted = allowEmpty && value != null ? value : mode === "date" ? day : day + "T" + time
   useEffect(() => {
     if (value == null) return
     const next = value.trim()
     if (!next) return
+    if (allowEmpty) setCursor(next.slice(0, 7))
     setDay(next.slice(0, 10))
     if (mode === "datetime" && next.length >= 16) setTime(next.slice(11, 16))
-  }, [value, mode])
+  }, [value, mode, allowEmpty])
   useEffect(() => {
     if (!open) return
     function close(event: MouseEvent) {
@@ -117,7 +119,7 @@ export function DateField({ name, mode = "datetime", value, defaultValue, onChan
   })
   return <div className="pg-date" ref={root}>
     <button type="button" className="pg-date-button" aria-label={props["aria-label"]} aria-expanded={open} disabled={disabled} onClick={reveal}>
-      <strong>{labelOf(day)}</strong>
+      <strong>{submitted ? labelOf(submitted.slice(0,10)) : "Selecionar data"}</strong>
       {mode === "datetime" && <small>{time}</small>}
     </button>
     {open && host && createPortal(<div ref={pop} className="pg-date-pop" role="dialog" aria-label="Calendário">

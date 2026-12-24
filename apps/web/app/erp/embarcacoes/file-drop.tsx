@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {X} from 'lucide-react';
+import {LoaderCircle,X} from 'lucide-react';
 import {inspectBytes} from '../../../lib/nautical-sheet.mjs';
 type Item={file:File;note:string};
 const DB='proguard-nautical-files';
@@ -34,36 +34,45 @@ export function FileDrop({kind,title,hint,accept,disabled,reset,saved,progress,o
  const [items,setItems]=useState<Item[]>([]);
  const [over,setOver]=useState(false);
  const [note,setNote]=useState('');
+ const [checking,setChecking]=useState(false);
  const change=useRef(onChange);
+ const reader=useRef(onRead);
+ reader.current=onRead;
  const loaded=useRef(false);
  const resetRef=useRef(reset);
  change.current=onChange;
  resetRef.current=reset;
- useEffect(()=>{let live=true;void readDraft(kind).then(files=>{if(!live)return;loaded.current=true;if(resetRef.current!==0||!files.length)return;const next=files.map(file=>({file,note:'Rascunho deste aparelho'}));setItems(next);change.current(next.map(item=>item.file));});return()=>{live=false;};},[kind]);
+ useEffect(()=>{let live=true;void readDraft(kind).then(files=>{if(!live)return;loaded.current=true;if(resetRef.current!==0||!files.length)return;const next=files.map(file=>({file,note:'Rascunho deste aparelho'}));setItems(next);change.current(files);reader.current?.(files);});return()=>{live=false;};},[kind]);
  useEffect(()=>{if(loaded.current)void writeDraft(kind,items.map(item=>item.file));},[items,kind]);
  useEffect(()=>{if(!loaded.current||reset===0)return;setItems([]);change.current([]);void writeDraft(kind,[]);},[reset,kind]);
  useEffect(()=>{if(saved)void writeDraft(kind,[]);},[saved,kind]);
- const publish=(next:Item[])=>{const kept=next.slice(0,6);setItems(kept);change.current(kept.map(item=>item.file));};
+ const publish=(next:Item[])=>{const kept=next.slice(0,6);setItems(kept);const files=kept.map(item=>item.file);change.current(files);onRead?.(files);};
  const add=async(list:File[])=>{
   const next=[...items];
   let rejected='';
-  const readable:File[]=[];
+  setChecking(true);
+  try{
   for(const file of list){
    if(file.size<=0||file.size>10*1024*1024){rejected='Use arquivos de até 10 MB.';continue;}
    const scan=inspectBytes(new Uint8Array(await file.arrayBuffer()));
    if(!scan.ok){rejected=scan.message;continue;}
    if(next.some(item=>item.file.name===file.name&&item.file.size===file.size))continue;
+   if(next.length>=6){rejected='Envie até seis arquivos por vez.';break;}
    const heavy=scan.kind==='pdf'&&file.size>620000;
    next.push({file,note:heavy?'Verificado. O PDF passa de 620 KB: os campos são lidos, o anexo não.':'Verificado'});
-   readable.push(file);
+
   }
   publish(next);
   setNote(rejected);
-  if(onRead&&readable.length)onRead(readable);
+  }finally{
+   await new Promise(resolve=>setTimeout(resolve,450));
+   setChecking(false);
+  }
  };
  return <div className={'nt-drop'+(over?' over':'')} onDragOver={e=>{e.preventDefault();if(!disabled)setOver(true);}} onDragLeave={()=>setOver(false)} onDrop={e=>{e.preventDefault();setOver(false);if(!disabled)void add([...e.dataTransfer.files]);}}>
   <label className="nt-drop-hit"><span>{title}</span><small>{hint}</small><input type="file" accept={accept} multiple disabled={disabled} onChange={e=>{const files=[...(e.target.files??[])];e.target.value='';if(files.length)void add(files);}}/></label>
-  {!!items.length&&<ul className="nt-drop-list">{items.map(item=>{const key=item.file.name+':'+item.file.size;const percent=progress[key]??0;return <li key={key}><strong>{item.file.name}</strong><button type="button" className="nt-icon" aria-label={'Remover '+item.file.name} onClick={()=>publish(items.filter(other=>other!==item))}><X size={14}/></button><small>{item.note}{percent?` · ${percent}%`:''}</small>{percent>0&&<div className="nt-drop-bar"><span style={{width:percent+'%'}}/></div>}</li>;})}</ul>}
+  {checking&&<p className="nt-drop-load" role="status"><LoaderCircle className="nt-spin" size={16}/> Conferindo {title.toLowerCase()}…</p>}
+  {!!items.length&&<ul className="nt-drop-list">{items.map(item=>{const key=item.file.name+':'+item.file.size;const percent=progress[key]??0;return <li key={key}><strong>{item.file.name}</strong><button type="button" className="nt-icon" disabled={disabled} aria-label={'Remover '+item.file.name} onClick={()=>publish(items.filter(other=>other!==item))}><X size={14}/></button><small>{percent>0&&percent<100?<LoaderCircle className="nt-spin" size={12}/>:null}{item.note}{percent?` · ${percent}%`:''}</small>{percent>0&&<div className="nt-drop-bar"><span style={{width:percent+'%'}}/></div>}</li>;})}</ul>}
   {note&&<p className="nt-form-error" role="alert">{note}</p>}
  </div>;
 }
