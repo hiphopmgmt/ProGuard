@@ -42,31 +42,42 @@ function isImage(file:{kind:string;filename:string}){
 }
 function Attachments({vesselId,version,files,onUploaded}:{vesselId:string;version:number;files:Detail['files'];onUploaded:()=>void}){
   const toast=useToast();
+  const input=useRef<HTMLInputElement>(null);
   const [busy,setBusy]=useState(false);
+  const [note,setNote]=useState('');
+  const attached=files??[];
+  const room=Math.max(0,6-attached.length);
   async function send(list:File[]){
     if(!list.length||busy)return;
+    if(!room){setNote('Esta embarcação já tem o máximo de 6 anexos.');return;}
     setBusy(true);
-    const saved=await uploadVesselFiles(vesselId,version,[],list.slice(0,6));
+    setNote('Enviando arquivos…');
+    const saved=await uploadVesselFiles(vesselId,version,[],list.slice(0,room));
     setBusy(false);
-    if(!saved.ok)toast.error(saved.message.replace(/^A embarcação foi cadastrada\. /,''));
-    else {toast.success('Arquivos anexados.');onUploaded();}
+    onUploaded();
+    const message=saved.ok?'Arquivos anexados.':saved.message.replace(/^A embarcação foi cadastrada\. /,'');
+    setNote(message);
+    if(saved.ok)toast.success(message);
+    else toast.error(message);
   }
-  async function download(file:Detail['files'][number]){
+  async function download(file:{id:string;filename:string;kind:string}){
     const response=await fetch('/api/nautica/file?id='+file.id);
-    if(!response.ok){toast.error('Não foi possível baixar o arquivo.');return;}
+    if(!response.ok){setNote('Não foi possível baixar o arquivo.');toast.error('Não foi possível baixar o arquivo.');return;}
     const blob=await response.blob();
     const url=URL.createObjectURL(blob);
     const link=document.createElement('a');
-    link.href=url;link.download=file.filename;link.click();
-    URL.revokeObjectURL(url);
+    link.href=url;link.download=file.filename;document.body.append(link);link.click();link.remove();
+    window.setTimeout(()=>URL.revokeObjectURL(url),1500);
   }
   return <section className="gd-files">
     <div className="gd-drop" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();void send([...event.dataTransfer.files]);}}>
       <strong>Anexos</strong>
-      <label>Enviar arquivos<input type="file" multiple disabled={busy} onChange={event=>{const list=[...(event.target.files??[])];event.target.value='';void send(list);}}/></label>
-      <small>Arraste arquivos para esta área ou escolha no botão.</small>
+      <button type="button" disabled={busy||!room} onClick={()=>input.current?.click()}>{busy?'Enviando…':'Enviar arquivos'}</button>
+      <input ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" disabled={busy||!room} onChange={event=>{const list=[...(event.target.files??[])];event.target.value='';void send(list);}}/>
+      <small>{room?`JPG, PNG, WEBP ou PDF. Cabem mais ${room} arquivo(s).`:'Limite de 6 anexos atingido.'}</small>
+      {note&&<p role="status">{note}</p>}
     </div>
-    {files.length?<ul>{files.map(file=><li key={file.id}>
+    {attached.length?<ul>{attached.map(file=><li key={file.id}>
       {isImage(file)?<img src={'/api/nautica/file?id='+file.id} alt=""/>:<FileText size={28} aria-hidden/>}
       <span>{file.filename}</span>
       <a href={'/api/nautica/file?id='+file.id} target="_blank" rel="noopener">Abrir</a>
