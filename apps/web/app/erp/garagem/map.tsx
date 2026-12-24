@@ -20,6 +20,7 @@ import {GarageNotices, noticesOf} from './garage-notices';
 import {FuelGauge} from '../../../components/ui/fuel-gauge';
 import {GarageStats, GarageToolbar, GarageZoom} from './toolbar';
 import './map.css';
+import {LockerMap} from './lockers';
 
 type Match = (slot: Slot, query: string) => boolean;
 type Hit = {code: string; block: string};
@@ -343,7 +344,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
     if (pin && !baseMarks.includes(pin)) return [...baseMarks, pin];
     return baseMarks;
   }, [pool, query, maryCodes, filter, departureIds, pin]);
-  const active = level === 'all-jets' || level === 'A+B' || blocks.some(block => block.code === level) ? level : 'A+B';
+  const active = level === 'lockers' || level === 'all-jets' || level === 'A+B' || blocks.some(block => block.code === level) ? level : 'A+B';
   const pair = active === 'A+B' || active==='all-jets';
   const levelLabel = active==='all-jets'?'Todos os jets':pair ? 'Bloco A + Bloco B' : blocks.find(block => block.code === active)?.label || active;
   const placed = useMemo(() => slips.filter(slot => active==='all-jets'?slot.occupied&&!slot.restricted&&kindOf(slot.vessel_type)==='jetski':slotOnLevel(slot.block, active)).sort(compareSlots).map(slot => {
@@ -675,11 +676,15 @@ export function GarageMap({initial}: {initial: GarageData}) {
     {id: 'issues', label: 'Pendências', value: String(counts.issues), hint: 'Alertas registrados. Leitura ausente não vira pendência.'}
   ];
 
+  if(active==='lockers')return <section className="gm" ref={shellRef}>
+    <LockerMap onBack={()=>{setLevel('A+B');resetView();}}/>
+  </section>;
+
   return <section className={'gm' + (view === 'map' ? ' is-map' : ' is-list')} ref={shellRef} tabIndex={-1} aria-labelledby="gm-title" onKeyDown={onKeyDown}>
     <h2 id="gm-title" className="gm-sr">Mapa da garagem</h2>
     <p className="gm-sr">Os números contam cada vaga uma vez. Embarcação navegando continua na vaga. Ocupação restrita não é vaga livre. Aviso não depende só da cor.</p>
     <GarageToolbar
-      blocks={blocks}
+      blocks={blocks.filter(block=>block.code!=='BOX')}
       query={query}
       onQuery={onQuery}
       filters={STATUS_FILTERS}
@@ -738,13 +743,15 @@ export function GarageMap({initial}: {initial: GarageData}) {
               <button type="button" aria-label={'Notificações · ' + notifications.length} title="Notificações" aria-expanded={panel === 'notices'} onClick={() => setPanel(panel === 'notices' ? null : 'notices')}><Bell size={19}/>{notifications.length > 0 && <b>{notifications.length}</b>}</button>
             </div>
           <div className="gm-dock" hidden={panel !== "levels"} role="listbox" aria-label="Blocos da garagem">
-            {[{code: 'A+B', label: 'A + B'}, {code:'all-jets',label:'Todos os jets'}, ...blocks.filter(block => block.code !== 'A' && block.code !== 'B')].map(item => {
+            {[{code: 'A+B', label: 'A + B'}, {code:'all-jets',label:'Todos os jets'}, ...blocks.filter(block => block.code !== 'A' && block.code !== 'B' && block.code !== 'BOX'),
+              {code:'lockers',label:'Box de Armazenamento'},
+              ...(slips.some(s=>s.block==='BOX')?[{code:'BOX',label:'Vagas antigas · BOX'}]:[])].map(item => {
               const rows = slips.filter(slot => item.code==='all-jets'?slot.occupied&&!slot.restricted&&kindOf(slot.vessel_type)==='jetski':slotOnLevel(slot.block, item.code));
               const used = rows.filter(slot => slot.occupied).length;
               const warn = rows.some(slot => slot.warning || slot.pending > 0 || slot.maintenance > 0 || slot.engine_due || slot.fuel_alert);
               return <button key={item.code} type="button" role="option" aria-selected={active === item.code} className={warn ? 'is-warn' : ''} onClick={() => {setLevel(item.code); resetView(); setPanel(null);}}>
                 <span>{item.label}</span>
-                <b>{used}/{rows.length}</b>
+                <b>{item.code==='lockers'?'5 boxes':used+'/'+rows.length}</b>
                 {warn ? <i aria-label="Há ocorrências neste bloco" /> : null}
               </button>;
             })}

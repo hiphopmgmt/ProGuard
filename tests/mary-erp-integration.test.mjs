@@ -36,6 +36,7 @@ test('Mary processes synthetic conversations against the complete migration chai
       throw new Error(name+' failed: '+cause.message,{cause});
     }
   }
+  await db.exec(await readFile(new URL('integration/storage-lockers.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('integration/mary-erp.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('integration/mary-continuity.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('integration/mary-memory.sql',import.meta.url),'utf8'));

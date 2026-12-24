@@ -92,3 +92,13 @@ On a mapped floor, drag from an occupied, accessible space to a compatible vacan
 The map uses the existing saveSpace action and garage_move transaction with the original vessel version and a fresh request key. Occupancy changes only after a server refresh. Reverting the UI commit removes the gesture without a schema change.
 
 Run `node tests/garage-drag.cjs` with esbuild, playwright and pg available to Node, Chromium installed (or set CHROMIUM_PATH), MARY_DISPOSABLE_PG_SOCKET pointing to a disposable local socket and PGDATABASE naming a migrated test database. The test renders GarageMap with synthetic data, bridges the action directly to garage_move, and reads garage_snapshot after reload. It checks cancellation, occupied and incompatible drops, single-write relocation and tap/click in both input modes. Each database transaction rolls back.
+
+## Storage lockers
+
+Open **Garagem Náutica → Níveis → Box de Armazenamento**. The CSS 3D view shows five numbered grey metal doors. A red tile and closed lock indicate an active rental. Hover or focus for a summary, then click, tap or press Enter to open the drawer. Legacy BOX berths, if present, retain a separate level and are never converted into rentals.
+
+An authorized garage manager or administrator selects a CRM customer and saves the period and notes. Occupancy starts on save, even for a future start date. An expired term remains occupied until staff confirms return. The drawer shows the latest ten closed rentals. Refresh the map for changes made elsewhere. Changes require the displayed inventory revision, and the database permits only one open rental per locker.
+
+The amount is the total BRL fee for the term. Only users with both garage CRM and finance rights may edit the fee, see settlement data or explicitly create a receivable draft. Its due date is the end date. Independent review and payment verification remain in Finance. Closing a rental preserves the ledger. No automatic payment or recurring charge is initiated.
+
+Apply migration 20261224010000_storage_lockers.sql before releasing the web build. Roll back the UI independently, retaining rental records. Test with tests/integration/storage-lockers.sql via tests/mary-erp-integration.test.mjs. The fixture checks five units, date validation, stale edits, restricted access, approval, verified partial payment and return.
