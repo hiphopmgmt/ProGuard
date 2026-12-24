@@ -11,7 +11,7 @@ export type Detail={
   engine_interval_days:number|null; fuel_warning_percent:number|null;
   responsible:string|null; occupancy:number|null; destination:string|null;
   actual_departure:string|null; actual_return:string|null;
-  files:{id:string;filename:string;kind:string}[];
+  files:{id:string;filename:string;kind:string}[]|null;
   history:{operation:string;next_stage:string|null;evidence:string;created_at:string}[];
 };
 
