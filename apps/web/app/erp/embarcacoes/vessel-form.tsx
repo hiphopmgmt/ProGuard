@@ -105,7 +105,7 @@ async function storePrepared(vessel:string,kind:'document'|'photo',name:string,m
  return nauticalStoreFile({vessel_id:vessel,kind,name:safeName(name),mime,base64:encode(bytes)});
 }
 async function accepted(file:File){const scan=inspectBytes(new Uint8Array(await file.arrayBuffer()));return scan.ok?scan:{ok:false as const,message:scan.message};}
-export async function uploadVesselFiles(vessel:string,version:number,photos:File[],documents:File[],onProgress?:(key:string,percent:number)=>void){
+export async function uploadVesselFiles(vessel:string,version:number,photos:File[],documents:File[],paint='',onProgress?:(key:string,percent:number)=>void){
  const problems:string[]=[];
  const images=photos.filter(file=>file.size>0);
  const docs=documents.filter(file=>file.size>0);
@@ -119,7 +119,7 @@ export async function uploadVesselFiles(vessel:string,version:number,photos:File
    else{
    onProgress?.(fileKey(images[0]),45);
    const jpeg=await compressImage(images[0],960,350000);
-   const form=new FormData();form.set('operation','photo');form.set('vessel_id',vessel);form.set('version',String(version));form.set('key',crypto.randomUUID());form.set('photo',jpeg);
+   const form=new FormData();form.set('operation','photo');form.set('vessel_id',vessel);form.set('version',String(version));form.set('key',crypto.randomUUID());form.set('photo',jpeg);if(paint)form.set('jet_paint',paint);
    const saved=await nauticalForm(form);if(!saved.ok)problems.push(saved.message);else onProgress?.(fileKey(images[0]),100);
    }
   }catch{problems.push('A foto principal não foi salva.');}

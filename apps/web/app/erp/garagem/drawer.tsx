@@ -10,7 +10,7 @@ import {nauticalForm,type NauticalResult} from '../embarcacoes/actions';
 import {garageDetail,type Detail} from './actions';
 import {alerts,stages,type GarageData,type Slot} from './data';
 import {Brand} from './brand';
-import {JetPaintStudio} from './jet-paint';
+import {JetPaintStudio,jetPaintKey} from './jet-paint';
 import {LaunchPaintStudio} from './launch-paint';
 import {isLaunch,kindOf, type JetOverride} from './models.mjs';
 import {VesselStatement} from './statement';
@@ -207,7 +207,7 @@ export function GarageDrawer({paints,mode,data,slots,onClose:finish,onPaint}:Pro
           {tab==='place'&&<fieldset disabled={busy}><Placement slot={s} data={data} submit={submit}/></fieldset>}
           {tab==='info'&&vesselId&&<>
             {isLaunch(s.vessel_type)&&<LaunchPaintStudio key={vesselId+':'+s.hull_color} vesselId={vesselId} hullColor={s.hull_color} initial={paints?.['launch:'+vesselId]} onChange={onPaint??(()=>undefined)}/>}
-            {kindOf(s.vessel_type)==='jetski'&&<JetPaintStudio key={`${vesselId}:${s.hull_color??''}`} vesselId={vesselId} hullColor={s.hull_color} onChange={onPaint??(()=>undefined)}/>}
+            {kindOf(s.vessel_type)==='jetski'&&<JetPaintStudio key={`${jetPaintKey(s)}:${s.hull_color??''}`} vesselId={jetPaintKey(s)} photo={s.jet_paint??null} hullColor={s.hull_color} onChange={onPaint??(()=>undefined)}/>}
             {s.has_photo&&<img className="gd-photo" src={`/api/nautica/photo?id=${vesselId}&v=${s.version}`} alt={s.name??'Embarcação'}/>}
             <div className="gd-stats"><span><Anchor size={15}/>{stages[s.stage??'']??'Guardada'}</span>
               <FuelGauge value={s.fuel_percent} size={92}/></div>

@@ -260,3 +260,15 @@
 .nt-sheet .nt-jet-plans input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; margin:0 }
 .nt-jet-plans small { font-size:12px; font-weight:500 }
 @media(prefers-reduced-motion:reduce){.nt-jet-plans::before{transition:none}}
+
+.nt-jet-photo { display:grid; gap:8px; min-width:0; padding:14px; background:#f4f7fa; border-radius:12px; color:#17354f; font-size:13px }
+.nt-jet-photo p { margin:0; line-height:1.5; font-size:12px; color:#52677a }
+.nt-jet-photo svg { display:block; width:100%; max-height:190px }
+.nt-jet-photo > div { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
+.nt-jet-photo label { display:grid; gap:4px; text-align:center; font-size:12px; min-width:0 }
+.nt-jet-photo input[type=color] { cursor:pointer; padding:3px; background:#fff; border:1px solid #c9d6e0; border-radius:8px; width:100%; min-width:0; height:40px }
+.nt-jet-photo input[type=color]::-webkit-color-swatch { border:0; border-radius:4px }
+
+.nt-jet-photo summary { cursor:pointer; font-weight:600; padding:6px 0 }
+.nt-jet-photo details label { margin:8px 0; text-align:left }
+.nt-jet-photo details img { display:block; cursor:crosshair; width:auto; max-width:100%; max-height:340px; margin:auto; border-radius:8px }

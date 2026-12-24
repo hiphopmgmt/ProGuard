@@ -1,6 +1,7 @@
 'use client';
 
 import {useMemo, useState} from 'react';
+import type {Slot} from './data';
 import {jetOverride, jetPaint, renderCraft, type JetOverride} from './models.mjs';
 
 const STORAGE = 'pg-jet-paint:';
@@ -26,13 +27,18 @@ export function readJetPaints(): Record<string, JetOverride> {
   return paints;
 }
 
+// Scope local edits to one primary photo, not to every future photo of this vessel.
+export function jetPaintKey(slot:Slot) {
+  return slot.jet_paint && slot.photo_revision ? slot.vessel_id+':'+slot.photo_revision : slot.vessel_id!;
+}
+
 function choiceFrom(hullColor: string | null, saved: JetOverride | null) {
   const base = jetPaint(hullColor, saved);
   return {hull: base.hull, panel: base.panel, seat: base.seat, hood: base.hood};
 }
 
-function changed(hullColor: string | null, choice: Record<(typeof FIELDS)[number][0], string>) {
-  const base = jetPaint(hullColor, null);
+function changed(hullColor: string | null, photo: JetOverride | null, choice: Record<(typeof FIELDS)[number][0], string>) {
+  const base = jetPaint(hullColor, photo);
   const paint: JetOverride = {};
   for (const [key] of FIELDS) {
     if (choice[key].toLowerCase() !== base[key].toLowerCase()) paint[key] = choice[key].toLowerCase();
@@ -50,16 +56,17 @@ function remember(vesselId: string, paint: JetOverride | null) {
 type Props = {
   vesselId: string;
   hullColor: string | null;
+  photo: JetOverride | null;
   onChange: (vesselId: string, paint: JetOverride | null) => void;
 };
 
-export function JetPaintStudio({vesselId, hullColor, onChange}: Props) {
+export function JetPaintStudio({vesselId, hullColor, photo, onChange}: Props) {
   const [view, setView] = useState<'side' | 'three'>('side');
   const [choice, setChoice] = useState(() => {
-    if (typeof window === 'undefined') return choiceFrom(hullColor, null);
+    if (typeof window === 'undefined') return choiceFrom(hullColor, photo);
     let saved: JetOverride | null = null;
     try { saved = jetOverride(JSON.parse(localStorage.getItem(STORAGE + vesselId) || 'null')); } catch { saved = null; }
-    return choiceFrom(hullColor, saved);
+    return choiceFrom(hullColor, {...photo,...saved});
   });
   const art = useMemo(
     () => renderCraft('jetski', {document: hullColor, paint: choice}, 720, 300, view),
@@ -67,8 +74,8 @@ export function JetPaintStudio({vesselId, hullColor, onChange}: Props) {
   );
 
   function apply(next: typeof choice) {
-    const paint = changed(hullColor, next);
-    setChoice(choiceFrom(hullColor, paint));
+    const paint = changed(hullColor, photo, next);
+    setChoice(next);
     remember(vesselId, paint);
     onChange(vesselId, paint);
   }
@@ -88,6 +95,7 @@ export function JetPaintStudio({vesselId, hullColor, onChange}: Props) {
       </label>)}
     </div>
     <div className="gd-jet-views">
+      {photo&&<button type="button" onClick={()=>apply(choiceFrom(hullColor,photo))}>Restaurar cores da foto</button>}
       <button type="button" onClick={() => apply(REFERENCE)}>Cores da referência</button>
       <button type="button" onClick={() => apply(choiceFrom(hullColor, null))}>Restaurar cor do documento</button>
     </div>

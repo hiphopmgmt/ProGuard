@@ -1,6 +1,7 @@
 'use server';
 import {GARAGE_JET_ONLY,technicalFields,vesselClass} from '../../../lib/nautical-technical-fields';
 import {berthIntent,inspectBytes,validBerth,validDocument} from '../../../lib/nautical-sheet.mjs';
+import {validPhotoPaint} from '../../../lib/jet-photo.mjs';
 import {access} from '../../../lib/access';
 import {revalidatePath} from 'next/cache';
 const uuid=(s:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
@@ -25,7 +26,10 @@ export async function nauticalForm(f:FormData):Promise<NauticalResult>{
   if(operation==='photo'){
    const file=f.get('photo');if(!(file instanceof File)||file.size<16||file.size>350000||!['image/jpeg','image/png'].includes(file.type))return {ok:false,message:'Use uma foto JPEG ou PNG de até 350 KB.'};
    const current=version(f);
-   const r=await db.rpc('nautical_photo_put',{p_vessel:vessel,p_mime:file.type,p_base64:Buffer.from(await file.arrayBuffer()).toString('base64'),p_version:current});
+   const paint=val(f,'jet_paint');
+   const palette=paint&&paint.length<=128?JSON.parse(paint):null;
+   if(paint&&!validPhotoPaint(palette))throw Error('Confira as cores da foto.');
+   const r=await db.rpc('nautical_photo_put',{...(palette?{p_paint:palette}:{}),p_vessel:vessel,p_mime:file.type,p_base64:Buffer.from(await file.arrayBuffer()).toString('base64'),p_version:current});
    if(r.error||r.data!==true)throw Error('Não foi possível salvar a foto. Confira a versão e o formato.');
    revalidatePath('/erp/embarcacoes');return {ok:true,message:'Foto atualizada.',id:vessel,version:current+1};
   }else if(operation==='message'){

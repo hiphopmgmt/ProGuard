@@ -12,7 +12,7 @@ import {saveSpace} from './actions';
 import {useToast} from '../../../components/ui/toaster';
 import {readLaunchPaints} from './launch-paint';
 import {isLaunch,kindOf,paintOf} from './models.mjs';
-import {readJetPaints} from './jet-paint';
+import {readJetPaints,jetPaintKey} from './jet-paint';
 import type {JetOverride} from './models.mjs';
 import {type GarageEvent} from './schedule';
 import {GarageAgenda} from './garage-agenda';
@@ -348,7 +348,9 @@ export function GarageMap({initial}: {initial: GarageData}) {
   const pair = active === 'A+B' || active==='all-jets';
   const levelLabel = active==='all-jets'?'Todos os jets':pair ? 'Bloco A + Bloco B' : blocks.find(block => block.code === active)?.label || active;
   const placed = useMemo(() => slips.filter(slot => active==='all-jets'?slot.occupied&&!slot.restricted&&kindOf(slot.vessel_type)==='jetski':slotOnLevel(slot.block, active)).sort(compareSlots).map(slot => {
-    const paint = slot.vessel_id ? paints[(isLaunch(slot.vessel_type)?'launch:':'')+slot.vessel_id] : undefined;
+    if (!slot.vessel_id || slot.restricted) return slot;
+    const paint = isLaunch(slot.vessel_type) ? paints['launch:'+slot.vessel_id]
+      : kindOf(slot.vessel_type)==='jetski' ? {...slot.jet_paint,...paints[jetPaintKey(slot)]} : null;
     return paint ? {...slot, paint} : slot;
   }), [slips, active, paints]);
   const sceneMarks = marks.filter(code => placed.some(slot => slot.code === code));

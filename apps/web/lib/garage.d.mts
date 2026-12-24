@@ -8,6 +8,7 @@ export type Slot=Partial<Record<Measure,string|null>> & {
   name:string|null; registration:string|null; owner_name:string|null; vessel_type:string|null;
   stage:string|null; fuel_percent:number|null; last_engine_turn:string|null; last_use:string|null;
   finance_pending:number; engine_due:boolean; expired:number; fuel_alert:boolean; trips:number;
+  jet_paint?:import('./jet-photo.mjs').PhotoPaint|null; photo_revision?:string|null;
   has_photo:boolean; version:number|null; heat:number; warning:boolean; restricted:boolean;
   manufacturer:string|null; model:string|null; hull_color:string|null; trailer:string|null;
   pending:number; maintenance:number; overdue:number; incompatible:string|null;
