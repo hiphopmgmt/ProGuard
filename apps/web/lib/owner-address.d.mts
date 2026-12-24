@@ -1,0 +1,12 @@
+export const MONTHLY_PLAN_AMOUNT:{Mensal:number;Anual:number};
+export type OwnerAddress={cep:string;street:string;number:string;unit:string;complement:string;district:string;city:string;region:string};
+export function emptyOwnerAddress():OwnerAddress;
+export function cepDigits(value:string):string;
+export function formatCep(value:string):string;
+export function composeOwnerAddress(parts:Partial<OwnerAddress>):string;
+export function parseOwnerAddress(value:string):OwnerAddress;
+export function planKind(plan:string):'Mensal'|'Anual';
+export function monthlyPlanAmount(plan:string):number;
+export function fortalezaDate(now?:Date):{year:number;month:number;day:number};
+export function proportionalUntilNextFirst(monthly:number,now?:Date):{amount:number;remainingDays:number;daysInMonth:number;nextFirst:string};
+export function formatBrl(amount:number):string;

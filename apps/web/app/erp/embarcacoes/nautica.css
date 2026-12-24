@@ -260,3 +260,20 @@
 .nt-sheet .nt-jet-plans input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; margin:0 }
 .nt-jet-plans small { font-size:12px; font-weight:500 }
 @media(prefers-reduced-motion:reduce){.nt-jet-plans::before{transition:none}}
+.nt-address{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nt-address .nt-wide{grid-column:1/-1}
+.nt-pay-plan{display:grid;gap:8px;padding:12px;border:1px solid #e1e6eb;border-radius:10px;background:#f8fafc}
+.nt-switch{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;padding:0;cursor:pointer;text-align:left;font:inherit;color:#17354f}
+.nt-switch span{position:relative;flex:none;width:46px;height:28px;border-radius:999px;background:#d5dde6;transition:background .18s}
+.nt-switch span::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #17354f33;transition:transform .18s}
+.nt-switch.on span{background:#34c759}
+.nt-switch.on span::after{transform:translateX(18px)}
+.nt-switch strong{font-size:13px;font-weight:700}
+.nt-pay-plan small{font-size:12px;color:#64748b;line-height:1.4}
+.nt-pay-plan p{margin:0;display:flex;align-items:center;gap:4px;font-size:13px;font-weight:650;color:#17354f}
+.nt-pay-plan .nt-text-btn{min-height:0;padding:0;font-weight:700}
+.nt-owner-photo{display:flex;align-items:center;gap:10px;margin:0}
+.nt-owner-photo img{width:64px;height:64px;object-fit:cover;border-radius:12px;border:1px solid #dce5ef}
+.nt-owner-photo small{color:#64748b}
+@media(max-width:600px){.nt-address{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.nt-switch span,.nt-switch span::after{transition:none}}
