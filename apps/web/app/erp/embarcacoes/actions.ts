@@ -78,7 +78,7 @@ export async function nauticalForm(f:FormData):Promise<NauticalResult>{
 }
 
 // Same authenticated CRM write path, with a stable client-generated ID for safe retries.
-export async function nauticalCreateOwner(input:{id:string;department_id:string;name:string;phone:string;email:string;document:string;address:string;first_payment:boolean;pay_method:'boleto'|'pix';pay_day:number}):Promise<{ok:boolean;message:string;owner?:{id:string;name:string;department_id:string}}>{
+export async function nauticalCreateOwner(input:{id:string;department_id:string;name:string;phone:string;email:string;document:string;address:string;first_payment:boolean;pay_method:'boleto'|'pix';pay_day:number;photo_mime?:'image/jpeg'|'image/png';photo_base64?:string}):Promise<{ok:boolean;message:string;owner?:{id:string;name:string;department_id:string}}>{
  try{
  const {db,membership}=await access();if(!membership||!['admin','manager','operator'].includes(membership.role))throw Error('Acesso restrito.');
  const id=input.id,department_id=input.department_id,name=input.name.trim(),phone=input.phone.trim(),email=input.email.trim(),address=input.address.trim();
@@ -101,6 +101,7 @@ export async function nauticalCreateOwner(input:{id:string;department_id:string;
  }
  const bill=await db.rpc('nautical_owner_billing_put',{p_customer:id,p_document:document,p_address:address,p_first:input.first_payment===true,p_method:input.pay_method,p_day:input.pay_day});
  if(bill.error)return {ok:false,message:'O proprietário entrou no CRM, mas a cobrança não foi salva. Salve novamente com os mesmos dados.',owner};
+ if(input.photo_base64&&(input.photo_mime==='image/jpeg'||input.photo_mime==='image/png')){const photo=await db.rpc('customer_photo_put',{p_customer:id,p_mime:input.photo_mime,p_base64:input.photo_base64});if(photo.error)return {ok:true,message:'Proprietário cadastrado no CRM. A foto da carteira não foi gravada.',owner};}
  revalidatePath('/erp/crm');revalidatePath('/erp/embarcacoes');return {ok:true,message:'Proprietário cadastrado no CRM.',owner};
  }catch(e){return {ok:false,message:e instanceof Error?e.message:'Cadastro não confirmado.'};}
 }

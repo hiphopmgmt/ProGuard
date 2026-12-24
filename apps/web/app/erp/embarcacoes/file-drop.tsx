@@ -30,7 +30,7 @@ async function writeDraft(kind:string,files:File[]){
 export async function clearFileDraft(){
  try{const db=await database();await new Promise<void>((resolve,reject)=>{const req=db.transaction('files','readwrite').objectStore('files').clear();req.onsuccess=()=>resolve();req.onerror=()=>reject(req.error);});db.close();}catch{/* ignore */}
 }
-export function FileDrop({kind,title,hint,accept,disabled,reset,saved,progress,onChange,onRead}:{kind:'documents'|'photos';title:string;hint:string;accept:string;disabled?:boolean;reset:number;saved:boolean;progress:Record<string,number>;onChange:(files:File[])=>void;onRead?:(files:File[])=>void}){
+export function FileDrop({kind,title,hint,accept,disabled,reset,saved,progress,onChange,onRead}:{kind:'documents'|'photos'|'client';title:string;hint:string;accept:string;disabled?:boolean;reset:number;saved:boolean;progress:Record<string,number>;onChange:(files:File[])=>void;onRead?:(files:File[])=>void}){
  const [items,setItems]=useState<Item[]>([]);
  const [over,setOver]=useState(false);
  const [note,setNote]=useState('');

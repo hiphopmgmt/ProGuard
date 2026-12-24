@@ -11,6 +11,7 @@ import {scanVesselDocument} from '../../../lib/nautical-scan';
 import {VesselStatement} from '../garagem/statement';
 import {GARAGE_PLANS,validBerth} from '../../../lib/nautical-sheet.mjs';
 import {cepDigits,composeOwnerAddress,emptyOwnerAddress,formatBrl,formatCep,monthlyPlanAmount,parseOwnerAddress,planKind,proportionalUntilNextFirst,type OwnerAddress} from '../../../lib/owner-address.mjs';
+import {licensePortrait,portraitBase64} from '../../../lib/license-portrait';
 import {FileDrop,clearFileDraft} from './file-drop';
 import {PaymentMethods} from './payment-methods';
 import {CatalogField,CatalogInput,DepartmentChecks,FuelSlider,compressImage,manufacturers,models,uploadVesselFiles,vesselTypes,yearOptions} from './vessel-form';
@@ -76,6 +77,7 @@ function CreateVessel({data,admin,busy,notice,initialDepartment,startMode,blocks
  const ownerKey=useRef<string|null>(null);
  const pendingSave=useRef(false);
  const [notes,setNotes]=useState(''),[fuelLiters,setFuelLiters]=useState(''),[trailer,setTrailer]=useState('unknown');
+ const [ownerFiles,setOwnerFiles]=useState<File[]>([]),[ownerScan,setOwnerScan]=useState(''),[ownerScanning,setOwnerScanning]=useState(false),[ownerPhoto,setOwnerPhoto]=useState(''),[ownerPreview,setOwnerPreview]=useState('');
  const setTech=(key:string,value:string)=>setDraft(current=>({...current,[key]:value}));
  const decimal=(value:string)=>value.replace(/,/g,'.').replace(/[^\d.]/g,'').replace(/(\..*)\./g,'$1').slice(0,12);
  useEffect(()=>{
@@ -133,7 +135,31 @@ function CreateVessel({data,admin,busy,notice,initialDepartment,startMode,blocks
  const monthlyAmount=monthlyPlanAmount(garagePlan);
  const proportionalPay=proportionalUntilNextFirst(monthlyAmount);
  const changePlan=()=>setGaragePlan(planName==='Anual'?GARAGE_PLANS[0]:GARAGE_PLANS[1]);
- const createOwner=async()=>{if(ownerBusy||busy||!department)return;setOwnerBusy(true);setOwnerNotice(null);ownerKey.current??=crypto.randomUUID();try{const r=await nauticalCreateOwner({id:ownerKey.current,department_id:department,name:newName,phone:newPhone,email:newEmail,document:documentDigits,address,first_payment:firstPayment,pay_method:payMethod,pay_day:Number(payDay)});setOwnerOk(r.ok);setOwnerNotice(r.message);if(r.owner){setLocalOwners(old=>[...old.filter(o=>o.id!==r.owner!.id),r.owner!]);if(r.ok)setOwner(r.owner.id);setOwnerQuery('');}if(r.ok){setOwnerOpen(false);ownerKey.current=null;}}catch{setOwnerOk(false);setOwnerNotice('Falha de comunicação. Confira o cadastro antes de repetir.');}finally{setOwnerBusy(false);}};
+ const readOwnerFiles=async(files:File[])=>{
+  if(!files.length)return;
+  setOwnerScanning(true);setOwnerScan('Lendo os documentos…');
+  try{
+   const pages:IntakePage[]=[];
+   for(const file of files)pages.push(...await scanVesselDocument(file,setOwnerScan));
+   const combined=combineIntake(pages);
+   const proposal=ownerProposal(pages,combined.fields);
+   const driver=pages.find(page=>page.driver)?.driver;
+   if(proposal.owner_name||driver?.name)setNewName(proposal.owner_name||driver?.name||'');
+   if(proposal.owner_document||driver?.document)setDocumentDigits(proposal.owner_document||driver?.document||'');
+   if(combined.fields.owner_phone)setNewPhone(combined.fields.owner_phone);
+   if(combined.fields.owner_email)setNewEmail(combined.fields.owner_email);
+   const rawAddress=proposal.owner_address||driver?.address||combined.fields.owner_address||'';
+   if(rawAddress){const parsed=parseOwnerAddress(rawAddress);setOwnerAddress(parsed);if(cepDigits(parsed.cep).length===8)void lookupCep(parsed.cep);}
+   const license=files.find(file=>file.type.startsWith('image/')||/\.(jpe?g|png|webp)$/i.test(file.name));
+   if(license&&(pages.some(page=>page.kind==='license'||page.driver)||/carteira|habilita/i.test(license.name))){
+    const portrait=await licensePortrait(license);
+    if(portrait){setOwnerPhoto(await portraitBase64(portrait));setOwnerPreview(URL.createObjectURL(portrait));}
+   }
+   setOwnerScan(proposal.owner_name||driver?.name?'Campos preenchidos. Confira os dados antes de salvar.':'Nenhum campo do cliente foi reconhecido. Confira o arquivo.');
+  }catch{setOwnerScan('Não foi possível ler o arquivo. Tente uma imagem nítida ou um PDF sem senha.');}
+  finally{setOwnerScanning(false);}
+ };
+ const createOwner=async()=>{if(ownerBusy||busy||!department)return;setOwnerBusy(true);setOwnerNotice(null);ownerKey.current??=crypto.randomUUID();try{const r=await nauticalCreateOwner({id:ownerKey.current,department_id:department,name:newName,phone:newPhone,email:newEmail,document:documentDigits,address,first_payment:firstPayment,pay_method:payMethod,pay_day:Number(payDay),photo_mime:ownerPhoto?'image/jpeg':undefined,photo_base64:ownerPhoto||undefined});setOwnerOk(r.ok);setOwnerNotice(r.message);if(r.owner){setLocalOwners(old=>[...old.filter(o=>o.id!==r.owner!.id),r.owner!]);if(r.ok)setOwner(r.owner.id);setOwnerQuery('');}if(r.ok){setOwnerOpen(false);ownerKey.current=null;}}catch{setOwnerOk(false);setOwnerNotice('Falha de comunicação. Confira o cadastro antes de repetir.');}finally{setOwnerBusy(false);}};
  const [draftConflict,setDraftConflict]=useState(false);
  const [pages,setPages]=useState<IntakePage[]>([]);
  const cache=useRef(new WeakMap<File,IntakePage[]>());
@@ -251,7 +277,7 @@ function CreateVessel({data,admin,busy,notice,initialDepartment,startMode,blocks
  </section>}
  <section className="nt-form-section nt-owner">
   <div className="nt-owner-heading"><h3>Proprietário</h3>
-   <button type="button" className="nt-new-owner" disabled={busy||ownerBusy||scanning} onClick={()=>setOwnerOpen(true)}><UserPlus size={16} aria-hidden/> Novo proprietário</button>
+   <button type="button" className="nt-new-owner" disabled={busy||ownerBusy||scanning} onClick={()=>setOwnerOpen(true)}><UserPlus size={16} aria-hidden/> Novo cliente</button>
   </div>
   {ownerNotice&&<p className={ownerOk?'nt-helper':'nt-form-error'} role={ownerOk?'status':'alert'}>{ownerNotice}</p>}
   <input type="hidden" name="owner_id" value={owner}/>
@@ -262,7 +288,7 @@ function CreateVessel({data,admin,busy,notice,initialDepartment,startMode,blocks
     {visible.slice(0,30).map(o=><button type="button" key={o.id} onClick={()=>{setOwner(o.id);setOwnerQuery('');}}><span>{o.name}</span><small>{data.departments.find(d=>d.id===o.department_id)?.name||'Comercial'} · {o.id.slice(-6)}</small></button>)}
     {!visible.length&&<small>Nenhum proprietário encontrado.</small>}
     {visible.length>30&&<small>Refine a busca para ver outros proprietários.</small>}
-   </div></>:<p className="nt-helper">Cadastre o primeiro proprietário em Novo proprietário.</p>}
+   </div></>:<p className="nt-helper">Cadastre o primeiro cliente em Novo cliente.</p>}
  </section>
  <section className="nt-form-section"><h3>Na marina</h3><div className="nt-fields">{draftReady&&<FuelSlider initial={fuel} onValue={value=>setFuel(Number(value))} onRequest={askFuel}/>}{fuelNote&&<p className="nt-helper">{fuelNote}</p>}<label>Gasolina disponível (L)<input name="fuel_liters" type="number" min={0} max={100000} step=".01" value={fuelLiters} onChange={e=>setFuelLiters(e.target.value)}/></label><label>Reboque<select name="trailer" value={trailer} onChange={e=>setTrailer(e.target.value)}>{Object.entries(trailerNames).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label><label>Bloco<select name="tech:berth_block" value={block} onChange={e=>{const next=e.target.value;setBlock(next);if(/^[A-Z]$/.test(next)&&slip&&slip[0]!==next)setSlip(next+slip.replace(/^[A-Z]/,''));}}><option value="">Sem bloco</option>{knownBlocks.map(code=><option key={code} value={code}>{code}</option>)}</select></label><label>Vaga<input name="tech:storage_slot" value={slip} maxLength={17} placeholder="A1" onChange={e=>setSlip(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,17))}/></label><label>Novo bloco<input value={blockLetter} maxLength={1} placeholder="F" onChange={e=>setBlockLetter(e.target.value.toUpperCase().replace(/[^A-Z]/g,''))}/></label><button type="button" className="nt-secondary" disabled={!blockLetter||busy} onClick={()=>void addBlock()}>Adicionar bloco</button><label className="nt-wide">Observações<textarea name="notes" rows={3} maxLength={2000} value={notes} onChange={e=>setNotes(e.target.value)}/></label></div></section>
  <details className="nt-create-section"><summary>Programar Primeira Descida <span>Opcional <ChevronDown size={15}/></span></summary><TripFields optional/></details>
@@ -270,7 +296,7 @@ function CreateVessel({data,admin,busy,notice,initialDepartment,startMode,blocks
  </div>
  <footer className="nt-sheet-footer">{notice&&!notice.ok&&<p role="alert" className="nt-form-error">{notice.message}</p>}{blocked&&hint&&<p className="nt-helper nt-cta-hint">{hint}</p>}<button type="submit" className="nt-primary nt-full" disabled={busy||ownerBusy||scanning||blocked}>{busy||scanning?<LoaderCircle className="nt-spin" size={17}/>:mode==='new'?<Plus size={17}/>:<ArrowRight size={17}/>} {busy?'Salvando…':scanning?'Lendo documento…':mode==='new'?'Cadastrar embarcação':'Continuar solicitação'}</button></footer>
  </form></Modal>
- {ownerOpen&&<Modal title="Novo proprietário" subtitle="Cadastro no CRM do departamento principal" busy={ownerBusy} close={()=>setOwnerOpen(false)}><div className="nt-form"><p className="nt-helper">O proprietário fica salvo mesmo se o cadastro da embarcação for cancelado. O vencimento padrão é todo dia 1.</p> {pages.map(({driver},i)=>driver&&<section key={i} className="nt-card-data">
+ {ownerOpen&&<Modal title="Novo cliente" subtitle="Cadastro no CRM do departamento principal" busy={ownerBusy||ownerScanning} close={()=>setOwnerOpen(false)}><div className="nt-form"><p className="nt-helper">Envie a carteira náutica para preencher o cadastro. A foto da carteira vira a foto de perfil no ERP. O vencimento padrão é todo dia 1.</p><FileDrop kind="client" title="Documentos do cliente" hint="Carteira náutica, título ou PDF" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" disabled={ownerBusy||ownerScanning} reset={draftToken} saved={false} progress={{}} onChange={setOwnerFiles} onRead={files=>{void readOwnerFiles(files);}}/>{ownerScanning&&<p className="nt-helper" role="status"><LoaderCircle className="nt-spin" size={15}/> {ownerScan||'Lendo documentos…'}</p>}{ownerScan&&!ownerScanning&&<p className="nt-helper" role="status">{ownerScan}</p>}{ownerPreview&&<p className="nt-owner-photo"><img src={ownerPreview} alt="Foto da carteira náutica"/><small>Foto de perfil retirada da carteira náutica.</small></p>} {pages.map(({driver},i)=>driver&&<section key={i} className="nt-card-data">
   <strong>Carteira náutica</strong>
   <div className="nt-fields">
    <label>Titular<input readOnly value={driver.name} placeholder="Não identificado"/></label>

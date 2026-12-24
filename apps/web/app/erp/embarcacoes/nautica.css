@@ -272,5 +272,8 @@
 .nt-pay-plan small{font-size:12px;color:#64748b;line-height:1.4}
 .nt-pay-plan p{margin:0;display:flex;align-items:center;gap:4px;font-size:13px;font-weight:650;color:#17354f}
 .nt-pay-plan .nt-text-btn{min-height:0;padding:0;font-weight:700}
+.nt-owner-photo{display:flex;align-items:center;gap:10px;margin:0}
+.nt-owner-photo img{width:64px;height:64px;object-fit:cover;border-radius:12px;border:1px solid #dce5ef}
+.nt-owner-photo small{color:#64748b}
 @media(max-width:600px){.nt-address{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.nt-switch span,.nt-switch span::after{transition:none}}
