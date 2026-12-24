@@ -1,7 +1,7 @@
 import {preparePhoto} from './nautical-photo';
 import {readIntakePage,type IntakePage} from './nautical-intake.mjs';
 export async function scanVesselDocument(file:File,progress:(label:string)=>void):Promise<IntakePage[]>{
- if(file.size===0||file.size>10*1024*1024)throw Error('Use um documento de até 10 MB.');
+ if(file.size===0)throw Error('O arquivo está vazio.');
  const bytes=await file.arrayBuffer();
  const ext=file.name.split('.').at(-1)?.toLowerCase();
  if(ext==='pdf'||file.type==='application/pdf'){
@@ -11,13 +11,13 @@ export async function scanVesselDocument(file:File,progress:(label:string)=>void
   const task=pdfjs.getDocument({data:new Uint8Array(bytes),isEvalSupported:false,enableXfa:false});
   try{
    const pdf=await task.promise;
-   if(pdf.numPages>5)throw Error('Envie um PDF de até cinco páginas.');
-   const canvases:HTMLCanvasElement[]=[];const reads:IntakePage[]=[];
+   const canvases:HTMLCanvasElement[]=[];const reads:IntakePage[]=[];const pages:string[]=[];
    for(let i=1;i<=pdf.numPages;i++){
     const page=await pdf.getPage(i);
     const viewport=page.getViewport({scale:1});
     const content=await page.getTextContent();
     const text=content.items.map(item=>'str' in item?item.str+(item.hasEOL?'\n':' '):'').join('');
+    pages.push(text);
     if(text.trim().length>=30){
      const boxes=content.items.flatMap(item=>'str' in item&&item.str.trim()?[{text:item.str,x:item.transform[4],y:viewport.height-item.transform[5],w:item.width||item.str.length*4,h:item.height||Math.abs(item.transform[3])||10}]:[]);
      const parsed=readIntakePage(text,boxes);
@@ -30,6 +30,11 @@ export async function scanVesselDocument(file:File,progress:(label:string)=>void
      await page.render({canvas,viewport:painted}).promise;canvases.push(canvas);
    }
    if(canvases.length)reads.push(...await recognize(canvases,progress));
+   const joined=pages.join('\n');
+   if(/vig[eê]ncia|seguradora|ap[oó]lice/i.test(joined)){
+    const insurance=readIntakePage(joined);
+    if(insurance.kind==='insurance'||insurance.fields?.insurance_expiry||insurance.fields?.insurance_start)reads.push(insurance);
+   }
    progress('Organizando os campos…');
    return reads;
   }finally{await task.destroy();}

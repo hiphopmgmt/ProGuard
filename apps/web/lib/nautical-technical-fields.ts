@@ -880,8 +880,15 @@ export const technicalFields:TechnicalField[]=[
   "section": "Documentação e certificação"
  },
  {
+  "key": "insurance_start",
+  "label": "Início da vigência",
+  "kind": "date",
+  "options": [],
+  "section": "Documentação e certificação"
+ },
+ {
   "key": "insurance_expiry",
-  "label": "Validade da apólice",
+  "label": "Término da vigência",
   "kind": "date",
   "options": [],
   "section": "Documentação e certificação"
