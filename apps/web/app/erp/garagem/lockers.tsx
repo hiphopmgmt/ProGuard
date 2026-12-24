@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,RefreshCw,X,LockKeyhole,LockKeyholeOpen,Wallet,Search,Check} from 'lucide-react';
+import {DateField} from '../../../components/ui/date-field';
 import {findRenters,lockers,type Customer,type Inventory,type Change,type Locker,type Rental} from './locker-actions';
 import './lockers.css';
 
@@ -93,8 +94,8 @@ function Drawer({box,data,onClose,onUpdate}:{box:Locker;data:Inventory;onClose:(
         {r||customer?<div className="lk-line"><label>Proprietário<strong>{r?.name??customer?.name}</strong></label>
           {!r&&<button type="button" onClick={()=>choose(null)}>Trocar</button>}</div>:<RenterSearch onChoose={choose}/>}
         <div className="lk-dates">
-          <label>Alugado desde<input name="starts" type="date" required readOnly={fixed} defaultValue={r?.starts??data.today}/></label>
-          <label>Até<input name="ends" type="date" required readOnly={fixed} defaultValue={r?.ends}/></label>
+          <label>Alugado desde<DateField mode="date" name="starts" required disabled={fixed} defaultValue={r?.starts??data.today}/></label>
+          <label>Até<DateField mode="date" name="ends" required disabled={fixed} defaultValue={r?.ends}/></label>
         </div>
         {data.finance&&<label>Valor total do período (R$)<input name="amount" inputMode="decimal" placeholder="0,00" required
           pattern="[0-9]+([.,][0-9]{1,2})?" readOnly={fixed} defaultValue={r?.amount?(r.amount/100).toFixed(2).replace('.',','):''}/></label>}

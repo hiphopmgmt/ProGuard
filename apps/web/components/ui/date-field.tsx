@@ -22,9 +22,32 @@ function nextSaturday(day: string) {
   const weekday = current.getUTCDay()
   return shiftDay(day, weekday === 6 ? 0 : 6 - weekday)
 }
-function labelOf(day: string) {
-  const [year, month, date] = day.split("-").map(Number)
-  return new Date(Date.UTC(year, month - 1, date)).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" })
+function displayOf(value: string, mode: "date" | "datetime") {
+  const day = value.slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return ""
+  const shown = day.slice(8, 10) + "/" + day.slice(5, 7) + "/" + day.slice(0, 4)
+  return mode === "datetime" && value.length >= 16 ? shown + " " + value.slice(11, 16) : shown
+}
+function realDay(year: number, month: number, date: number) {
+  const next = new Date(Date.UTC(year, month - 1, date))
+  return next.getUTCFullYear() === year && next.getUTCMonth() === month - 1 && next.getUTCDate() === date
+}
+function parseTyped(raw: string, mode: "date" | "datetime") {
+  const text = raw.trim()
+  if (!text) return ""
+  const match = text.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/) || text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{1,2}):(\d{2}))?$/)
+  if (!match) return null
+  const iso = match[0].includes("-") && match[1].length === 4
+  const year = Number(iso ? match[1] : match[3])
+  const month = Number(iso ? match[2] : match[2])
+  const date = Number(iso ? match[3] : match[1])
+  if (!realDay(year, month, date)) return null
+  const day = String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(date).padStart(2, "0")
+  if (mode === "date" || match[4] == null) return day
+  const hour = String(Number(match[4])).padStart(2, "0")
+  const minute = match[5] == null ? "00" : match[5]
+  if (Number(hour) > 23 || Number(minute) > 59) return null
+  return day + "T" + hour + ":" + minute
 }
 
 type Props = {
@@ -55,6 +78,8 @@ export function DateField({ name, allowEmpty, mode = "datetime", value, defaultV
   const [open, setOpen] = useState(false)
   const [cursor, setCursor] = useState(day.slice(0, 7))
   const [host, setHost] = useState<HTMLElement | null>(null)
+  const [typed, setTyped] = useState("")
+  const typing = useRef(false)
   const root = useRef<HTMLDivElement>(null)
   const pop = useRef<HTMLDivElement>(null)
   const submitted = allowEmpty && value != null ? value : mode === "date" ? day : day + "T" + time
@@ -67,6 +92,10 @@ export function DateField({ name, allowEmpty, mode = "datetime", value, defaultV
     if (mode === "datetime" && next.length >= 16) setTime(next.slice(11, 16))
   }, [value, mode, allowEmpty])
   useEffect(() => {
+    if (typing.current) return
+    setTyped(displayOf(submitted, mode))
+  }, [submitted, mode])
+  useEffect(() => {
     if (!open) return
     function close(event: MouseEvent) {
       const target = event.target
@@ -78,9 +107,9 @@ export function DateField({ name, allowEmpty, mode = "datetime", value, defaultV
   }, [open])
   useLayoutEffect(() => {
     if (!open) return
-    const button = root.current?.querySelector("button")
+    const button = root.current?.querySelector(".pg-date-open")
     const panel = pop.current
-    if (!button || !panel) return
+    if (!(button instanceof HTMLElement) || !panel) return
     const place = () => alignFixed(button, panel, 280)
     place()
     window.addEventListener("resize", place)
@@ -101,16 +130,46 @@ export function DateField({ name, allowEmpty, mode = "datetime", value, defaultV
     if (!allowed(next, min, max)) return
     setDay(next)
     setCursor(next.slice(0, 7))
-    onChange?.(mode === "date" ? next : next + "T" + time)
+    const committed = mode === "date" ? next : next + "T" + time
+    setTyped(displayOf(committed, mode))
+    onChange?.(committed)
   }
   function reveal() {
-    const button = root.current?.querySelector("button")
+    const button = root.current?.querySelector(".pg-date-open")
     setHost(button?.closest("dialog") ?? document.body)
     setOpen(current => !current)
   }
+  function commitTyped(raw: string) {
+    const parsed = parseTyped(raw, mode)
+    if (parsed == null) {
+      setTyped(displayOf(submitted, mode))
+      return
+    }
+    if (!parsed) {
+      if (!allowEmpty) {
+        setTyped(displayOf(submitted, mode))
+        return
+      }
+      setTyped("")
+      onChange?.("")
+      return
+    }
+    if (!allowed(parsed.slice(0, 10), min, max)) {
+      setTyped(displayOf(submitted, mode))
+      return
+    }
+    const committed = mode === "datetime" && parsed.length < 16 ? parsed + "T" + time : parsed
+    setDay(committed.slice(0, 10))
+    setCursor(committed.slice(0, 7))
+    if (mode === "datetime") setTime(committed.slice(11, 16))
+    setTyped(displayOf(committed, mode))
+    onChange?.(committed)
+  }
   function chooseTime(next: string) {
     setTime(next)
-    onChange?.(day + "T" + next)
+    const committed = day + "T" + next
+    setTyped(displayOf(committed, mode))
+    onChange?.(committed)
   }
   const cells = Array.from({ length: month.start + month.days }, (_, index) => {
     if (index < month.start) return null
@@ -118,10 +177,21 @@ export function DateField({ name, allowEmpty, mode = "datetime", value, defaultV
     return month.year + "-" + String(month.monthNumber).padStart(2, "0") + "-" + String(date).padStart(2, "0")
   })
   return <div className="pg-date" ref={root}>
-    <button type="button" className="pg-date-button" aria-label={props["aria-label"]} aria-expanded={open} disabled={disabled} onClick={reveal}>
-      <strong>{submitted ? labelOf(submitted.slice(0,10)) : "Selecionar data"}</strong>
-      {mode === "datetime" && <small>{time}</small>}
-    </button>
+    <div className="pg-date-entry">
+      <input className="pg-date-typed" inputMode="numeric" autoComplete="off" placeholder={mode === "datetime" ? "DD/MM/AAAA HH:MM" : "DD/MM/AAAA"} aria-label={props["aria-label"]} value={typed} disabled={disabled} required={required} onFocus={() => { typing.current = true }} onChange={event => {
+        const next = event.target.value
+        setTyped(next)
+        const parsed = parseTyped(next, mode)
+        if (parsed && allowed(parsed.slice(0, 10), min, max)) {
+          const committed = mode === "datetime" && parsed.length < 16 ? parsed + "T" + time : parsed
+          setDay(committed.slice(0, 10))
+          setCursor(committed.slice(0, 7))
+          if (mode === "datetime") setTime(committed.slice(11, 16))
+          onChange?.(committed)
+        } else if (!next.trim() && allowEmpty) onChange?.("")
+      }} onBlur={event => { typing.current = false; commitTyped(event.target.value) }} />
+      <button type="button" className="pg-date-open" aria-label="Abrir calendário" aria-expanded={open} disabled={disabled} onClick={reveal}>▾</button>
+    </div>
     {open && host && createPortal(<div ref={pop} className="pg-date-pop" role="dialog" aria-label="Calendário">
       <div className="pg-date-shortcuts">
         <button type="button" onClick={() => choose(today)}>Hoje</button>
