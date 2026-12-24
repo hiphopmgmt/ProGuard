@@ -1,10 +1,9 @@
-import {mergeVesselReads,readVesselDocument,readVesselLayout,type VesselRead} from './nautical-document.mjs';
-export type {VesselRead};
-export async function scanVesselDocument(file:File,progress:(label:string)=>void):Promise<VesselRead>{
+import {readIntakePage,type IntakePage} from './nautical-intake.mjs';
+export async function scanVesselDocument(file:File,progress:(label:string)=>void):Promise<IntakePage[]>{
  if(file.size===0||file.size>10*1024*1024)throw Error('Use um documento de até 10 MB.');
  const bytes=await file.arrayBuffer();
  const ext=file.name.split('.').at(-1)?.toLowerCase();
- if(ext==='pdf'){
+ if(ext==='pdf'||file.type==='application/pdf'){
   progress('Lendo o PDF neste aparelho…');
   const pdfjs=await import('pdfjs-dist');
   pdfjs.GlobalWorkerOptions.workerSrc='/finance-assets/pdf.worker.min.mjs';
@@ -12,7 +11,7 @@ export async function scanVesselDocument(file:File,progress:(label:string)=>void
   try{
    const pdf=await task.promise;
    if(pdf.numPages>5)throw Error('Envie um PDF de até cinco páginas.');
-   const canvases:HTMLCanvasElement[]=[];const reads:VesselRead[]=[];
+   const canvases:HTMLCanvasElement[]=[];const reads:IntakePage[]=[];
    for(let i=1;i<=pdf.numPages;i++){
     const page=await pdf.getPage(i);
     const viewport=page.getViewport({scale:1});
@@ -20,20 +19,20 @@ export async function scanVesselDocument(file:File,progress:(label:string)=>void
     const text=content.items.map(item=>'str' in item?item.str+(item.hasEOL?'\n':' '):'').join('');
     if(text.trim().length>=30){
      const boxes=content.items.flatMap(item=>'str' in item&&item.str.trim()?[{text:item.str,x:item.transform[4],y:viewport.height-item.transform[5],w:item.width||item.str.length*4,h:item.height||Math.abs(item.transform[3])||10}]:[]);
-     reads.push(readVesselLayout(boxes));
-    }else{
-     const base=viewport;
+     const parsed=readIntakePage(text,boxes);
+     if(parsed.kind!=='unknown'){reads.push(parsed);continue;}
+    }
+    const base=viewport;
      const painted=page.getViewport({scale:Math.min(2,2200/Math.max(base.width,base.height))});
      const canvas=document.createElement('canvas');
      canvas.width=Math.ceil(painted.width);canvas.height=Math.ceil(painted.height);
      await page.render({canvas,viewport:painted}).promise;canvases.push(canvas);
-    }
    }
    if(canvases.length)reads.push(...await recognize(canvases,progress));
    progress('Organizando os campos…');
-   return mergeVesselReads(reads);
+   return reads;
   }finally{await task.destroy();}
- }else if(['png','jpg','jpeg','webp'].includes(ext||'')){
+ }else if(['png','jpg','jpeg','webp'].includes(ext||'')||['image/png','image/jpeg','image/webp'].includes(file.type)){
   if(!['image/png','image/jpeg','image/webp',''].includes(file.type))throw Error('Use JPG, PNG, WEBP ou PDF.');
   const bitmap=await createImageBitmap(file);
   try{
@@ -46,17 +45,17 @@ export async function scanVesselDocument(file:File,progress:(label:string)=>void
    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
    const reads=await recognize([canvas],progress);
    progress('Organizando os campos…');
-   return mergeVesselReads(reads);
+   return reads;
   }finally{bitmap.close();}
  }else throw Error('Use JPG, PNG, WEBP ou PDF.');
 }
 async function recognize(images:(Blob|HTMLCanvasElement)[],progress:(label:string)=>void){
  const {createWorker,PSM}=await import('tesseract.js');
  progress('Reconhecendo o texto neste aparelho…');
- const worker=await createWorker(['por','eng'],1,{workerPath:'/finance-assets/worker.min.js',corePath:'/finance-assets/core'});
- await worker.setParameters({user_defined_dpi:'300',tessedit_pageseg_mode:PSM.SINGLE_COLUMN});
+ const worker=await createWorker(['por','eng'],1,{workerPath:'/finance-assets/worker.min.js',corePath:'/finance-assets/core',langPath:'/finance-assets',cachePath:'nautical-v1'});
  try{
-  const reads:VesselRead[]=[];
+  await worker.setParameters({user_defined_dpi:'300',tessedit_pageseg_mode:PSM.SINGLE_COLUMN});
+  const reads:IntakePage[]=[];
   for(const image of images){
    const r=await worker.recognize(image,{},{text:true,blocks:true});
    const words=(r.data.blocks??[]).flatMap(block=>block.paragraphs.flatMap(paragraph=>paragraph.lines.flatMap(line=>line.words))).flatMap(word=>{
@@ -64,8 +63,7 @@ async function recognize(images:(Blob|HTMLCanvasElement)[],progress:(label:strin
     if(!text)return [];
     return [{text,x:word.bbox.x0,y:word.bbox.y0,w:Math.max(1,word.bbox.x1-word.bbox.x0),h:Math.max(1,word.bbox.y1-word.bbox.y0)}];
    });
-   const layout=words.length?readVesselLayout(words):null;
-   reads.push(mergeVesselReads([layout,readVesselDocument(r.data.text||'')]));
+   reads.push({...readIntakePage(r.data.text||'',words),ocr:true});
   }
   return reads;
  }finally{await worker.terminate();}

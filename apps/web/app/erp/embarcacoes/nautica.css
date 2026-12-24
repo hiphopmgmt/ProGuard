@@ -195,3 +195,7 @@
 .nt-sheet .nt-detail-tabs{display:flex;overflow:auto;gap:5px;padding:7px 12px}
 .nt-sheet .nt-detail-tabs button{flex-shrink:0;border:0;border-radius:11px;padding:11px;color:#415975}
 .nt-sheet .nt-detail-tabs button.active{background:#112d50;color:#fff}
+
+.nt-intake { display:grid; gap:8px; padding:14px; border:1px solid #abc9f2; border-radius:14px; background:#f2f7ff; color:#163766; overflow-wrap:anywhere }
+.nt-intake p { margin:0; line-height:1.45 }
+.nt-intake button { width:fit-content; max-width:100%; white-space:normal }
