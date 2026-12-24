@@ -3,7 +3,8 @@ import test from 'node:test';
 import {readFile,readdir} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist';
-import {financeCompanies,resolveFinanceCompany,financeCompanyQuery} from '../apps/web/lib/finance-companies.mjs';
+import {financeCompanies,resolveFinanceCompany,financeCompanyQuery,emptyCompanyReport} from '../apps/web/lib/finance-companies.mjs';
+import {validateReport} from '../apps/web/lib/mary-finance.mjs';
 
 test('finance company switch defaults to ProGuard and keeps the selected slug',()=>{
  assert.deepEqual(financeCompanies.map(company=>company.name),['ProGuard','Compra e Venda','Porto do Bonfim','ProBoats','Pousada']);
@@ -12,6 +13,11 @@ test('finance company switch defaults to ProGuard and keeps the selected slug',(
  assert.equal(resolveFinanceCompany('unknown').slug,'proguard');
  assert.equal(financeCompanyQuery('proguard',{period:'last30'}),'?period=last30');
  assert.equal(financeCompanyQuery('proboats',{period:'today'}),'?empresa=proboats&period=today');
+ const sample={from:'2026-12-01',to_exclusive:'2026-12-24',as_of:'2026-12-23',currency:'BRL',basis:'erp_verified_movements',departments:[{id:'dept',name:'Pousada'}],cash:{incoming_minor:'42000',outgoing_minor:'0',net_minor:'42000',count:1},previous:{incoming_minor:'0',outgoing_minor:'0',count:0},open:{receivable_minor:'0',payable_minor:'0',overdue_receivable_minor:'0',overdue_payable_minor:'0',next7_receivable_minor:'0',next7_payable_minor:'0',undated_count:0},pending:{settlements:0,drafts:0,duplicate_evidence_groups:0},daily:[{date:'2026-12-23',incoming_minor:'42000',outgoing_minor:'0'}],by_department:[{id:'dept',name:'Pousada',incoming_minor:'42000',outgoing_minor:'0',count:1}],alerts:[]};
+ const empty=validateReport(emptyCompanyReport(sample));
+ assert.equal(empty.cash.incoming_minor,'0');
+ assert.equal(empty.daily.length,0);
+ assert.equal(empty.by_department[0].count,0);
 });
 
 test('finance report separates verified cash by company',async t=>{

@@ -9,6 +9,20 @@ export function resolveFinanceCompany(slug){
  const key=typeof slug==='string'?slug.trim().toLowerCase():'';
  return financeCompanies.find(company=>company.slug===key)||financeCompanies[0];
 }
+export function emptyCompanyReport(report){
+ if(!report)return null;
+ const zero='0';
+ return {
+  ...report,
+  cash:{incoming_minor:zero,outgoing_minor:zero,net_minor:zero,count:0},
+  previous:{incoming_minor:zero,outgoing_minor:zero,count:0},
+  open:{receivable_minor:zero,payable_minor:zero,overdue_receivable_minor:zero,overdue_payable_minor:zero,next7_receivable_minor:zero,next7_payable_minor:zero,undated_count:0},
+  pending:{settlements:0,drafts:0,duplicate_evidence_groups:0},
+  daily:[],
+  by_department:report.by_department.map(row=>({...row,incoming_minor:zero,outgoing_minor:zero,count:0})),
+  alerts:[]
+ };
+}
 export function financeCompanyQuery(slug,extra={}){
  const company=resolveFinanceCompany(slug);
  const query=new URLSearchParams();
