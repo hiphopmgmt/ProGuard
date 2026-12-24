@@ -211,6 +211,17 @@ export function jetPaint(input, override) {
   };
 }
 
+export function launchPaint(input,override) {
+  const base = paintOf(input);
+  const hull = pickHex(override?.hull, base.hull);
+  const panel = pickHex(override?.panel, pickHex(override?.hull, null) ? hull : base.accent || hull);
+  return {hull, panel};
+}
+
+export function isLaunch(type) {
+  return /lancha/.test(fold(type)) && kindOf(type) === 'boat';
+}
+
 export function kindOf(type) {
   const text = fold(type);
   if (!text) return 'unknown';
@@ -461,13 +472,13 @@ function buildJetski() {
   return faces;
 }
 
-function buildBoat(sport = false) {
+function buildBoat() {
   const length = 6.9;
   const deckAt = (t) => 0.94 + 0.04 * Math.sin(t * Math.PI) + t*t*0.14;
   const faces = hullMesh({
     length,
     beam: 2.46,
-    stations: sport ? 16 : 28,
+    stations: 28,
     deckOf: deckAt,
     keelOf: (t) => 0.13 + t**5*0.89,
     beamOf: (t) => {
@@ -486,25 +497,6 @@ function buildBoat(sport = false) {
   });
   const xOf = (t) => -length / 2 + length * t;
   faces.push(...box(xOf(.33),1.035,0,3.78,.06,1.84,'wood'));
-  if (sport) {
-    faces.push(...box(xOf(.045),.99,0,.75,.09,1.94,'wood'));
-    faces.push(...box(xOf(.18),1.13,0,1.12,.2,1.78,'upholstery'));
-    faces.push(...box(xOf(.28),1.25,0,.15,.39,1.78,'upholstery'));
-    for (const z of [-.48,.48]) {
-      faces.push(...box(xOf(.44),1.17,z,.58,.23,.56,'upholstery'));
-      faces.push(...box(xOf(.40),1.32,z,.13,.46,.56,'upholstery'));
-    }
-    faces.push(...box(xOf(.58),1.18,0,.54,.3,1.65,'console'));
-    faces.push(...windshield(xOf(.66),-.86,.86,1.06,.48,.48));
-    for (const side of [-1,1]) {
-      const pane = [[xOf(.36),1.065,side*.98],[xOf(.59),1.54,side*.86],
-        [xOf(.66),1.06,side*.86],[xOf(.42),1.055,side*.98]];
-      faces.push({pts:side===1?pane.reverse():pane,mat:'glass'});
-    }
-    faces.push(...box(xOf(.59),1.55,0,.045,.04,1.75,'metalDark'));
-    faces.push(...box(xOf(.744),1.1,0,1.16,.115,1.03,'upholstery'));
-    return faces;
-  }
   for(let i=-5;i<=5;i++){
     faces.push(...box(xOf(.052),1.012,i*.165,.65,.055,.151,'wood'));
   }
@@ -620,8 +612,6 @@ function buildUnknown() {
 const MESHES = {
   jetski: buildJetski(),
   boat: buildBoat(),
-  // Keep the established boat footprint and placement coordinates.
-  launch: buildBoat(true),
   catamaran: buildCatamaran(),
   unknown: buildUnknown(),
 };
@@ -649,6 +639,9 @@ export function meshStats(kind) {
     minX: min[0], maxX: max[0], minY: min[1], maxY: max[1], minZ: min[2], maxZ: max[2],
   };
 }
+
+// The same physical footprint is reused for all slots of a given kind.
+const footprints = Object.fromEntries(Object.keys(MESHES).map(kind => [kind, meshStats(kind)]));
 
 export function craftMesh(kind) {
   return (MESHES[kind] || MESHES.unknown).map((face) => ({
@@ -980,7 +973,7 @@ function placeColumn(slots, block, facing, x0, x1, size) {
   const xAisle = facing > 0 ? x1 : x0;
   const placed = slots.map((slot, index) => {
     const kind = slot.occupied ? kindOf(slot.vessel_type) : 'empty';
-    const stats = kind === 'empty' ? null : meshStats(kind);
+    const stats = kind === 'empty' ? null : footprints[kind];
     const length = stats ? Math.max(0.4, stats.maxX - stats.minX) : 1.2;
     const bowX = xAisle - facing * 0.5;
     const sternX = bowX - facing * length;
@@ -1282,10 +1275,11 @@ export function composeScene(slots, pair, width, height, options = {}) {
         paint: padColor,
       });
       if (!slot.occupied) continue;
-      const stats = meshStats(slot.kind);
+      const stats = footprints[slot.kind];
       const shiftX = slot.bowX - column.facing * stats.maxX;
-      const paint = slot.kind === 'jetski' ? jetPaint(slot.hull_color, slot.paint) : paintOf(slot.hull_color);
-      const kind = slot.kind === 'boat' && /lancha/i.test(slot.vessel_type) ? 'launch' : slot.kind;
+      const kind = isLaunch(slot.vessel_type) ? 'launch' : slot.kind;
+      const paint = kind === 'launch' ? launchPaint(slot.hull_color, slot.paint)
+        : kind === 'jetski' ? jetPaint(slot.hull_color, slot.paint) : paintOf(slot.hull_color);
       craft.push({slot, column, shiftX, paint, kind});
       probes.push([(slot.bowX + slot.sternX) / 2, 1.25, slot.cz]);
     }
@@ -1349,10 +1343,22 @@ export function composeScene(slots, pair, width, height, options = {}) {
     return {x: raw.x * scale + ox, y: raw.y * scale + oy, depth: raw.depth};
   };
   const stamps = [];
+  const launches = [];
   const stampJets = craft.filter((item) => item.kind === 'jetski').length > 8;
   for (const item of craft) {
     const at = mapPoint([(item.slot.bowX + item.slot.sternX) / 2, 0.4, item.slot.cz]);
     const away = item.slot.stage === 'navigating' ? 0.34 : 1;
+    if (item.kind === 'launch') {
+      const {bowX,sternX,cz}=item.slot;
+      const bow=mapPoint([bowX,.78,cz]);
+      const stern=mapPoint([sternX,.78,cz]);
+      const w=Math.abs(bow.x-stern.x)*1.03;
+      const h=w*248/640;
+      launches.push({x:(bow.x+stern.x-w)/2,y:(bow.y+stern.y-h)/2,w,h,
+        facing:item.column.facing, opacity:away, ...item.paint});
+      shadows.push({pts:ellipse((bowX+sternX)/2,cz,3.22,1.05),mat:'shadow',paint:null,fog:away});
+      continue;
+    }
     if (stampJets && item.kind === 'jetski') {
       const box = jetScreenBox(item.column.facing, item.shiftX, item.slot.cz, mapPoint);
       stamps.push({
@@ -1446,6 +1452,7 @@ export function composeScene(slots, pair, width, height, options = {}) {
     solids: vessels.sort((a, b) => b.depth - a.depth)
       .flatMap(({group, ordered}) => ordered ? compactMesh(group.map(emit).filter(Boolean)) : sortFaces(group)),
     stamps,
+    launches,
     bays,
     columns,
     plan,

@@ -4,6 +4,7 @@ import {memo, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {baySummary, clampPan, clampZoom, composeScene, panToCenter, type JetStamp, type Scene, type SceneBay} from './models.mjs';
 import {jetBitmap, peekJetBitmap} from './jet-bitmap.mjs';
 import './scene.css';
+import {LaunchImage} from './launch-art';
 
 import {noticeCount, mismatch, type Slot} from './data';
 import {ArrowDownToLine, LockKeyhole, Plus, Ship, Warehouse} from 'lucide-react';
@@ -372,6 +373,7 @@ const Geometry=memo(function Geometry({scene,uid,bitmapsReady}:{scene:Scene;uid:
                 {scene.shadows.map((path, index) => <path key={'s' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity}/>)}
               </g>
               {scene.solids.map((path, index) => <path key={'v' + index} d={path.d} fill={path.fill} fillOpacity={path.opacity} stroke={path.fill} strokeWidth=".62" strokeLinejoin="round" strokeOpacity={path.opacity}/>)}
+              {scene.launches.map((stamp,index)=><LaunchImage key={index} stamp={stamp}/>)}
               {(scene.stamps ?? []).map((stamp: JetStamp, index) => <JetStampImage key={stamp.key + ':' + index} stamp={stamp} ready={bitmapsReady}/>)}
             </g>;
 });

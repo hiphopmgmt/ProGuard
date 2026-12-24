@@ -9,7 +9,15 @@ and registered secondary colors take precedence. No database changes.
 Verify with `node --test tests/garage*.test.mjs`. Revert the commit to restore the procedural mesh.
 
 ## Nautical garage — launch
-Run `blender -b -P tools/garage/boat.py` to regenerate lancha.mjs.
-Only occupied boat slots with type containing Lancha use the new mesh.
-The hull follows hull_color. Preserve the existing boat footprint and other vessel types.
-Revert this change to restore the generic mesh without a data migration.
+
+Rebuild the three bundled views from the original dayboat geometry with Blender 4.3 and ImageMagick (WebP support) from the repository root.
+
+```sh
+blender -b -P tools/garage/dayboat.py
+bash tools/garage/pack-dayboat.sh
+node --test tests/garage*.test.mjs
+```
+
+Both commands use /tmp/dayboat by default. Set OUT to change the intermediate directory. Each WebP stacks three equal-height layers for fixed lighting and the contributions of the upper and lower paint. Keep the map aspect ratio at 640 × 248 in sync with models.mjs. The map caches up to 32 color combinations. The vessel drawer loads its angles independently.
+
+Only occupied boat spaces with type containing Lancha use this artwork. The earlier boat.py generator is no longer used by this renderer. Revert the change to restore the previous mesh. No data migration is needed.

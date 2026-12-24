@@ -11,7 +11,8 @@ import {garageDetail,type Detail} from './actions';
 import {alerts,stages,type GarageData,type Slot} from './data';
 import {Brand} from './brand';
 import {JetPaintStudio} from './jet-paint';
-import {kindOf, type JetOverride} from './models.mjs';
+import {LaunchPaintStudio} from './launch-paint';
+import {isLaunch,kindOf, type JetOverride} from './models.mjs';
 import {VesselStatement} from './statement';
 import {Placement} from './placement';
 import {DateField} from '../../../components/ui/date-field';
@@ -104,8 +105,8 @@ function RecordInfo({detail:d,slot:s,onUploaded}:{detail:Detail;slot:Slot;onUplo
   </>;
 }
 
-type Props={mode?:"request"|"finance"|"info";data:GarageData;slots:Slot[];onClose:()=>void;onPaint?:(id:string,paint:JetOverride|null)=>void};
-export function GarageDrawer({mode,data,slots,onClose:finish,onPaint}:Props){
+type Props={paints?:Record<string,JetOverride>;mode?:"request"|"finance"|"info";data:GarageData;slots:Slot[];onClose:()=>void;onPaint?:(id:string,paint:JetOverride|null)=>void};
+export function GarageDrawer({paints,mode,data,slots,onClose:finish,onPaint}:Props){
   const dialog=useRef<HTMLDialogElement>(null);
   const onClose=()=>exitDialog(dialog.current,finish);
   const router=useRouter();
@@ -205,6 +206,7 @@ export function GarageDrawer({mode,data,slots,onClose:finish,onPaint}:Props){
           {tab==='care'&&records.length>0&&<Care vessels={records} onChange={refresh} initialKind={kind}/>}
           {tab==='place'&&<fieldset disabled={busy}><Placement slot={s} data={data} submit={submit}/></fieldset>}
           {tab==='info'&&vesselId&&<>
+            {isLaunch(s.vessel_type)&&<LaunchPaintStudio key={vesselId+':'+s.hull_color} vesselId={vesselId} hullColor={s.hull_color} initial={paints?.['launch:'+vesselId]} onChange={onPaint??(()=>undefined)}/>}
             {kindOf(s.vessel_type)==='jetski'&&<JetPaintStudio key={`${vesselId}:${s.hull_color??''}`} vesselId={vesselId} hullColor={s.hull_color} onChange={onPaint??(()=>undefined)}/>}
             {s.has_photo&&<img className="gd-photo" src={`/api/nautica/photo?id=${vesselId}&v=${s.version}`} alt={s.name??'Embarcação'}/>}
             <div className="gd-stats"><span><Anchor size={15}/>{stages[s.stage??'']??'Guardada'}</span>

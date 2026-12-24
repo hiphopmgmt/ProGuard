@@ -10,7 +10,8 @@ import {GarageDrawer} from './drawer';
 import {GarageScene, invalidDrop} from './scene';
 import {saveSpace} from './actions';
 import {useToast} from '../../../components/ui/toaster';
-import {kindOf,paintOf} from './models.mjs';
+import {readLaunchPaints} from './launch-paint';
+import {isLaunch,kindOf,paintOf} from './models.mjs';
 import {readJetPaints} from './jet-paint';
 import type {JetOverride} from './models.mjs';
 import {type GarageEvent} from './schedule';
@@ -346,7 +347,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
   const pair = active === 'A+B' || active==='all-jets';
   const levelLabel = active==='all-jets'?'Todos os jets':pair ? 'Bloco A + Bloco B' : blocks.find(block => block.code === active)?.label || active;
   const placed = useMemo(() => slips.filter(slot => active==='all-jets'?slot.occupied&&!slot.restricted&&kindOf(slot.vessel_type)==='jetski':slotOnLevel(slot.block, active)).sort(compareSlots).map(slot => {
-    const paint = slot.vessel_id ? paints[slot.vessel_id] : undefined;
+    const paint = slot.vessel_id ? paints[(isLaunch(slot.vessel_type)?'launch:':'')+slot.vessel_id] : undefined;
     return paint ? {...slot, paint} : slot;
   }), [slips, active, paints]);
   const sceneMarks = marks.filter(code => placed.some(slot => slot.code === code));
@@ -429,7 +430,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
     });
   }, []);
 
-  useEffect(() => { setPaints(readJetPaints()); }, []);
+  useEffect(() => { setPaints({...readJetPaints(),...readLaunchPaints()}); }, []);
 
   useEffect(() => {
     const codes = new Set(pool.map(slot => slot.vessel_id));
@@ -853,7 +854,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
       </>}
       <button type="button" onClick={() => copyValue(menu.code)}><Copy/>Copiar vaga</button>
     </div> : null}
-    {currentDrawer?.length === drawerSlots?.length && currentDrawer ? <GarageDrawer mode={drawerMode} data={data} slots={currentDrawer} onClose={closeDrawer} onPaint={(id, paint) => setPaints(current => {
+    {currentDrawer?.length === drawerSlots?.length && currentDrawer ? <GarageDrawer paints={paints} mode={drawerMode} data={data} slots={currentDrawer} onClose={closeDrawer} onPaint={(id, paint) => setPaints(current => {
       const next = {...current};
       if (paint) next[id] = paint;
       else delete next[id];

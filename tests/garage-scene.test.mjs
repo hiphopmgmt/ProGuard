@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  paintOf, jetPaint, jetOverride, kindOf, stageLabel, heatStep, baySummary, luminance, hexToRgb,
+  paintOf, launchPaint, jetPaint, jetOverride, kindOf, stageLabel, heatStep, baySummary, luminance, hexToRgb,
   meshStats, craftMesh, culledCount, renderCraft,
   arrangeSlots, composeScene, clampPan, panToCenter, clampZoom, jetPicture,
 } from '../apps/web/app/erp/garagem/models.mjs';
@@ -328,13 +328,37 @@ test('launch uses registered hull paint while preserving fixed fittings and exis
   ], false, 1100, 680);
   const blue = scene('azul marinho'), red = scene('vermelho');
   assert.deepEqual(blue.bays, red.bays);
-  assert.ok(blue.solids.some(p => p.opacity < 1));
-  assert.ok(blue.solids.some(p => p.fill === red.solids.find(r => r.d === p.d)?.fill));
-  assert.ok(blue.solids.some(p => {
-    const [r,,b] = hexToRgb(p.fill);
-    return b > r + 30 && red.solids.some(q => q.d === p.d && hexToRgb(q.fill)[0] > 120);
+  assert.equal(blue.launches.length,1);
+  assert.equal(blue.launches[0].hull,paintOf('azul marinho').hull);
+  assert.equal(red.launches[0].hull,paintOf('vermelho').hull);
+  assert.equal(scene('azul marinho','Veleiro').launches.length,0);
+  const registered = launchPaint('branco e azul');
+  assert.notEqual(registered.hull, registered.panel);
+  assert.deepEqual(launchPaint('branco e azul',{hull:'bad'}),registered);
+  assert.deepEqual(launchPaint('branco e azul',{hull:'#10365e'}),{hull:'#10365e',panel:'#10365e'});
+});
+
+test('launch map uses one lightweight image per occupied bay and faces the aisle',()=>{
+  const paint={hull:'#123456',panel:'#abcdef'};
+  const fleet=Array.from({length:60},(_,i)=>slot('C'+(i+1),'C',{
+    occupied:true,vessel_type:'Lancha',paint,stage:i===0?'navigating':'stored'
   }));
-  assert.notEqual(blue.solids.length, scene('azul marinho','Veleiro').solids.length);
+  for(const [width,height] of [[390,440],[1366,780]]){
+    const scene=composeScene(fleet,false,width,height);
+    assert.equal(scene.solids.length,0);
+    assert.equal(scene.launches.length,60);
+    assert.equal(scene.launches.filter(s=>s.opacity===.34).length,1);
+    assert.deepEqual(new Set(scene.launches.map(s=>s.facing)),new Set([1,-1]));
+    for(const {x,y,w,h,hull,panel} of scene.launches){
+      assert.deepEqual({hull,panel},paint);
+      assert.ok(w>0&&h>0&&x>=0&&y>=0&&x+w<=scene.width&&y+h<=scene.height);
+    }
+  }
+  for(const view of ['map','three','side']){
+    const file=fs.readFileSync(new URL('../apps/web/public/garage-dayboat/'+view+'.webp',import.meta.url));
+    assert.equal(file.toString('ascii',8,12),'WEBP');
+    assert.ok(file.length<(view==='map'?40000:80000));
+  }
 });
 
 test('phone overview fits long uneven rows and the external jet block',()=>{

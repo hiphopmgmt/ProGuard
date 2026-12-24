@@ -102,3 +102,29 @@ dialog.gd .gd-buttons>.gd-main{grid-column:1/-1;background:#102c50}
 .gd .gd-register a{display:flex;justify-content:center;align-items:center;gap:8px;background:#112e52;color:white;padding:13px 10px;border-radius:12px;text-decoration:none}
 .gd-register small{text-align:center;color:#526680}
 @media(max-width:440px){dialog.gd nav svg{display:none}dialog.gd nav button{padding:10px 6px}}
+
+.gd-launch { display:grid; gap:12px; margin-bottom:20px; min-width:0 }
+.gd-launch-head,.gd-launch-row,.gd-launch-row label,.gd-launch-swatches { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap }
+.gd-launch-row label { color:#233f62; font-size:13px; font-weight:600; min-width:94px }
+.gd-launch-row input[type=color] { padding:2px; width:36px; height:34px; border:1px solid #ccd7e4; border-radius:9px; background:white; cursor:pointer }
+.gd-launch-head strong { font-size:15px; letter-spacing:-.02em }
+.gd-launch-art { display:grid; align-items:center; position:relative; border-radius:16px; overflow:hidden; background:linear-gradient(154deg,#f7fafd,#e3ebf4); aspect-ratio:1.95 }
+.gd-launch-art::before { content:''; position:absolute; inset:66% 12% 12%; border-radius:50%; background:radial-gradient(ellipse,#17365947,transparent 70%); transform:rotate(6deg) }
+.gd-launch-art canvas { width:100%; height:auto; position:relative; display:block }
+.gd-launch-art [role=alert] { position:absolute; inset:40% 10%; text-align:center }
+.gd .gd-launch button { line-height:1.25; font-family:inherit; font-size:12px; font-weight:600; cursor:pointer; border:0; border-radius:10px; min-height:38px; color:#324c6d; background:#eff3f8; padding:8px 12px }
+.gd-launch-segment { display:flex; border-radius:12px; background:#edf1f6; padding:3px; gap:2px }
+.gd .gd-launch-segment button { flex:1; min-height:32px; background:transparent; padding:6px 10px; white-space:nowrap }
+.gd .gd-launch-segment button[aria-pressed=true] { background:white; box-shadow:0 1px 4px #15365525; color:#114da5 }
+.gd .gd-launch-swatches { gap:5px; padding:4px 3px }
+.gd .gd-launch-swatches button { border-radius:50%; min-height:26px; width:26px; height:26px; padding:0; box-shadow:inset 0 0 0 1px #0b254422 }
+.gd .gd-launch-swatches button[aria-pressed=true] { outline:2px solid #1a61cc; outline-offset:2px }
+.gd .gd-launch button:focus-visible { outline:3px solid #5799f5; outline-offset:2px }
+.gd .gd-launch .gd-launch-save { background:#155eef; color:white }
+.gd-launch small { font-size:12px; line-height:1.4; color:#536982 }
+@media(max-width:450px){
+ .gd-launch-row { gap:2px }
+ .gd-launch-row label { width:100%; justify-content:flex-start; gap:12px }
+ .gd-launch-swatches { flex:1 0 100% }
+ .gd .gd-launch-swatches button { width:clamp(25px,7.4vw,32px); height:clamp(25px,7.4vw,32px) }
+}
