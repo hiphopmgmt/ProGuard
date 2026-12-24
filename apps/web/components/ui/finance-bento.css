@@ -27,4 +27,8 @@
 .pgb-live .pgb-dept-bar i{height:100%;display:block;border-radius:5px;background:#c1d4ef}
 .pgb-live .pgb-card.pgb-bottom{min-height:290px}
 .pgb-live .pgb-card-head h2{color:#fff}
+.finance-companies{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.finance-companies a{display:inline-flex;align-items:center;min-height:36px;padding:7px 12px;border:1px solid #d5deea;border-radius:999px;background:#fff;color:#17345f;font-size:13px;font-weight:600;text-decoration:none}
+.finance-companies a[aria-current=page]{background:#17345f;border-color:#17345f;color:#fff}
+.finance-company-note{margin:0 0 12px;color:#5c6b80;font-size:13px}
 @container(max-width:440px){.pgb-live .pgb-segments a{padding:7px 8px}.pgb-live .pgb-card.pgb-kpi{min-height:165px}.pgb-live .pgb-list>div>span{white-space:normal}.pgb-live .pgb-card.pgb-bottom{min-height:260px}}
