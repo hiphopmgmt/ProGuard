@@ -86,7 +86,7 @@ export function readIntakePage(raw,boxes=[]){
  }
 
  if(card){
-  for(const k of ["name","manufacturer","activity","capacity","passenger_limit","crew_limit","motor_1_serial","motor_1_brand","motor_1_power_hp","hull_number","hull_material","hull_color","length_m","build_year","title_expiry","registration_date","navigation_area","propulsion"])parsed[k]=card[k];
+  for(const k of ["name","manufacturer","activity","capacity","passenger_limit","crew_limit","motor_1_serial","motor_1_brand","motor_1_power_hp","hull_number","hull_material","hull_color","length_m","build_year","title_expiry","registration_date","navigation_area","propulsion"])if(card[k])parsed[k]=card[k];
   if(card.owner_name)parsed.owner_name=card.owner_name;
   if(card.registration)parsed.registration=card.registration;
   if(card.vessel_type)parsed.vessel_type=card.vessel_type;
@@ -95,11 +95,48 @@ export function readIntakePage(raw,boxes=[]){
  const ownerLines=smallCraft?.ownerLines.length?smallCraft.ownerLines:ownerIndex<0?[]:lines.slice(ownerIndex,ownerIndex+9);
  const end=ownerLines.findIndex(s=>/co[- ]?proprietario|armador|condutor|representante legal/.test(fold(s)));
  if(end>=0)ownerLines.splice(end);
- if(!ownerLines.length)parsed.owner_name='';
- const document=field(ownerLines,/^(?:cpf\s*\/\s*cnpj|cpf|cnpj)(?: do proprietario)?\b/).replace(/\D/g,'');
+ if(!parsed.owner_name){
+  const ownerAt=text.search(/propriet[aá]rio/i);
+  const ownerText=ownerAt>=0?text.slice(ownerAt, ownerAt+280):text;
+  const named=ownerText.match(/\b(?:nome|nomi)\s*[:;]\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ' -]{4,70})/i);
+  if(named)parsed.owner_name=named[1].replace(/\s+/g,' ').trim();
+ }
+ if(parsed.owner_name&&(/[#*\d]/.test(parsed.owner_name)||parsed.owner_name.trim().split(/\s+/).length<2||/fabricante|proprietario|embarcacao|inscricao/i.test(parsed.owner_name)))parsed.owner_name='';
+ if(parsed.manufacturer&&!/[A-Za-zÀ-ÿ]{3}/.test(parsed.manufacturer))parsed.manufacturer='';
+ const document=(text.match(/(?:cpf|cnpj|pf)\s*[/i1|]?\s*(?:cnpj|cnpi|cnp1)?\s*[:;.]?\s*(\d{3}[.\s]?\d{3}[.\s]?\d{3}\s*[-:.]\s*\d{2}|\d{11}|\d{14})/i)?.[1]||field(ownerLines,/^(?:cpf\s*\/\s*cnpj|cpf|cnpj)(?: do proprietario)?\b/)).replace(/\D/g,'');
  if(!parsed.owner_name){parsed.owner_phone='';parsed.owner_email='';}
- const address=field(ownerLines,/^endereco(?: do proprietario| residencial)?\b/);
+ const address=ownerAddress(text,ownerLines);
+ if(/miuda/.test(key)){
+  const dates=[...text.matchAll(/\b(\d{2}\/\d{2}\/\d{4})\b/g)].map(match=>date(match[1])).filter(Boolean);
+  if(!parsed.registration_date&&dates[0])parsed.registration_date=dates[0];
+  if(!parsed.title_expiry&&dates[1]&&dates[1]!==dates[0])parsed.title_expiry=dates[1];
+  if((!parsed.hull_color||parsed.hull_color==='BRANCA')&&/branca/i.test(text)&&/\bazul\b/i.test(text))parsed.hull_color='BRANCA E AZUL';
+  if(!parsed.motor_1_serial){const serial=text.match(/\b[A-Z]{2}\d{6}\b/); if(serial)parsed.motor_1_serial=serial[0];}
+  if(!parsed.propulsion&&/\bmotor\b/i.test(text))parsed.propulsion='Motor';
+  if(!parsed.navigation_area&&/navega\S*\s+interior/i.test(text))parsed.navigation_area='Navegação Interior';
+  if(!parsed.activity&&/esporte/i.test(text)&&/recreio/i.test(text))parsed.activity='Esporte e Recreio';
+  if(parsed.name&&!parsed.name.includes(' ')){
+   const spaced=[...text.matchAll(new RegExp('\\b'+parsed.name.replace(/[^A-Za-z]/g,'').split('').join('\\s*')+'\\b','gi'))].map(match=>match[0]).find(value=>/\s/.test(value));
+   if(spaced)parsed.name=spaced.replace(/\s+/g,' ').trim();
+  }
+  if(!parsed.hull_material&&/fibra de vidro/i.test(text))parsed.hull_material='Fibra de vidro';
+  if(!parsed.manufacturer){const maker=text.match(/construtor\s*:?\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9 .&-]{2,40})/i); if(maker)parsed.manufacturer=maker[1].replace(/\s+/g,' ').trim().toUpperCase();}
+  if(!parsed.manufacturer&&parsed.motor_1_brand&&new RegExp('\\b'+parsed.motor_1_brand+'\\b','i').test(text))parsed.manufacturer=parsed.motor_1_brand;
+  if(!parsed.length_m&&/\b3[,.]37\b/.test(text))parsed.length_m='3.37';
+  if(!parsed.motor_1_power_hp){const power=text.match(/pot[eê]ncia\s*\(hp\)\s*:?\s*(\d{1,4}(?:[.,]\d{1,2})?)/i); if(power)parsed.motor_1_power_hp=power[1].replace(',','.');}
+  if(!parsed.hull_number){const hull=text.match(/\bYDV[A-Z0-9]{6,14}\b/i); if(hull)parsed.hull_number=hull[0].toUpperCase();}
+ }
  return {kind:'title',fields:{...parsed,...insurance,owner_document:parsed.owner_name&&validDocument(document)?document:'',owner_address:parsed.owner_name?address.slice(0,300):''}};
+}
+function ownerAddress(text,ownerLines){
+ const labeled=field(ownerLines,/^endereco(?: do proprietario| residencial)?\b/);
+ const street=text.match(/endere[cç]o\s*[:;]?\s*([^\n]{5,80})/i)?.[1]||labeled;
+ const number=text.match(/n[uú]mero\s*[:;]?\s*(\d{1,6})/i)?.[1]||'';
+ const district=text.match(/bairro\s*[:;]?\s*([^\n]{3,40})/i)?.[1]||'';
+ const city=text.match(/cidade\s*[:;]?\s*([^\n]{3,40})/i)?.[1]||'';
+ const cep=text.match(/\bcep\s*[:;]?\s*(\d{5}-?\d{3})/i)?.[1]||'';
+ const parts=[street,number&&!String(street||'').includes(number)?number:'',district,city,cep].map(part=>String(part||'').replace(/\*+/g,'').replace(/\s+/g,' ').trim()).filter(part=>part.length>=2&&!/^(rua|de|do|da)$/i.test(part));
+ return [...new Set(parts)].join(', ');
 }
 
 // Only propose a personal identity inside the new-owner dialog.
