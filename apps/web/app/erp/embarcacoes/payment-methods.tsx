@@ -4,6 +4,7 @@ import {createPortal} from 'react-dom';
 import {GripVertical,LoaderCircle,X} from 'lucide-react';
 import QRCode from 'qrcode';
 import {MOCK_PIX_CODE,PAYMENT_METHODS,movePayment,paymentBadge} from '../../../lib/payment-order.mjs';
+import {DateField} from '../../../components/ui/date-field';
 
 type MethodId='pix'|'debit'|'credit'|'boleto';
 const labels=Object.fromEntries(PAYMENT_METHODS.map(item=>[item.id,item.label])) as Record<MethodId,string>;
@@ -89,7 +90,7 @@ export function PaymentMethods({disabled}:{disabled?:boolean}){
     <div className="nt-fields">
      <label className="nt-wide">Nome do pagador<input value={boleto.name} maxLength={120} onChange={e=>setBoleto(current=>({...current,name:e.target.value}))}/></label>
      <label>CPF ou CNPJ<input inputMode="numeric" value={boleto.document} maxLength={18} onChange={e=>setBoleto(current=>({...current,document:e.target.value.replace(/\D/g,'').slice(0,14)}))}/></label>
-     <label>Vencimento<input type="date" value={boleto.due} onChange={e=>setBoleto(current=>({...current,due:e.target.value}))}/></label>
+     <label>Vencimento<DateField mode="date" value={boleto.due} onChange={due=>setBoleto(current=>({...current,due}))}/></label>
     </div>
     {note&&<p className="nt-form-warn" role="alert">{note}</p>}
     <button type="button" className="nt-primary nt-full" disabled={busy} onClick={generateBoleto}>{busy?<LoaderCircle className="nt-spin" size={16}/>:null} Gerar Boleto</button>
