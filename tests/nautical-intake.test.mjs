@@ -107,9 +107,39 @@ test('photographed TIEM maps captions to their own cells despite interleaved col
  const read=boxes=>readIntakePage(boxes.map(b=>b.text).join('\n'),boxes).fields;
  const fields=read(words);
  for(const [key,value] of Object.entries({name:'SEA HORSE',registration:'181M2017000377',owner_name:'CLIENTE EXEMPLO',
-  owner_address:'RUA EXEMPLO',motor_1_power_hp:'90.00',motor_1_serial:'MN002336',motor_1_brand:'BOMBARDIER',
+  owner_address:'RUA EXEMPLO, TESTE',motor_1_power_hp:'90.00',motor_1_serial:'MN002336',motor_1_brand:'BOMBARDIER',
   manufacturer:'BOMBARDIER',build_year:'2017',length_m:'3.37',hull_material:'Fibra de vidro',crew_limit:'1',
   passenger_limit:'2',hull_color:'BRANCA E AZUL'}))assert.equal(fields[key],value,key);
  assert.equal(read(words.filter(w=>!['SEA','HORSE'].includes(w.text))).name,'');
  assert.equal(read(words.map(w=>({...w,x:w.x*2+45,y:w.y*2+95,w:w.w*2,h:w.h*2,text:w.text==='HORSE'?'WIND':w.text}))).name,'SEA WIND');
+});
+test('a photographed small-craft title keeps the inscription, owner and dates from noisy OCR',()=>{
+ const page=readIntakePage(`TÍTULO DE INSCRIÇÃO DE EMBARCAÇÃO MIÚDA
+PROPRIETÁRIO
+Nomi: CLIENTE EXEMPLO
+CPF/CNPJ:123.456.789-09
+ENDEREÇO: RUA EXEMPLO
+NÚMERO:10
+| 181IM2017000377 |
+20/12/2017
+13/10/2027
+NOME DA EMBARCAÇÃO
+SEAHORSE
+SEA HORSE
+Potência (HP): 90,00
+MN002336
+BOMBARDIER
+CONSTRUTOR: BOMBARDIER
+Fibra de vidro
+Navegação Interior
+Esporte e Recreio
+BRANCA E AZUL`);
+ assert.equal(page.fields.registration,'181M2017000377');
+ assert.equal(page.fields.owner_name,'CLIENTE EXEMPLO');
+ assert.equal(page.fields.owner_document,'12345678909');
+ assert.equal(page.fields.registration_date,'2017-12-20');
+ assert.equal(page.fields.title_expiry,'2027-10-13');
+ assert.equal(page.fields.name,'SEA HORSE');
+ assert.equal(page.fields.motor_1_power_hp,'90.00');
+ assert.equal(page.fields.manufacturer,'BOMBARDIER');
 });

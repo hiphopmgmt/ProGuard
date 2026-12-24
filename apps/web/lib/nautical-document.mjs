@@ -87,7 +87,7 @@ function phoneValue(raw){
  return cleaned;
 }
 function looseRegistration(folded){
- const coded=folded.match(/\b\d{3}[a-z]\d{8,14}\b/);
+ const coded=folded.replace(/\b(\d{3})[il]([a-z]\d{8,14})\b/g,'$1$2').match(/\b\d{3}[a-z]\d{8,14}\b/);
  if(coded)return coded[0].toUpperCase();
  const re=/\b\d{6,12}(?:-\d)?\b/g;let found;
  while((found=re.exec(folded))){
@@ -114,7 +114,7 @@ function ownerName(original){
   const tail=folded.slice(start);
   const end=tail.search(/co-proprietario|co proprietario|observac/);
   const section=original.slice(start,end<0?undefined:start+end);
-  const named=section.match(/nome\s*:\s*([^\n]+)/i);
+  const named=section.match(/nom[ei]\s*[:;]\s*([^\n]+)/i);
   if(named){const person=personName(named[1]);if(person)return person;}
  }
  return personName(firstValue(original,['nome do proprietario','proprietario']));
@@ -140,7 +140,7 @@ function hullValue(raw){
  const value=clip(raw,80);
  const token=(value.match(/\b[A-Za-z]{2}[A-Za-z0-9-]{6,}\b/)||[])[0]||value;
  const hull=token.toUpperCase();
- return hull&&!blankish(hull)&&/\d/.test(hull)&&/[A-Z]/.test(hull)?hull:'';
+ return hull&&!blankish(hull)&&/\d/.test(hull)&&/[A-Z]/.test(hull)&&!/MOTOR|SERIE|POTENCIA|FABRICANTE|INSCRICAO/.test(hull)?hull:'';
 }
 function hullFallback(folded){
  const found=folded.match(/\bbr[a-z0-9]{8,16}\b/g)||[];
@@ -150,12 +150,14 @@ function nameValue(raw){
  const value=clip(raw,160);
  const folded=indexed(value);
  if(!value||/^\d{2}\/\d{2}\/\d{4}\b/.test(value))return '';
- if(/^(?:endereco|bairro|cidade|estado|cep|cpf|cnpj|nome|numero|proprietario|fabricante)\s*:|name of vessel|nome da embarcacao|type of vessel|registration number|numero de inscricao|hull number|esporte e recreio/.test(folded))return '';
+ if(/^(?:endereco|bairro|cidade|estado|cep|cpf|cnpj|nome|numero|proprietario|fabricante)\s*:|name of vessel|nome da embarcacao|type of vessel|registration number|numero de inscricao|hull number|esporte e recreio|motor\s*\/?\s*serie|potencia|nome fabricante/.test(folded))return '';
  if(value.split(/\s+/).every(word=>word.replace(/[^a-z0-9]/gi,'').length<=2))return '';
- return value;
+ if(/\b[a-z]{2}\d{4,}\b/i.test(value)||/\b\d{3}[a-z]\d{8,}\b/i.test(value))return '';
+ return value.replace(/[~|]+/g,' ').replace(/\s+/g,' ').trim();
 }
 function personName(raw){
- const value=nameValue(String(raw).replace(/^\s*nome\s*:\s*/i,''));
+ const value=nameValue(String(raw).replace(/^\s*nom[ei]\s*[:;]\s*/i,''));
+ if(/[#*]/.test(value)||value.replace(/[^a-z]/gi,'').length<5)return '';
  return /esporte|recreio|navegac|embarcac|proprietario|inscricao|activity/.test(indexed(value))?'':value;
 }
 function registrationValue(raw){
@@ -163,7 +165,9 @@ function registrationValue(raw){
  // at the start of a labeled value, never neighboring personal IDs.
  const line=String(raw).trim().replace(/^[|:\s]+/,'').replace(/[–—]/g,'-');
  if(/^\d{3}\.\d{3}\.\d{3}-\d\d\b/.test(line))return '';
- const match=line.match(/^(?:\d[. \t]*){3}(?:[a-z][ \t]*)?\d(?:[. \t]*\d)*(?:\s*-\s*\d)?(?=$|[\s|,;])/i);
+ const repaired=line.replace(/[^0-9a-z]+/gi,' ').replace(/\b(\d{3})[il]([a-z]\d{8,14})\b/i,'$1$2');
+ const letter=repaired.match(/\b\d{3}[a-z]\d{8,14}\b/i)?.[0]||'';
+ const match=letter?[letter]:line.match(/^(?:\d[. \t]*){3}(?:[a-z][ \t]*)?\d(?:[. \t]*\d)*(?:\s*-\s*\d)?(?=$|[\s|,;])/i);
  if(!match)return '';
  const token=match[0].replace(/[.\s]/g,'');
  if(/^\d{3}[A-Za-z]\d{8,14}$/.test(token))return token.toUpperCase();
@@ -475,7 +479,7 @@ export function readSmallCraftCard(items){
   ['vessel_type',/tipo\s*d[ae]\s*embarcacao/],
   ['propulsion',/tipo\s*de\s*propulsao/],
   ['motor_1_power_hp',/potencia\s*\(hp\)/],
-  ['motor_1_serial',/\b1[o.]?\s*motor\s*[/ -]\s*serie/],
+  ['motor_1_serial',/\b1[o0.]?\s*motor\s*[/ -]?\s*serie|motor\s*[/ -]\s*serie/],
   ['motor_1_brand',/nome\s*fabricante/],
   ['capacity',/\b(?:qtd\.?\s*(?:de\s*)?|numero de )passageiros/],
   ['crew_limit',/\b(?:qtd\.?\s*(?:de\s*)?|numero de )tripulantes/],
@@ -520,10 +524,10 @@ export function readSmallCraftCard(items){
    const part=row.filter(w=>w.y>owner.y+owner.h*.5&&w.y<owner.y+scale*12&&mid(w)>ownerLabel.x-scale*3);
    const raw=join(part);
    if(/co[- ]?proprietario|caracteristicas do casco/.test(indexed(raw)))break;
-   const label=indexed(raw).match(/\b(nome|cpf\s*\/\s*cnpj|endereco)\s*:/);
+   const label=indexed(raw).match(/\b(nom[ei]|cpf\s*[/i]?\s*cnpj|pf\s*[/i]?\s*cnpj|endereco)\s*[:;]/);
    if(!label)continue;
    const value=raw.slice(label.index+label[0].length).trim();
-   if(label[1]==='nome'){
+   if(label[1]==='nome'||label[1]==='nomi'){
     if(ownerLines.length)break;
     fields.owner_name=personName(value);
    }
@@ -548,6 +552,16 @@ export function readSmallCraftCard(items){
     if(/^[\p{L}][\p{L}\d .&-]{1,49}$/u.test(raw))fields[field]=makerValue(raw);
    }else storeField(fields,field,raw);
   }
+ }
+ if(!fields.motor_1_serial){
+  const motor=clean.find(w=>/motor\s*[/]?\s*serie/.test(indexed(w.text)));
+  const serial=motor&&clean.filter(w=>w.y>motor.y+motor.h*.4&&w.y<motor.y+motor.h*3.2&&Math.abs(mid(w)-mid(motor))<Math.max(motor.w,scale*6)).map(w=>serialValue(w.text)).find(Boolean);
+  if(serial)fields.motor_1_serial=serial;
+ }
+ if(!fields.hull_color){
+  const joined=clean.map(w=>w.text).join(' ');
+  const color=joined.match(/\b((?:branca|branco|azul|preta|preto)\s+e\s+(?:branca|branco|azul|preta|preto))\b/i)||joined.match(/\b(branca|branco|azul|preta|preto)\b/i);
+  if(color)fields.hull_color=color[1].toUpperCase();
  }
  return {fields,ownerLines};
 }
