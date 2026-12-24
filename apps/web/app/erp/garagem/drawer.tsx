@@ -170,6 +170,13 @@ export function GarageDrawer({mode,data,slots,onClose:finish,onPaint}:Props){
     setTab('care');
   }
   const transition=next[s.stage??''];
+  const descended=s.stage==='navigating';
+  const canRequest=!batch&&!!vesselId&&!s.restricted&&(!s.stage||s.stage==='returned'||s.stage==='stored');
+  const stickyLabel=descended?'Solicitar subida':canRequest?'Solicitar descida':null;
+  function openSticky(){
+    setTab('info');
+    setAction(descended?'ascend':'request');
+  }
   return <dialog className="gd" ref={dialog} aria-labelledby="gd-name"
     onCancel={e=>{e.preventDefault();if(!busy)onClose();}}
     onClick={e=>{if(e.target===dialog.current && !busy)onClose();}}>
@@ -205,7 +212,7 @@ export function GarageDrawer({mode,data,slots,onClose:finish,onPaint}:Props){
             {s.warning&&<ul>{alerts(s).map(({label,icon:Icon})=><li key={label}><Icon size={15}/>{label}</li>)}</ul>}
             <fieldset disabled={busy}>
               <div className="gd-buttons">
-                <button className="gd-main" onClick={()=>setAction(transition?.[0]??'request')}>{transition?.[1]??'Solicitar descida'} <ArrowRight size={15}/></button>
+                {transition&&!descended&&<button className="gd-main" onClick={()=>setAction(transition[0])}>{transition[1]} <ArrowRight size={15}/></button>}
                 <button onClick={()=>setAction('engine_turn')}><RotateCw size={15}/>Giro motor</button>
                 <button onClick={()=>service('fuel')}><Fuel size={15}/>Abastecer</button>
                 <button onClick={()=>service('washing')}><Droplets size={15}/>Lavagem</button>
@@ -242,6 +249,9 @@ export function GarageDrawer({mode,data,slots,onClose:finish,onPaint}:Props){
           </>}
         </>}
       </div>
+      {stickyLabel&&<div className="gd-sticky">
+        <button type="button" disabled={busy} onClick={openSticky}>{stickyLabel}</button>
+      </div>}
     </div>
   </dialog>;
 }

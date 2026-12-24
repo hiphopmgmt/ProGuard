@@ -362,6 +362,10 @@ export function GarageMap({initial}: {initial: GarageData}) {
   const previewPinned = useRef(false);
   const showPreview = useCallback((code: string | null, rect?: DOMRect) => {
     window.clearTimeout(previewHold.current);
+    if (phoneLayout()) {
+      setPreview(null);
+      return;
+    }
     if (!code) {
       if (previewPinned.current) return;
       previewHold.current = window.setTimeout(() => setPreview(null), 220);
@@ -374,10 +378,6 @@ export function GarageMap({initial}: {initial: GarageData}) {
     window.clearTimeout(previewHold.current);
     setPreview(null);
   }, []);
-  const openSummary = useCallback((slot: Slot, rect?: DOMRect) => {
-    previewPinned.current = phoneLayout();
-    showPreview(slot.code, rect);
-  }, [showPreview]);
   const toast = useToast();
   const [savingSpace,setSavingSpace] = useState(false);
   const submitting = useRef(false);
@@ -409,7 +409,6 @@ export function GarageMap({initial}: {initial: GarageData}) {
     const slot=placed.find(s=>s.code===code);
     if(!slot)return;
     if(selecting)toggle(slot);
-    else if(phoneLayout()) openSummary(slot);
     else commitOpen([slot]);
   }
   const commitOpen = useCallback((slots: Slot[], source?: HTMLElement | null, mode:DrawerMode='info') => {
@@ -783,7 +782,7 @@ export function GarageMap({initial}: {initial: GarageData}) {
                   id={focusCode === slot.code ? 'gm-focus' : undefined}
                   className={hit ? 'is-hit' : undefined}
                   aria-label={described(slot)}
-                  onClick={event => selecting ? toggle(slot) : phoneLayout() ? openSummary(slot, event.currentTarget.getBoundingClientRect()) : commitOpen([slot], event.currentTarget)}
+                  onClick={event => selecting ? toggle(slot) : commitOpen([slot], event.currentTarget)}
                   onMouseEnter={event => showPreview(slot.code,event.currentTarget.getBoundingClientRect())}
                   onMouseLeave={() => showPreview(null)}
                   onFocus={event => showPreview(slot.code,event.currentTarget.getBoundingClientRect())}

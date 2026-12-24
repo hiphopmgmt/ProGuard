@@ -91,6 +91,9 @@ dialog.gd nav{gap:3px;margin:0 12px 12px;padding:4px;background:#eef2f7;border-r
 dialog.gd nav button{flex:1 0 auto;justify-content:center;border:0;border-radius:10px;color:#4f647f;padding:10px 8px;font-size:12px;background:transparent}
 dialog.gd nav button[aria-pressed=true]{color:#102847;background:white;box-shadow:0 2px 5px #17355016}
 dialog.gd .gd-body{overscroll-behavior:contain;padding-bottom:calc(30px + env(safe-area-inset-bottom))}
+.gd-sticky{flex:none;padding:8px 16px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #e6ecf4;background:#fff}
+.gd .gd-sticky button{display:flex;align-items:center;justify-content:center;width:100%;height:30px;min-height:30px;padding:0 12px;border:0;border-radius:8px;background:#102c50;color:#fff;font-size:13px;font-weight:650;cursor:pointer}
+.gd .gd-sticky button:disabled{opacity:.55;cursor:not-allowed}
 dialog.gd .gd-stats{background:#f4f7fb;border-radius:18px;padding:12px 17px;justify-content:space-between}
 dialog.gd .gd-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 dialog.gd .gd-buttons>button{justify-content:center;min-height:42px;border-radius:12px}
