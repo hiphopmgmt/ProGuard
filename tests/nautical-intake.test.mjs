@@ -87,3 +87,29 @@ test('a bilingual draft keeps the left registration and zeros apart from the eng
  assert.equal(fields.manufacturer,'');
  assert.equal(fields.model,'');
 });
+
+test('photographed TIEM maps captions to their own cells despite interleaved columns',()=>{
+ const b=(text,x,y,w)=>({text,x,y,w,h:10});
+ const words=[
+  b('TÍTULO DE INSCRIÇÃO DE EMBARCAÇÃO MIÚDA',20,20,300),
+  b('PROPRIETÁRIO',570,50,108),b('Nº DE INSCRIÇÃO',50,70,92),
+  b('NOME: CLIENTE EXEMPLO',480,71,170),b('181M2017000377',45,86,104),
+  b('NOME',140,118,33),b('DA',177,118,15),b('EMBARCAÇÃO',198,118,78),
+  b('ENDEREÇO: RUA EXEMPLO',480,118,190),b('SEA',176,134,23),b('HORSE',202,134,40),
+  b('CIDADE: TESTE',488,134,80),b('TIPO DE PROPULSÃO',35,156,120),b('Motor',76,171,35),
+  b('POTÊNCIA (HP)',12,200,87),b('Nº DO 1º MOTOR/SÉRIE',123,200,128),b('NOME FABRICANTE',290,200,115),
+  b('90,00',40,216,30),b('MN002336',158,216,50),b('BOMBARDIER',304,216,88),
+  b('CONSTRUTOR: BOMBARDIER',470,232,180),b('ANO DE CONSTRUÇÃO: 2017',470,252,185),
+  b('COMPRIMENTO TOTAL: 3,37',470,272,167),b('MAT. CONSTRUÇÃO CASCO: Fibra de vidro',470,292,240),
+  b('QTD. DE TRIPULANTES',30,324,120),b('QTD. DE PASSAGEIROS',266,324,128),
+  b('1',88,340,7),b('2',326,340,7),b('COR PREDOMINANTE DO CASCO: BRANCA E AZUL',470,340,302)
+ ];
+ const read=boxes=>readIntakePage(boxes.map(b=>b.text).join('\n'),boxes).fields;
+ const fields=read(words);
+ for(const [key,value] of Object.entries({name:'SEA HORSE',registration:'181M2017000377',owner_name:'CLIENTE EXEMPLO',
+  owner_address:'RUA EXEMPLO',motor_1_power_hp:'90.00',motor_1_serial:'MN002336',motor_1_brand:'BOMBARDIER',
+  manufacturer:'BOMBARDIER',build_year:'2017',length_m:'3.37',hull_material:'Fibra de vidro',crew_limit:'1',
+  passenger_limit:'2',hull_color:'BRANCA E AZUL'}))assert.equal(fields[key],value,key);
+ assert.equal(read(words.filter(w=>!['SEA','HORSE'].includes(w.text))).name,'');
+ assert.equal(read(words.map(w=>({...w,x:w.x*2+45,y:w.y*2+95,w:w.w*2,h:w.h*2,text:w.text==='HORSE'?'WIND':w.text}))).name,'SEA WIND');
+});

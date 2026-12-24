@@ -2,7 +2,7 @@ export const vesselTypes=['Lancha','Jet ski','Moto aquática','Catamarã','Velei
 export const manufacturers=['Fibrafort','Focker','Schaefer','Intermarine','Real Power Boats','NX Boats','Coral','Phantom','Cimitarra','FS Yachts','Ventura','Armatti','Sessa','Sea-Doo','Yamaha','Kawasaki','BRP','Mestra','Triton'];
 export const models=['Focker 240','Focker 255','Focker 272','Focker 305','Focker 330','Phantom 300','Phantom 360','Phantom 400','Schaefer 375','Schaefer 510','NX 250','NX 290','NX 340','Coral 21','Coral 27','Cimitarra 340','Cimitarra 440','Sea-Doo GTI','Sea-Doo GTX','Sea-Doo RXT','Yamaha VX','Yamaha FX','Kawasaki STX','Intermarine 440','Intermarine 600','Real 260','Real 310','Fibrafort Focker 255'];
 const regimes=[['NORMAM-211 — Esporte e recreio',/\bnormam[-\s]?211\b|\besporte\s+e?\s*recreio\b/],['NORMAM-212 — Moto aquática',/\bnormam[-\s]?212\b/],['NORMAM-202 — Navegação interior comercial',/\bnormam[-\s]?202\b/],['NORMAM-201 — Mar aberto comercial',/\bnormam[-\s]?201\b/]];
-const empty=()=>({name:'',registration:'',vessel_type:'',manufacturer:'',model:'',build_year:'',capacity:'',hull_number:'',regulatory_regime:'',owner_name:'',owner_phone:'',owner_email:'',length_m:'',beam_m:'',gross_tonnage:'',passenger_limit:'',crew_limit:'',engine_count:'',propulsion:'',hull_material:'',navigation_area:'',activity:'',title_expiry:'',registration_date:'',jurisdiction:'',motor_1_brand:'',motor_1_serial:'',motor_2_brand:'',motor_2_serial:'',motor_3_brand:'',motor_3_serial:'',motor_4_brand:'',motor_4_serial:'',hull_color:''});
+const empty=()=>({name:'',registration:'',vessel_type:'',manufacturer:'',model:'',build_year:'',capacity:'',hull_number:'',regulatory_regime:'',owner_name:'',owner_phone:'',owner_email:'',length_m:'',beam_m:'',gross_tonnage:'',passenger_limit:'',crew_limit:'',engine_count:'',propulsion:'',hull_material:'',navigation_area:'',activity:'',title_expiry:'',registration_date:'',jurisdiction:'',motor_1_brand:'',motor_1_power_hp:'',motor_1_serial:'',motor_2_brand:'',motor_2_serial:'',motor_3_brand:'',motor_3_serial:'',motor_4_brand:'',motor_4_serial:'',hull_color:''});
 const clip=(s,n)=>{const cleaned=s.replace(/[|;]+/g,' ').replace(/[.:,]+$/,'').trim();const cut=cleaned.search(/\s{2,}/);return (cut>0?cleaned.slice(0,cut):cleaned).replace(/\s+/g,' ').trim().slice(0,n);};
 const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const digits=s=>s.replace(/\D/g,'');
@@ -150,7 +150,7 @@ function nameValue(raw){
  const value=clip(raw,160);
  const folded=indexed(value);
  if(!value||/^\d{2}\/\d{2}\/\d{4}\b/.test(value))return '';
- if(/name of vessel|nome da embarcacao|type of vessel|registration number|numero de inscricao|hull number|esporte e recreio/.test(folded))return '';
+ if(/^(?:endereco|bairro|cidade|estado|cep|cpf|cnpj|nome|numero|proprietario|fabricante)\s*:|name of vessel|nome da embarcacao|type of vessel|registration number|numero de inscricao|hull number|esporte e recreio/.test(folded))return '';
  if(value.split(/\s+/).every(word=>word.replace(/[^a-z0-9]/gi,'').length<=2))return '';
  return value;
 }
@@ -296,7 +296,7 @@ function titleFields(clean){
   title_expiry:isoDate(fieldValue(clean,/data de validade|expiration date/)||firstValue(clean,['data de validade','expiration date'])),
   registration_date:isoDate(fieldValue(clean,/data de emissao|oata de emissao|date of issu/)||firstValue(clean,['data de emissao','date of issue'])),
   jurisdiction:shortText(fieldValue(clean,/local de emissao|place of issue/)||firstValue(clean,['local de emissao','place of issue'])),
-  motor_1_brand:'',motor_1_serial:'',motor_2_brand:'',motor_2_serial:'',motor_3_brand:'',motor_3_serial:'',motor_4_brand:'',motor_4_serial:'',
+  motor_1_brand:'',motor_1_power_hp:'',motor_1_serial:'',motor_2_brand:'',motor_2_serial:'',motor_3_brand:'',motor_3_serial:'',motor_4_brand:'',motor_4_serial:'',
   ...engineBlocks(clean)
  };
 }
@@ -384,6 +384,7 @@ function wordsFor(label,items,labels){
  };
  const beside=take(sameRow);
  const under=take(rowsOf(below)[0]?.items||[]);
+ if(label.field==='name'&&under)return under;
  const labelish=/inscricao|embarcacao|constru|passageir|casco|vessel|registration|passenger|hull|proprietario|validade|expiration|activity|navegac|propulsion|material/.test(indexed(beside));
  const numeric=label.field==='build_year'||label.field==='capacity'||label.field==='registration'||label.field==='hull_number'||label.field==='length_m'||label.field==='beam_m'||label.field==='gross_tonnage'||label.field==='engine_count'||label.field==='crew_limit';
  if(under&&(!beside||labelish||(numeric&&!/\d/.test(beside))))return under;
@@ -440,4 +441,113 @@ export function mergeVesselReads(list){
  const out=empty();
  for(const read of list){if(!read)continue;for(const key of Object.keys(out))if(!out[key]&&read[key])out[key]=read[key];}
  return out;
+}
+
+// Older TIEM cards have boxed captions above each value on the left and
+// colon-separated particulars on the right. Match captions, never absolute
+// pixel positions. OCR reading order can interleave both halves of the card.
+export function readSmallCraftCard(items){
+ const words=items.filter(w=>/[\p{L}\d]/u.test(w.text)&&w.h>0);
+ if(!words.length)return null;
+ const scale=words.map(w=>w.h).sort((a,b)=>a-b)[Math.floor(words.length/2)];
+ const clean=words.filter(w=>w.h<scale*2.3);
+ // Group by baseline so accents and small capitals stay on the same row.
+ const lines=[];
+ for(const w of clean.sort((a,b)=>(a.y+a.h)-(b.y+b.h))){
+  const row=lines.at(-1);
+  if(row&&w.y+w.h-row[0].y-row[0].h<scale*.65)row.push(w);
+  else lines.push([w]);
+ }
+ for(const row of lines)row.sort((a,b)=>a.x-b.x);
+ const join=parts=>parts.map(w=>w.text).join(' ');
+ const captions=lines.map(row=>indexed(join(row))).join('\n');
+ const key=captions.replace(/[^a-z0-9]/g,'');
+ if(!/embarcacaomiuda/.test(key)&&
+    !(/nomefabricante|qtddepassageiros|datainscricao|tipodepropulsao/.test(key)&&/construtor|predominante|caracteristicasdocasco|coproprietario/.test(key)))return null;
+ const fields=empty();
+ const ownerLines=[];
+ const mid=w=>w.x+w.w/2;
+ const labels=[
+  ['name',/n[o0]me\s*d[ae]\s*embarc[a4]ca[o0]/],
+  ['registration',/\bn[o.]?\s*de\s*inscrica[o0]/],
+  ['registration_date',/data\s*(?:de\s*)?ins\s*cricao/],
+  ['title_expiry',/\bv[i]?\s*alidade\b/],
+  ['vessel_type',/tipo\s*d[ae]\s*embarcacao/],
+  ['propulsion',/tipo\s*de\s*propulsao/],
+  ['motor_1_power_hp',/potencia\s*\(hp\)/],
+  ['motor_1_serial',/\b1[o.]?\s*motor\s*[/ -]\s*serie/],
+  ['motor_1_brand',/nome\s*fabricante/],
+  ['capacity',/\b(?:qtd\.?\s*(?:de\s*)?|numero de )passageiros/],
+  ['crew_limit',/\b(?:qtd\.?\s*(?:de\s*)?|numero de )tripulantes/],
+  ['navigation_area',/area de navegacao/],
+  ['activity',/atividade\s*\/\s*servico/]
+ ];
+ for(const row of lines){
+  const text=indexed(join(row));
+  for(const [field,pattern] of labels){
+   const match=text.match(pattern);
+   if(!match||fields[field])continue;
+   let offset=0;
+   const span=row.filter(w=>{
+    const start=offset;offset+=w.text.length+1;
+    return start<match.index+match[0].length&&offset-1>match.index;
+   });
+   if(!span.length)continue;
+   const left=span[0].x,right=span.at(-1).x+span.at(-1).w,center=(left+right)/2;
+   const bottom=Math.max(...span.map(w=>w.y+w.h));
+   const radius=field==='name'?Math.max(10*scale,right-left):Math.max(2*scale,(right-left)*.7);
+   const pool=clean.filter(w=>w.y>=bottom-.32*scale&&w.y<bottom+1.65*scale&&Math.abs(mid(w)-center)<radius);
+   const below=rowsOf(pool)[0]?.items;
+   if(!below)continue;
+   let value=join(below).trim();
+   if(field==='name'){
+    if(Math.abs((below[0].x+below.at(-1).x+below.at(-1).w)/2-center)>scale*3||
+       /[:/]|propuls|fabricante|proprietario|endereco|cidade|validade|inscricao|motor|passageiro|tripulante|tipo da/.test(indexed(value)))continue;
+   }
+   if(field==='motor_1_power_hp'){fields[field]=decimalValue(value,10000);continue;}
+   if(field==='motor_1_brand'){fields[field]=brandValue(value);continue;}
+   if(field==='motor_1_serial'){fields[field]=serialValue(value);continue;}
+   if(field==='registration_date'||field==='title_expiry')value=value.replace(/^(\d\d)\/?(\d\d)\/?(\d{4})$/,'$1/$2/$3');
+   storeField(fields,field,value);
+  }
+ }
+ // The owner block starts to the right of the vessel caption. It ends
+ // before co-ownership, even when the OCR output interleaves other rows.
+ const owner=clean.find(w=>/^proprietario$/.test(indexed(w.text)));
+ const ownerLabel=owner&&clean.find(w=>/^nome:?$/i.test(w.text)&&w.y>owner.y+owner.h*.5&&w.y<owner.y+scale*3&&Math.abs(mid(w)-mid(owner))<scale*26);
+ if(ownerLabel){
+  for(const row of lines){
+   const part=row.filter(w=>w.y>owner.y+owner.h*.5&&w.y<owner.y+scale*12&&mid(w)>ownerLabel.x-scale*3);
+   const raw=join(part);
+   if(/co[- ]?proprietario|caracteristicas do casco/.test(indexed(raw)))break;
+   const label=indexed(raw).match(/\b(nome|cpf\s*\/\s*cnpj|endereco)\s*:/);
+   if(!label)continue;
+   const value=raw.slice(label.index+label[0].length).trim();
+   if(label[1]==='nome'){
+    if(ownerLines.length)break;
+    fields.owner_name=personName(value);
+   }
+   if(value)ownerLines.push(raw.slice(label.index));
+  }
+ }
+ const inline=[
+  ['manufacturer',/\bconstrutor\s*:?\s*/],
+  ['build_year',/ano de construcao\s*:?\s*/],
+  ['length_m',/comprimento total\s*:?\s*/],
+  ['hull_material',/mat(?:erial|\.)?\s*(?:de )?construcao (?:do )?casco\s*:?\s*/],
+  ['hull_number',/serie do casco\s*\/\s*chassi\s*:?\s*/],
+  ['hull_color',/cor predominante (?:do )?casco\s*:?\s*/]
+ ];
+ for(const row of lines){
+  const text=join(row);
+  for(const [field,re] of inline){
+   const m=indexed(text).match(re);
+   if(!m)continue;
+   const raw=text.slice(m.index+m[0].length).trim();
+   if(field==='manufacturer'){
+    if(/^[\p{L}][\p{L}\d .&-]{1,49}$/u.test(raw))fields[field]=makerValue(raw);
+   }else storeField(fields,field,raw);
+  }
+ }
+ return {fields,ownerLines};
 }

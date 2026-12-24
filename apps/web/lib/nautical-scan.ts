@@ -1,3 +1,4 @@
+import {preparePhoto} from './nautical-photo';
 import {readIntakePage,type IntakePage} from './nautical-intake.mjs';
 export async function scanVesselDocument(file:File,progress:(label:string)=>void):Promise<IntakePage[]>{
  if(file.size===0||file.size>10*1024*1024)throw Error('Use um documento de até 10 MB.');
@@ -37,33 +38,39 @@ export async function scanVesselDocument(file:File,progress:(label:string)=>void
   const bitmap=await createImageBitmap(file);
   try{
    const longest=Math.max(bitmap.width,bitmap.height);
-   const scale=longest<1800?Math.min(3,2200/longest):Math.min(1,2400/longest);
+   const scale=longest<1800?Math.min(3,2400/longest):Math.min(1,2400/longest);
    const canvas=document.createElement('canvas');
    canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
    const ctx=canvas.getContext('2d')!;
-   if(scale>1)ctx.filter='grayscale(1) contrast(1.35)';
+   ctx.imageSmoothingQuality='high';
    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-   const reads=await recognize([canvas],progress);
+   const reads=await recognize([canvas],progress,true);
    progress('Organizando os campos…');
    return reads;
   }finally{bitmap.close();}
  }else throw Error('Use JPG, PNG, WEBP ou PDF.');
 }
-async function recognize(images:HTMLCanvasElement[],progress:(label:string)=>void){
+async function recognize(images:HTMLCanvasElement[],progress:(label:string)=>void,photo=false){
  const {createWorker,PSM}=await import('tesseract.js');
  progress('Reconhecendo o texto neste aparelho…');
  const worker=await createWorker(['por','eng'],1,{workerPath:'/finance-assets/worker.min.js',corePath:'/finance-assets/core',langPath:'/finance-assets',cachePath:'nautical-v1'});
  try{
 
   const reads:IntakePage[]=[];
-  for(const image of images){
+  for(const original of images){
+   let image=photo?preparePhoto(original):original;
    const scan=async(mode:import('tesseract.js').PSM)=>{
     await worker.setParameters({user_defined_dpi:'300',tessedit_pageseg_mode:mode});
     return worker.recognize(image,{},{text:true,blocks:true});
    };
    // Sparse segmentation keeps independent text boxes in adjacent columns.
-   let r=await scan(image.width>image.height?PSM.SPARSE_TEXT:PSM.SINGLE_COLUMN);
-   if(image.width<=image.height&&/registration number|type of vessel|name of vessel/i.test(r.data.text)){
+   const enhanced=image!==original;
+   let r=await scan(enhanced||image.width>image.height?PSM.SPARSE_TEXT:PSM.SINGLE_COLUMN);
+   if(enhanced&&(!/embarca|inscri|vessel|construtor|propuls/i.test(r.data.text)||/habilita|carteira de amador/i.test(r.data.text))){
+    image=original;
+    r=await scan(PSM.SINGLE_COLUMN);
+   }
+   if(!enhanced&&image.width<=image.height&&/registration number|type of vessel|name of vessel/i.test(r.data.text)){
     const sparse=await scan(PSM.SPARSE_TEXT);
     if(/registration number|type of vessel|name of vessel/i.test(sparse.data.text))r=sparse;
    }

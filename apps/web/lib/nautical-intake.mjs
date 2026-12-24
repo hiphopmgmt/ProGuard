@@ -1,4 +1,4 @@
-import {mergeVesselReads,readVesselDocument,readVesselLayout} from './nautical-document.mjs';
+import {mergeVesselReads,readVesselDocument,readSmallCraftCard,readVesselLayout} from './nautical-document.mjs';
 import {validDocument} from './nautical-sheet.mjs';
 
 const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
@@ -38,7 +38,9 @@ export function readIntakePage(raw,boxes=[]){
  const text=lines.join('\n'), key=compact(text);
  const get=pattern=>field(lines,pattern);
  const titleHeader=/titulodeinscricao|inscricaodeembarcacao|inscricaodaembarcacao/.test(key)||/\btiem?\b/i.test(text);
- const title=titleHeader||/nomedaembarcacao|tipod[ae]embarcacao|numerodocasco|nameofvessel/.test(key);
+ const smallCraft=readSmallCraftCard(boxes);
+ const card=smallCraft?.fields;
+ const title=!!card||titleHeader||/nomedaembarcacao|tipod[ae]embarcacao|numerodocasco|nameofvessel/.test(key);
  const license=/habilitacao|carteiradeamador|arraisamador|mestreamador|capitaoamador|motonauta|amador.*validade/.test(key)||/\bcha\b/i.test(text);
  const mixed=license&&title;
  if(mixed)return {kind:'mixed'};
@@ -83,8 +85,14 @@ export function readIntakePage(raw,boxes=[]){
   }
  }
 
+ if(card){
+  for(const k of ["name","manufacturer","activity","capacity","passenger_limit","crew_limit","motor_1_serial","motor_1_brand","motor_1_power_hp","hull_number","hull_material","hull_color","length_m","build_year","title_expiry","registration_date","navigation_area","propulsion"])parsed[k]=card[k];
+  if(card.owner_name)parsed.owner_name=card.owner_name;
+  if(card.registration)parsed.registration=card.registration;
+  if(card.vessel_type)parsed.vessel_type=card.vessel_type;
+ }
  const ownerIndex=lines.findIndex(s=>/\bproprietario\b/.test(fold(s)));
- const ownerLines=ownerIndex<0?[]:lines.slice(ownerIndex,ownerIndex+9);
+ const ownerLines=smallCraft?.ownerLines.length?smallCraft.ownerLines:ownerIndex<0?[]:lines.slice(ownerIndex,ownerIndex+9);
  const end=ownerLines.findIndex(s=>/co[- ]?proprietario|armador|condutor|representante legal/.test(fold(s)));
  if(end>=0)ownerLines.splice(end);
  if(!ownerLines.length)parsed.owner_name='';

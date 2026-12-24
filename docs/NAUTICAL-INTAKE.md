@@ -18,3 +18,9 @@ For a bilingual two-column title, OCR uses sparse text boxes and independent ves
 - In an isolated department, test one text PDF and separate photos of the same pages. Use different driver and owner names. Compare the title registration, CRM owner, policy and date after saving. Repeating the same request key must return the original vessel.
 - Removing a document re-evaluates the remaining set. Check manual edits and verify that a conflicting title blocks submission until removed.
 - Revert this change and rebuild to restore the prior reader. No schema changes are required. Existing registrations remain in place.
+
+## Photographed small-craft titles
+
+Image OCR estimates rotation from groups of horizontal rules, normalizes uneven illumination locally and uses sparse text boxes for cards inside portrait photographs. For older TIEM cards, nautical-document.mjs reads centered cells under their Portuguese captions and hull particulars alongside their labels. Owner details stay in the owner block. The constructor is separate from the engine brand. A single power value in HP is shown for motor 1. Review every proposed identifier and date before registration. Heavy perspective, blur, reflections and stamps can still obscure characters.
+
+Run node --test tests/nautical*.test.mjs. Check an angled, shaded JPEG with interleaved address and vessel lines, a bilingual title, a license and a text PDF. Use fictitious personal details. Revert the web change to restore the prior reader. No schema changes are required.
