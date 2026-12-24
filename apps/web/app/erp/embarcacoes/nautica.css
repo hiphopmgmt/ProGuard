@@ -86,6 +86,36 @@
 .nt-sheet-footer{position:sticky;bottom:0;z-index:2;background:white;border-top:1px solid #e5eaf0;padding:13px 20px;box-shadow:0 -5px 14px #17354f08}
 .nt-sheet-footer .nt-primary{min-height:46px;font-size:14px}
 .nt-form-error{color:#a6443d;background:#fff0ef;border-radius:7px;padding:9px 11px;font-size:12px;margin:0 0 9px}
+.nt-form-warn{color:#9a4d00;background:#fff4e5;border-radius:7px;padding:9px 11px;font-size:12px;margin:0 0 9px}
+.nt-drop-load{display:flex;align-items:center;gap:8px;margin:0;padding:8px 10px;border-radius:8px;background:#eef3f8;color:#17354f;font-size:12px;font-weight:650}
+.nt-drop-list small{display:inline-flex;align-items:center;gap:6px}
+.nt-pay{display:grid;gap:8px;margin-top:12px}
+.nt-pay h4{margin:0;font-size:13px}
+.nt-pay-tip{margin:0;color:#5c6d82;font-size:12px;line-height:1.45}
+.nt-pay-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.nt-pay-list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 8px;align-items:center;padding:8px;border:1px solid #e1e6eb;border-radius:8px;background:#fff;cursor:grab}
+.nt-pay-list label{display:flex!important;align-items:center;gap:8px;font-weight:650;color:#17354f}
+.nt-pay-list input[type=checkbox]{width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px;margin:0;padding:0;flex:none;accent-color:#17354f}
+.nt-pay-move{grid-column:2;display:flex;gap:2px}
+.nt-pay-list .nt-text-btn{font-size:11px;padding:4px 6px}
+.nt-pay-list li>button.nt-text-btn{grid-column:3}
+.nt-pay-list li.on{border-color:#c5d4e4;background:#f7fafc}
+.nt-pay-list li.dragging{opacity:.55}
+.nt-pay-list small{grid-column:2/-1;color:#5c6d82;font-size:11px}
+.nt-pay-grip{color:#7b8ea0;display:grid}
+.nt-pay-badge{font-size:10px;font-weight:750;letter-spacing:.04em;padding:3px 7px;border-radius:999px;background:#edf1f5;color:#53687a}
+.nt-pay-badge.primary{background:#17354f;color:#fff}
+.nt-pay-dialog{border:0;padding:0;background:transparent;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto}
+.nt-pay-dialog::backdrop{background:#15283d99}
+.nt-pay-card{width:min(420px,calc(100vw - 32px));background:#fff;color:#203448;border-radius:14px;padding:16px;display:grid;gap:10px;box-shadow:0 18px 60px #14273842}
+.nt-pay-card .nt-primary{position:sticky;bottom:0;background:#17354f}
+.nt-pay-card header{display:flex;justify-content:space-between;gap:8px;align-items:start}
+.nt-pay-card h3{margin:2px 0 0;font-size:18px}
+.nt-pay-card small{font-size:10px;font-weight:750;letter-spacing:.12em;color:#63798d}
+.nt-pay-card p{margin:0;font-size:12px;color:#5c6d82}
+.nt-pay-card label{display:grid;gap:5px;font-size:11px;font-weight:650;color:#4d6376}
+.nt-pay-card input,.nt-pay-card select,.nt-pay-card textarea{width:100%;box-sizing:border-box;border:1px solid #dce3e9;border-radius:8px;padding:9px 10px;font:inherit;min-height:40px}
+.nt-pay-qr{width:132px;height:132px;justify-self:center;border:1px solid #e1e6eb;border-radius:8px;background:#fff}
 .nt-detail-tabs{position:sticky;top:80px;z-index:2;display:flex;gap:5px;overflow-x:auto;background:white;border-bottom:1px solid #e5eaf0;padding:8px 20px;scrollbar-width:none}
 .nt-detail-tabs button{flex:none;min-height:38px;border:0;background:transparent;border-radius:7px;color:#64748b;padding:8px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .nt-detail-tabs button.active{color:#17354f;background:#eaf0f6}
