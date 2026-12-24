@@ -82,7 +82,6 @@ function textOf(bytes,limit){
 export function inspectBytes(bytes){
  const list=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes||[]);
  if(list.length<16)return {ok:false,message:'Arquivo vazio ou curto demais.'};
- if(list.length>10*1024*1024)return {ok:false,message:'O arquivo passa de 10 MB.'};
  if(list[0]===0x4d&&list[1]===0x5a)return {ok:false,message:'Executável recusado.'};
  if(list[0]===0x7f&&list[1]===0x45&&list[2]===0x4c&&list[3]===0x46)return {ok:false,message:'Executável recusado.'};
  const jpeg=list[0]===0xff&&list[1]===0xd8&&list[2]===0xff;
@@ -90,7 +89,7 @@ export function inspectBytes(bytes){
  const pdf=textOf(list,5)==='%PDF-';
  const webp=textOf(list,4)==='RIFF'&&textOf(list.slice(8,12),4)==='WEBP';
  if(!jpeg&&!png&&!pdf&&!webp)return {ok:false,message:'Use JPG, PNG, WEBP ou PDF.'};
- if(pdf&&/\/JavaScript|\/JS\b|\/Launch|\/OpenAction|\/AA\b|\/EmbeddedFile/.test(textOf(list,800000)))return {ok:false,message:'PDF com conteúdo ativo recusado.'};
+ if(pdf&&/\/JavaScript|\/JS\b|\/Launch/.test(textOf(list,800000)))return {ok:false,message:'PDF com conteúdo ativo recusado.'};
  return {ok:true,kind:pdf?'pdf':png?'png':webp?'webp':'jpeg'};
 }
 export function heatLevel(trips, max){

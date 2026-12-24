@@ -46,20 +46,19 @@ export function FileDrop({kind,title,hint,accept,disabled,reset,saved,progress,o
  useEffect(()=>{if(loaded.current)void writeDraft(kind,items.map(item=>item.file));},[items,kind]);
  useEffect(()=>{if(!loaded.current||reset===0)return;setItems([]);change.current([]);void writeDraft(kind,[]);},[reset,kind]);
  useEffect(()=>{if(saved)void writeDraft(kind,[]);},[saved,kind]);
- const publish=(next:Item[])=>{const kept=next.slice(0,6);setItems(kept);const files=kept.map(item=>item.file);change.current(files);onRead?.(files);};
+ const publish=(next:Item[])=>{const kept=next.slice(0,12);setItems(kept);const files=kept.map(item=>item.file);change.current(files);onRead?.(files);};
  const add=async(list:File[])=>{
   const next=[...items];
   let rejected='';
   setChecking(true);
   try{
   for(const file of list){
-   if(file.size<=0||file.size>10*1024*1024){rejected='Use arquivos de até 10 MB.';continue;}
+   if(file.size<=0){rejected='O arquivo está vazio.';continue;}
    const scan=inspectBytes(new Uint8Array(await file.arrayBuffer()));
    if(!scan.ok){rejected=scan.message;continue;}
    if(next.some(item=>item.file.name===file.name&&item.file.size===file.size))continue;
-   if(next.length>=6){rejected='Envie até seis arquivos por vez.';break;}
-   const heavy=scan.kind==='pdf'&&file.size>620000;
-   next.push({file,note:heavy?'Verificado. O PDF passa de 620 KB: os campos são lidos, o anexo não.':'Verificado'});
+   if(next.length>=12){rejected='Envie até doze arquivos por vez.';break;}
+   next.push({file,note:'Verificado'});
 
   }
   publish(next);

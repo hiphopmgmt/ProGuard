@@ -56,14 +56,8 @@ export function readIntakePage(raw,boxes=[]){
   if(address.length>=5)driver.address=address.slice(0,300);
   return {kind:'license',driver};
  }
- const insurer=get(/^(?:nome da )?seguradora\b/);
- const policy=get(/^(?:numero da |n[º°o.]? (?:da )?)?apolice\b(?: de seguro)?(?: n[º°o.]?)?/);
- const insurance=insurer||policy?{
-  insurance_company:insurer.slice(0,160),
-  insurance_policy:/\d/.test(policy)?policy.slice(0,80):'',
-  insurance_expiry:date(get(/^(?:validade da apolice|fim (?:da |de )?vigencia|final de vigencia|vigencia ate|validade do seguro)\b/))
- }:{};
- if(!title||(!titleHeader&&policy&&insurer))return {kind:insurer||policy?'insurance':'unknown',fields:insurance};
+ const insurance=readInsurance(text,lines,get);
+ if(!title||(!titleHeader&&insurance.insurance_policy&&insurance.insurance_company))return {kind:insurance.insurance_company||insurance.insurance_policy||insurance.insurance_expiry||insurance.insurance_start?'insurance':'unknown',fields:insurance};
  const layout=readVesselLayout(boxes);
  const plain=readVesselDocument(text);
  const parsed=mergeVesselReads([plain,layout]);
@@ -127,6 +121,17 @@ export function readIntakePage(raw,boxes=[]){
   if(!parsed.hull_number){const hull=text.match(/\bYDV[A-Z0-9]{6,14}\b/i); if(hull)parsed.hull_number=hull[0].toUpperCase();}
  }
  return {kind:'title',fields:{...parsed,...insurance,owner_document:parsed.owner_name&&validDocument(document)?document:'',owner_address:parsed.owner_name?address.slice(0,300):''}};
+}
+function readInsurance(text,lines,get){
+ const flat=text.replace(/\s+/g,' ');
+ const insurer=(get(/^(?:nome da )?seguradora\b/)||flat.match(/seguradora\s*:?\s*([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9 .&-]{1,80})/i)?.[1]||'').replace(/\s+/g,' ').trim();
+ const policyLine=lines.map(line=>line.match(/^(?:n[uú]mero da |n[º°o.]?\s*(?:da )?)?ap[oó]lice\b(?:\s+de seguro)?(?:\s+n[º°o.]?)?\s*:?\s*(.+)$/i)?.[1]||'').find(value=>/\d/.test(value))||'';
+ const policy=(policyLine||flat.match(/ap[oó]lice(?:\s+(?:de seguro\s+)?)?(?:n[º°o.]?\s*)?:?\s*([A-Z0-9][A-Z0-9./-]{2,40})/i)?.[1]||'').trim();
+ const start=date(flat.match(/in[ií]cio de vig[eê]ncia(?:\s+[àa]s?\s+24\s+horas)?(?:\s+de)?\s*:?\s*(\d{2}[./-]\d{2}[./-]\d{4})/i)?.[1]||'');
+ const labeledEnd=get(/^(?:validade da apolice|fim (?:da |de )?vigencia|final de vigencia|vigencia ate|validade do seguro|termino de vigencia)\b/);
+ const end=date(flat.match(/t[eé]rmino de vig[eê]ncia(?:\s+[àa]s?\s+24\s+horas)?(?:\s+de)?\s*:?\s*(\d{2}[./-]\d{2}[./-]\d{4})/i)?.[1]||labeledEnd);
+ if(!insurer&&!policy&&!start&&!end)return {};
+ return {insurance_company:insurer.slice(0,160),insurance_policy:/\d/.test(policy)?policy.slice(0,80):'',insurance_start:start,insurance_expiry:end};
 }
 function ownerAddress(text,ownerLines){
  const labeled=field(ownerLines,/^endereco(?: do proprietario| residencial)?\b/);

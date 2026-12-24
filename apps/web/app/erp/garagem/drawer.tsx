@@ -46,10 +46,10 @@ function Attachments({vesselId,version,files,onUploaded}:{vesselId:string;versio
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
   const attached=files??[];
-  const room=Math.max(0,6-attached.length);
+  const room=Math.max(0,12-attached.length);
   async function send(list:File[]){
     if(!list.length||busy)return;
-    if(!room){setNote('Esta embarcação já tem o máximo de 6 anexos.');return;}
+    if(!room){setNote('Esta embarcação já tem o máximo de 12 anexos.');return;}
     setBusy(true);
     setNote('Enviando arquivos…');
     const saved=await uploadVesselFiles(vesselId,version,[],list.slice(0,room));
@@ -74,7 +74,7 @@ function Attachments({vesselId,version,files,onUploaded}:{vesselId:string;versio
       <strong>Anexos</strong>
       <button type="button" disabled={busy||!room} onClick={()=>input.current?.click()}>{busy?'Enviando…':'Enviar arquivos'}</button>
       <input ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" disabled={busy||!room} onChange={event=>{const list=[...(event.target.files??[])];event.target.value='';void send(list);}}/>
-      <small>{room?`JPG, PNG, WEBP ou PDF. Cabem mais ${room} arquivo(s).`:'Limite de 6 anexos atingido.'}</small>
+      <small>{room?`JPG, PNG, WEBP ou PDF. Cabem mais ${room} arquivo(s).`:'Limite de 12 anexos atingido.'}</small>
       {note&&<p role="status">{note}</p>}
     </div>
     {attached.length?<ul>{attached.map(file=><li key={file.id}>

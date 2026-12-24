@@ -37,6 +37,20 @@ test('document order does not affect identity, policy or dates',()=>{
  assert.equal(data.fields.insurance_expiry,'2030-12-31');
  assert.equal(data.fields.title_expiry,undefined);
 });
+test('an insurance policy reads the coverage start and end printed under the 24-hour labels',()=>{
+ const page=readIntakePage(`Apólice de seguro náutico
+Seguradora: Seguros Exemplo
+Apólice: DEMO-5001
+Início de vigência às 24 horas de:
+01/02/2026
+Término de vigência às 24 horas de:
+01/02/2027`);
+ assert.equal(page.kind,'insurance');
+ assert.equal(page.fields.insurance_company,'Seguros Exemplo');
+ assert.equal(page.fields.insurance_policy,'DEMO-5001');
+ assert.equal(page.fields.insurance_start,'2026-02-01');
+ assert.equal(page.fields.insurance_expiry,'2027-02-01');
+});
 test('unidentified personal data, invalid taxpayer IDs and impossible dates are ignored',()=>{
  assert.equal(readIntakePage('Nome: Outra Pessoa\nInscrição: 12345678').kind,'unknown');
  assert.equal(readIntakePage(title.replace('789-09','789-01')).fields.owner_document,'');

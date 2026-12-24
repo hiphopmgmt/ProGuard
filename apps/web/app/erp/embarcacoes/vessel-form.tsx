@@ -3,7 +3,7 @@ import {useState,useId} from 'react';
 import {Fuel,Search} from 'lucide-react';
 import {vesselTypes,manufacturers,models} from '../../../lib/nautical-document.mjs';
 import {FUEL_STOPS,fuelStop,inspectBytes} from '../../../lib/nautical-sheet.mjs';
-import {nauticalForm,nauticalStoreFile} from './actions';
+import {nauticalForm} from './actions';
 export {vesselTypes,manufacturers,models};
 const thisYear=()=>new Date().getFullYear();
 export function yearOptions(current?:string|number){
@@ -99,10 +99,13 @@ export async function compressImage(file:File,maxEdge:number,maxBytes:number){
  }finally{img.close();}
 }
 function safeName(name:string){const clean=name.replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,120);return clean||'documento';}
-function encode(bytes:Uint8Array){let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary);}
 async function storePrepared(vessel:string,kind:'document'|'photo',name:string,mime:'image/jpeg'|'image/png'|'application/pdf',bytes:Uint8Array){
- if(bytes.length>620000)return {ok:false,message:'O arquivo passou de 620 KB e não foi anexado.'};
- return nauticalStoreFile({vessel_id:vessel,kind,name:safeName(name),mime,base64:encode(bytes)});
+ const form=new FormData();
+ form.set('vessel_id',vessel);form.set('kind',kind);form.set('name',safeName(name));
+ form.set('file',new Blob([bytes as BlobPart],{type:mime}),safeName(name));
+ const response=await fetch('/api/nautica/file',{method:'POST',body:form});
+ const saved=await response.json().catch(()=>null) as {ok?:boolean;message?:string}|null;
+ return {ok:saved?.ok===true,message:saved?.message||'Não foi possível anexar o arquivo.'};
 }
 async function accepted(file:File){const scan=inspectBytes(new Uint8Array(await file.arrayBuffer()));return scan.ok?scan:{ok:false as const,message:scan.message};}
 export async function uploadVesselFiles(vessel:string,version:number,photos:File[],documents:File[],onProgress?:(key:string,percent:number)=>void){
@@ -110,7 +113,7 @@ export async function uploadVesselFiles(vessel:string,version:number,photos:File
  const images=photos.filter(file=>file.size>0);
  const docs=documents.filter(file=>file.size>0);
  const fileKey=(file:File)=>file.name+':'+file.size;
- if(images.length+docs.length>7)problems.push('Envie no máximo 6 fotos e documentos além da foto principal.');
+ if(images.length+docs.length>13)problems.push('Envie no máximo 12 fotos e documentos além da foto principal.');
  if(images[0]){
   try{
    onProgress?.(fileKey(images[0]),12);
@@ -125,18 +128,17 @@ export async function uploadVesselFiles(vessel:string,version:number,photos:File
   }catch{problems.push('A foto principal não foi salva.');}
  }
  let stored=0;
- for(const file of images.slice(1,6)){
-  if(stored>=6)break;
+ for(const file of images.slice(1,12)){
+  if(stored>=12)break;
   try{onProgress?.(fileKey(file),12);const scan=await accepted(file);if(!scan.ok){problems.push(scan.message);continue;}onProgress?.(fileKey(file),45);const jpeg=await compressImage(file,1600,620000);const saved=await storePrepared(vessel,'photo',file.name.replace(/\.\w+$/,'')+'.jpg','image/jpeg',new Uint8Array(await jpeg.arrayBuffer()));if(!saved.ok)problems.push(saved.message);else{stored++;onProgress?.(fileKey(file),100);}}
   catch{problems.push('Uma foto extra não foi anexada.');}
  }
- for(const file of docs.slice(0,6)){
-  if(stored>=6){problems.push('Esta embarcação já tem o máximo de 6 arquivos.');break;}
+ for(const file of docs.slice(0,12)){
+  if(stored>=12){problems.push('Esta embarcação já tem o máximo de 12 arquivos.');break;}
   const pdf=file.type==='application/pdf'||file.name.toLowerCase().endsWith('.pdf');
   try{
    onProgress?.(fileKey(file),12);
    if(pdf){
-    if(file.size>620000){problems.push('O PDF passou de 620 KB e não foi anexado.');continue;}
     const bytes=new Uint8Array(await file.arrayBuffer());
     const scan=inspectBytes(bytes);if(!scan.ok){problems.push(scan.message);continue;}
     onProgress?.(fileKey(file),70);
