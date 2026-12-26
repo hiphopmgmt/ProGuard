@@ -13,12 +13,21 @@ test('code prefixes and sequence boundary',()=>{assert.equal(bookingCode('jetski
 test('draft may hold only if allocation valid',()=>{assert.equal(nextBookingState({...held,status:'DRAFT'},'HOLD',now),'HELD');assert.throws(()=>nextBookingState({...held,status:'DRAFT',allocationValid:false},'HOLD',now));});
 test('request payment before expiration',()=>{assert.equal(nextBookingState(held,'REQUEST_PAYMENT',now),'PENDING_PAYMENT');assert.throws(()=>nextBookingState(held,'REQUEST_PAYMENT',later));});
 test('unverified payment cannot confirm',()=>assert.throws(()=>nextBookingState(held,'CONFIRM',now)));
-test('valid verified payment confirms',()=>assert.equal(nextBookingState({...held,paymentVerified:true},'VERIFIED_PAYMENT',now),'CONFIRMED'));
+test('verified payment waits for human confirmation',()=>{assert.equal(nextBookingState({...held,paymentVerified:true},'VERIFIED_PAYMENT',now),'PENDING_PAYMENT');assert.equal(nextBookingState({...held,status:'PENDING_PAYMENT',paymentVerified:true,humanApprovalVerified:true},'CONFIRM',now),'CONFIRMED');assert.throws(()=>nextBookingState({...held,paymentVerified:true},'CONFIRM',now));});
 test('late verified payment requires reconciliation',()=>assert.equal(nextBookingState({...held,paymentVerified:true},'VERIFIED_PAYMENT',later),'NEEDS_RECONCILIATION'));
 test('invalid allocation requires reconciliation',()=>assert.equal(nextBookingState({...held,allocationValid:false,paymentVerified:true},'VERIFIED_PAYMENT',now),'NEEDS_RECONCILIATION'));
-test('pay at venue must be authorized',()=>assert.equal(nextBookingState({...held,payAtVenueAuthorized:true},'CONFIRM',now),'CONFIRMED'));
+test('pay at venue still requires human approval',()=>{assert.throws(()=>nextBookingState({...held,payAtVenueAuthorized:true},'CONFIRM',now));assert.equal(nextBookingState({...held,payAtVenueAuthorized:true,humanApprovalVerified:true},'CONFIRM',now),'CONFIRMED');});
 test('expiration boundary',()=>{assert.throws(()=>nextBookingState(held,'EXPIRE',now));assert.equal(nextBookingState(held,'EXPIRE',later),'EXPIRED');});
 test('duplicate verified event does not change confirmed state',()=>assert.equal(nextBookingState({status:'CONFIRMED',paymentVerified:true},'VERIFIED_PAYMENT',now),'CONFIRMED'));
 test('cancelled payment requires reconciliation',()=>assert.equal(nextBookingState({status:'CANCELLED',paymentVerified:true},'VERIFIED_PAYMENT',now),'NEEDS_RECONCILIATION'));
 test('terminal state cannot be reopened',()=>assert.throws(()=>nextBookingState({status:'COMPLETED'},'HOLD',now)));
 test('check-in, start, complete',()=>{assert.equal(nextBookingState({status:'CONFIRMED'},'CHECK_IN',now),'CHECKED_IN');assert.equal(nextBookingState({status:'CHECKED_IN'},'START',now),'IN_PROGRESS');assert.equal(nextBookingState({status:'IN_PROGRESS'},'COMPLETE',now),'COMPLETED');});
+
+test('payment event never confirms even with existing human approval flag',()=>assert.equal(nextBookingState({...held,paymentVerified:true,humanApprovalVerified:true},'VERIFIED_PAYMENT',now),'PENDING_PAYMENT'));
+test('human approval cannot override missing payment or expired allocation',()=>{assert.throws(()=>nextBookingState({...held,humanApprovalVerified:true},'CONFIRM',now));assert.throws(()=>nextBookingState({...held,humanApprovalVerified:true,paymentVerified:true},'CONFIRM',later));});
+
+test('on-site policy never starts an advance-payment request',()=>{assert.throws(()=>nextBookingState({...held,payAtVenueAuthorized:true},'REQUEST_PAYMENT',now));});
+test('advance-payment request requires a valid allocation',()=>assert.throws(()=>nextBookingState({...held,allocationValid:false},'REQUEST_PAYMENT',now)));
+test('verified payment is never requested again',()=>assert.throws(()=>nextBookingState({...held,paymentVerified:true},'REQUEST_PAYMENT',now)));
+test('authorized on-site confirmation also requires allocation and a nonexpired hold',()=>{const venue={...held,payAtVenueAuthorized:true,humanApprovalVerified:true};assert.throws(()=>nextBookingState({...venue,allocationValid:false},'CONFIRM',now));assert.throws(()=>nextBookingState(venue,'CONFIRM',later));});
+test('truthy non-boolean evidence cannot substitute for verified human approval',()=>assert.throws(()=>nextBookingState({...held,paymentVerified:true,humanApprovalVerified:'true'},'CONFIRM',now)));
